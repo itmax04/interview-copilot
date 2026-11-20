@@ -36,8 +36,17 @@ answer from unfinished fragments; intermediate recognition is never the final tr
 - Unmeasured: D/D' latency (estimates), live uk→ru drift of Parakeet on the owner's voice, benefit of C on long pauses.
 - Rejected: F (text-level merge cannot rebuild cut words).
 
+## Owner decision (2026-11-20)
+Owner chose «Рекомендованное A+C+D'»: A (whole-question Parakeet re-decode; partials/phrase finals provisional only;
+per-phrase Whisper revision removed, one background Whisper pass per question for history) + C (T 1000 ms, 600 ms after
+"?") + D' (hint first restates the understood question) + E gated (drafts only on re-decoded text). B stays a fallback
+for the live check. Branch base not objected to: `claude/stt-revision-voice-gate-193912` (peer session confirmed it
+must be the base: COPILOT-15 touches `StreamingTranscriber.runFinal` and the event flow with `.speaker` and the
+revision cap). Rehearsal mode: re-decode from joined interviewer-phrase audio (8.0% WER in the experiment).
+
 ## Next
-Wait for the owner's choice (asked: "Recommended A+C+D'" vs "A+B with Whisper"). Then create `docs/changes/COPILOT-15/`
-intent.md + spec.md from the notes file, branch `feat/copilot-15-accurate-turns` from
-`claude/stt-revision-voice-gate-193912` (unless the owner says COPILOT-14), commit, no push. Stop and ask the owner
-only for that choice and the branch base.
+Create branch `feat/copilot-15-accurate-turns` from `claude/stt-revision-voice-gate-193912`; write
+`docs/changes/COPILOT-15/intent.md` and `spec.md` (format of `docs/changes/COPILOT-14/` and AGENTS.md; English) from
+the notes file above, with measurable acceptance criteria (WER on a dense-speech eval set, no revision backlog,
+speech_end→first_token budget, turn eval) and H-checkpoints (live check on the owner's voice decides B). Update
+`docs/ARCHITECTURE.md` task table only if AGENTS.md requires it at intent stage. Commit, no push. Do not implement.
