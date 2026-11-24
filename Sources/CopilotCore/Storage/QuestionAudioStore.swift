@@ -76,8 +76,7 @@ public final class QuestionAudioStore: @unchecked Sendable {
     /// Вся папка, включая нечитаемые файлы.
     public func deleteAll() {
         lock.withLock {
-            guard FileManager.default.fileExists(atPath: directory.path) else { return }
-            try? FileManager.default.removeItem(at: directory)
+            StoreDirectory.deleteAll(directory)
         }
     }
 
@@ -94,26 +93,9 @@ public final class QuestionAudioStore: @unchecked Sendable {
         (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
     }
 
-    private func ensureDirectory() throws {
-        let fm = FileManager.default
-        if !fm.fileExists(atPath: directory.path) {
-            try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        }
-        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        var dir = directory
-        var values = URLResourceValues(); values.isExcludedFromBackup = true
-        try? dir.setResourceValues(values)
-    }
+    private func ensureDirectory() throws { try StoreDirectory.ensure(directory) }
 
-    private func write(_ data: Data, to url: URL) throws {
-        // Сразу с правами 600, без окна с правами по умолчанию.
-        guard FileManager.default.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        var u = url
-        var values = URLResourceValues(); values.isExcludedFromBackup = true
-        try? u.setResourceValues(values)
-    }
+    private func write(_ data: Data, to url: URL) throws { try StoreDirectory.write(data, to: url) }
 
     /// 16-бит PCM WAV, моно.
     static func wav(from samples: [Float], sampleRate: Int) -> Data {

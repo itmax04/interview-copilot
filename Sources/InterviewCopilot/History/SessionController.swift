@@ -20,6 +20,7 @@ final class SessionController {
     func deleteAll() throws {
         persist = false
         QuestionAudioStore().deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
+        StoreDirectory.deleteAll(AppPaths.sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
         try store.deleteAll()
     }
     private(set) var current: SessionRecord?
