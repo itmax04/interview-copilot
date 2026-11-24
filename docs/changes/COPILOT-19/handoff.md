@@ -9,7 +9,7 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 | P-01 baseline | DONE | see git log | `swift build` PASS; `swift test` PASS 564 tests / 98 suites; `stt-dense` PASS (below) |
 | P-02 script | DONE | see git log | JSON loads: 45 items, unique ids, 15 per language, 8–30 words, terms present in text, 9/15 per language with ≥2 terms (checked by generator asserts) |
 | P-03 core | DONE | see git log | `swift build` PASS; `swift test` PASS 573 tests / 100 suites (564 + 9 new: 5 VocabularyPrompt, 4 StoreDirectory) |
-| P-04 bake-off script | TODO | — | — |
+| P-04 bake-off script | DONE | see git log | `scripts/stt-bakeoff.py self-test` PASS (29 checks, below) |
 | P-05 large-v3 model | TODO | — | — |
 | P-06 synthetic run | TODO | — | — |
 | H-1 owner scripted reading | TODO | — | — |
@@ -32,6 +32,10 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 - `swift test`: first run 1 failure in `OwnerAnswerRedecodeTests` (timing assertion 0.976 s < 0.7 s, unrelated, ran while the machine was busy); the immediate re-run: "Test run with 573 tests in 100 suites passed", suites `VocabularyPromptTests` and `StoreDirectoryTests` passed (AC-02, AC-03).
 - R-05 `stt-parakeet --lang xx`: already passes `language` to `transcribeFinal` (`Sources/copilot-eval/main.swift`, same code path as `stt`); numbers check in P-06.
 
+### P-04 `scripts/stt-bakeoff.py` self-test (AC-01)
+`python3 -I scripts/stt-bakeoff.py self-test` → 29 lines `PASS …` (WER of known pairs incl. empty/ё/apostrophe, aggregate WER, term match, p90; bootstrap clear win ≥ 0.95, tie < 0.95, noise < 0.95, deterministic; rule: win, <15 clips, only 10 % better, bootstrap 0.90, p90 over budget, slot-F budget 500, memory 1300, lowest WER among passing, exactly 15 %; cross: Whisper beats Parakeet in ru/en held, uk never held, too few clips, not better) and the last line `self-test: PASS`.
+`collect` and `run` need real clips / models: `run` is exercised in P-06; `collect` NOT RUN until H-1 (no question audio exists).
+
 ## Facts found while writing the spec (2026-11-24)
 - `~/Library/Application Support/InterviewCopilot/question-audio/` does not exist: no question audio has been saved yet.
 - Local models: Parakeet v3, Whisper small q5_1, medium q5_0, large-v3-turbo q5_0 (default `whisperModel`); no `large-v3`.
@@ -40,6 +44,9 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 
 ## Executor decisions
 - `VocabularyPrompt.build(profile:cards:)` takes the bank cards as a second parameter because `Profile` does not hold `questions.yaml`; `build(directory:)` reads `job.md` + `questions.yaml` of a profile folder (used by `copilot-eval --vocab-profile`). Terms: known product names, tokens with an inner capital / digit, and Latin capitalized words inside Cyrillic lines; small English stop-word list so question phrasings ("Tell me about yourself") do not leak in. Resume and stories are not used (spec: bank and job text).
+- `references.tsv` gets a sixth column `script_id` (scripted clips only; used for term recall and nothing else) in addition to the five of R-06.
+- `run`: each candidate × language is one `copilot-eval` call over all clips of that language (live + synthetic); the first clip is decoded twice and the first result dropped, so latency is model-loaded. `<best Whisper>+vocab` = best plain Whisper by WER on live clips (all clips if there are none live); if it is `whisper-turbo`, it is the same run as `whisper-turbo+vocab`. Vocabulary profile: `--profile DIR`, default `profile.example`; the owner passes their own profile folder at P-07.
+- Reports go to `evals/results/` (gitignored), so aggregate numbers are copied into this handoff.
 - `copilot-eval stt --vocab-profile` prints only `vocab_prompt_chars=N`, never the prompt.
 - `SessionController.deleteAll` calls `StoreDirectory.deleteAll(AppPaths.sttBakeoff)`; the separate «Удалить сохранённое аудио» button keeps wiping only `question-audio/`.
 
