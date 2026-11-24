@@ -176,3 +176,10 @@ SHA256 — `filter-models.json`. The owner's voiceprint lives only in `…/Inter
 (~19 MB each), SHA256 — `filter-models.json`. Measured with `copilot-eval enhance`: with noise suppression Parakeet errs more often
 (3.9% → 6.3% of words) — **off by default**, the setting is "experimental". The 16 ms variant is kept for streaming echo
 cancellation on call audio (stage 4), which needs a reference signal; that decision depends on a separate measurement.
+
+### Amendment 2026-11-24: Whisper large-v3 q5_0 for the STT bake-off (COPILOT-19 R-07)
+A new model file, no new package: `ggml-large-v3-q5_0.bin` (1 081 140 203 bytes) from the same official source as the other Whisper files
+(`ggerganov/whisper.cpp` on Hugging Face). SHA256 `d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1` — the published LFS oid,
+verified after download; recorded in `models.sha256` as a commented (opt-in) line: neither the app nor `fetch-models.sh` downloads it by default.
+It is a candidate in the bake-off `scripts/stt-bakeoff.py` only. It becomes a normal model (and the default `whisperModel`) only if the
+pre-set rule of COPILOT-19 R-09 passes (quality, latency, memory); that would be a further dated amendment.

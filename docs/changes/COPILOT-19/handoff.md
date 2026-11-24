@@ -10,7 +10,7 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 | P-02 script | DONE | see git log | JSON loads: 45 items, unique ids, 15 per language, 8–30 words, terms present in text, 9/15 per language with ≥2 terms (checked by generator asserts) |
 | P-03 core | DONE | see git log | `swift build` PASS; `swift test` PASS 573 tests / 100 suites (564 + 9 new: 5 VocabularyPrompt, 4 StoreDirectory) |
 | P-04 bake-off script | DONE | see git log | `scripts/stt-bakeoff.py self-test` PASS (29 checks, below) |
-| P-05 large-v3 model | TODO | — | — |
+| P-05 large-v3 model | DONE | see git log | SHA256 verified (below) |
 | P-06 synthetic run | TODO | — | — |
 | H-1 owner scripted reading | TODO | — | — |
 | P-07 live run, decision | TODO | — | — |
@@ -35,6 +35,11 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 ### P-04 `scripts/stt-bakeoff.py` self-test (AC-01)
 `python3 -I scripts/stt-bakeoff.py self-test` → 29 lines `PASS …` (WER of known pairs incl. empty/ё/apostrophe, aggregate WER, term match, p90; bootstrap clear win ≥ 0.95, tie < 0.95, noise < 0.95, deterministic; rule: win, <15 clips, only 10 % better, bootstrap 0.90, p90 over budget, slot-F budget 500, memory 1300, lowest WER among passing, exactly 15 %; cross: Whisper beats Parakeet in ru/en held, uk never held, too few clips, not better) and the last line `self-test: PASS`.
 `collect` and `run` need real clips / models: `run` is exercised in P-06; `collect` NOT RUN until H-1 (no question audio exists).
+
+### P-05 `ggml-large-v3-q5_0.bin` (AC-05)
+- Exists at the official source: `https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main` lists `ggml-large-v3-q5_0.bin`, size 1081140203, LFS oid `d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1` (the same listing gives the turbo oid `3942…a7e2`, equal to the one already in `models.sha256`).
+- Downloaded into an empty scratch dir, `shasum -a 256` → `d75795ec…cd98ad1` — **equal** to the oid; then moved to `~/Library/Application Support/InterviewCopilot/models/`. Size on disk 1081140203.
+- `models.sha256`: commented opt-in line (so `fetch-models.sh` does not fetch it). ADR-0001: dated amendment 2026-11-24. PASS.
 
 ## Facts found while writing the spec (2026-11-24)
 - `~/Library/Application Support/InterviewCopilot/question-audio/` does not exist: no question audio has been saved yet.
