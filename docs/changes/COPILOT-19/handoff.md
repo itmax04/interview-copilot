@@ -11,8 +11,8 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 | P-03 core | DONE | see git log | `swift build` PASS; `swift test` PASS 573 tests / 100 suites (564 + 9 new: 5 VocabularyPrompt, 4 StoreDirectory) |
 | P-04 bake-off script | DONE | see git log | `scripts/stt-bakeoff.py self-test` PASS (29 checks, below) |
 | P-05 large-v3 model | DONE | see git log | SHA256 verified (below) |
-| P-06 synthetic run | TODO | — | — |
-| H-1 owner scripted reading | TODO | — | — |
+| P-06 synthetic run | DONE | see git log | `run --synthetic-only` exit 0, 7 candidates ok; two clips cross-checked (below) |
+| H-1 owner scripted reading | WAITING for the owner | — | `collect` NOT RUN (no question audio yet) |
 | P-07 live run, decision | TODO | — | — |
 | P-08 apply win (if any) | TODO | — | — |
 | P-09 docs, review, full check | TODO | — | — |
@@ -40,6 +40,42 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 - Exists at the official source: `https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main` lists `ggml-large-v3-q5_0.bin`, size 1081140203, LFS oid `d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1` (the same listing gives the turbo oid `3942…a7e2`, equal to the one already in `models.sha256`).
 - Downloaded into an empty scratch dir, `shasum -a 256` → `d75795ec…cd98ad1` — **equal** to the oid; then moved to `~/Library/Application Support/InterviewCopilot/models/`. Size on disk 1081140203.
 - `models.sha256`: commented opt-in line (so `fetch-models.sh` does not fetch it). ADR-0001: dated amendment 2026-11-24. PASS.
+
+### P-06 synthetic run (AC-04) — `python3 -I scripts/stt-bakeoff.py run --synthetic-only --date 2026-11-24`
+Report (gitignored): `evals/results/stt-bakeoff-2026-11-24.md`; per-clip texts: `stt-bakeoff/results/run-2026-11-24.json` (private, outside the repo). 14 synthetic clips (6 `evals/audio` + 8 `stt-dense` full questions): uk 6, ru 4, en 4. All 7 candidates ran (`whisper-large-v3+vocab` was picked as "best Whisper + vocab" because large-v3 had the lowest WER; vocabulary from `profile.example`). Synthetic numbers do not decide anything (D1); no R-09 decision was made (0 live clips).
+
+## synthetic clips
+
+| Candidate | Lang | Clips | Ref words | WER | WER with terms | WER no terms | Term recall | Median ms | p90 ms | RTF | Peak MB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| parakeet | uk | 6 | 99 | 5.1% | – | 5.1% | – | 138 | 228 | 0.03 | 30 |
+| parakeet | ru | 4 | 57 | 1.8% | – | 1.8% | – | 101 | 117 | 0.03 | 25 |
+| parakeet | en | 4 | 72 | 2.8% | – | 2.8% | – | 131 | 164 | 0.03 | 28 |
+| whisper-small | uk | 6 | 99 | 13.1% | – | 13.1% | – | 758 | 920 | 0.13 | 438 |
+| whisper-small | ru | 4 | 57 | 1.8% | – | 1.8% | – | 618 | 651 | 0.16 | 439 |
+| whisper-small | en | 4 | 72 | 2.8% | – | 2.8% | – | 576 | 604 | 0.13 | 442 |
+| whisper-medium | uk | 6 | 99 | 9.1% | – | 9.1% | – | 1928 | 2087 | 0.33 | 1017 |
+| whisper-medium | ru | 4 | 57 | 0.0% | – | 0.0% | – | 1647 | 1780 | 0.42 | 1021 |
+| whisper-medium | en | 4 | 72 | 0.0% | – | 0.0% | – | 1530 | 1580 | 0.35 | 1020 |
+| whisper-turbo | uk | 6 | 99 | 5.1% | – | 5.1% | – | 2420 | 2458 | 0.42 | 749 |
+| whisper-turbo | ru | 4 | 57 | 0.0% | – | 0.0% | – | 2300 | 2422 | 0.59 | 748 |
+| whisper-turbo | en | 4 | 72 | 0.0% | – | 0.0% | – | 2226 | 2311 | 0.52 | 754 |
+| whisper-large-v3 | uk | 6 | 99 | 4.0% | – | 4.0% | – | 3628 | 4168 | 0.64 | 1798 |
+| whisper-large-v3 | ru | 4 | 57 | 0.0% | – | 0.0% | – | 3114 | 3448 | 0.80 | 1794 |
+| whisper-large-v3 | en | 4 | 72 | 0.0% | – | 0.0% | – | 2986 | 3161 | 0.70 | 1795 |
+| whisper-turbo+vocab | uk | 6 | 99 | 4.0% | – | 4.0% | – | 2385 | 2572 | 0.43 | 767 |
+| whisper-turbo+vocab | ru | 4 | 57 | 0.0% | – | 0.0% | – | 2217 | 2304 | 0.57 | 762 |
+| whisper-turbo+vocab | en | 4 | 72 | 0.0% | – | 0.0% | – | 2266 | 2308 | 0.52 | 768 |
+| whisper-large-v3+vocab | uk | 6 | 99 | 3.0% | – | 3.0% | – | 3738 | 4084 | 0.65 | 1809 |
+| whisper-large-v3+vocab | ru | 4 | 57 | 0.0% | – | 0.0% | – | 4118 | 5004 | 1.10 | 1811 |
+| whisper-large-v3+vocab | en | 4 | 72 | 0.0% | – | 0.0% | – | 3554 | 4040 | 0.83 | 1818 |
+
+Reading: Parakeet decodes in ~0.1–0.2 s with ~30 MB peak; turbo ~2.3–2.5 s / ~750 MB; medium 1.5–2.1 s / ~1020 MB; **large-v3 3.0–4.2 s p90 and ~1.8 GB peak — it will fail R-09 (c) (P ≤ 3000 ms) and (d) (≤ 1200 MB) unless live numbers differ**. Peak MB is `peak_mem_mb` of `copilot-eval` (model + decode, whole process footprint).
+
+Cross-check with direct `copilot-eval` calls (clip `dense/uk1`, turbo, `--lang uk --full-context`; clip `dense/ru1`, Parakeet `--lang ru`; each file passed twice, as the script does):
+- `dense/uk1` turbo: direct 2390 / 2355 ms, text identical to the run's text (3 errors / 19 words in the run); run value 2448 ms — within 4 %.
+- `dense/ru1` Parakeet: direct 183 / 121 ms, text identical to the run's text (1 error / 18 words); run value 111 ms. The first direct call includes warm-up, which the script drops. PASS. This also covers R-05 for `stt-parakeet --lang xx` (the language hint is passed and the text matches).
+- The word that Parakeet and turbo got wrong on uk1 is the term "Kubernetes" (heard as «Тюборніц» / «Q-Bornits»): the term problem the bake-off targets.
 
 ## Facts found while writing the spec (2026-11-24)
 - `~/Library/Application Support/InterviewCopilot/question-audio/` does not exist: no question audio has been saved yet.
