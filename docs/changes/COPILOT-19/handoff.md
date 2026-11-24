@@ -92,4 +92,4 @@ Cross-check with direct `copilot-eval` calls (clip `dense/uk1`, turbo, `--lang u
 - `SessionController.deleteAll` calls `StoreDirectory.deleteAll(AppPaths.sttBakeoff)`; the separate «Удалить сохранённое аудио» button keeps wiping only `question-audio/`.
 
 ## Next
-P-01 baseline, then P-02…P-06 (standard tier) up to H-1. No push.
+P-01…P-06 done (tip: P-06 commit). Waiting for H-1: the owner reads `evals/stt-bakeoff/script.json` through Meet (question audio on, retention 90, mic off with ⇧⌘M), then the executor runs `scripts/stt-bakeoff.py collect`, the owner verifies `references.tsv`. After that P-07: `python3 -I scripts/stt-bakeoff.py run --profile <owner profile dir>` and the R-09 decision per language. Expect large-v3 to fail the latency/memory conditions. No push.
