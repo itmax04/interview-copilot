@@ -7,7 +7,7 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 |---|---|---|---|
 | Intent / spec / plan | DONE (draft, owner decisions D1–D4 of 2026-11-24) | see git log | — |
 | P-01 baseline | DONE | see git log | `swift build` PASS; `swift test` PASS 564 tests / 98 suites; `stt-dense` PASS (below) |
-| P-02 script | TODO | — | — |
+| P-02 script | DONE | see git log | JSON loads: 45 items, unique ids, 15 per language, 8–30 words, terms present in text, 9/15 per language with ≥2 terms (checked by generator asserts) |
 | P-03 core | TODO | — | — |
 | P-04 bake-off script | TODO | — | — |
 | P-05 large-v3 model | TODO | — | — |

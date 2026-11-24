@@ -1,0 +1,353 @@
+[
+ {
+  "id": "uk-01",
+  "language": "uk",
+  "text": "Розкажіть, як ви переносили сервіс на Kubernetes за допомогою Helm і які труднощі виникли під час розгортання.",
+  "terms": [
+   "Kubernetes",
+   "Helm"
+  ]
+ },
+ {
+  "id": "uk-02",
+  "language": "uk",
+  "text": "Чому ви обрали PostgreSQL, а не MongoDB для сховища даних у цьому проєкті?",
+  "terms": [
+   "PostgreSQL",
+   "MongoDB"
+  ]
+ },
+ {
+  "id": "uk-03",
+  "language": "uk",
+  "text": "Як ви організували обробку подій через Kafka і RabbitMQ, щоб не втрачати повідомлення під навантаженням?",
+  "terms": [
+   "Kafka",
+   "RabbitMQ"
+  ]
+ },
+ {
+  "id": "uk-04",
+  "language": "uk",
+  "text": "Поясніть, чим відрізняється протокол REST від GraphQL і коли ви обираєте кожен із них.",
+  "terms": [
+   "REST",
+   "GraphQL"
+  ]
+ },
+ {
+  "id": "uk-05",
+  "language": "uk",
+  "text": "Які проблеми з пам'яттю ви зустрічали в Swift і як їх діагностували за допомогою Instruments?",
+  "terms": [
+   "Swift",
+   "Instruments"
+  ]
+ },
+ {
+  "id": "uk-06",
+  "language": "uk",
+  "text": "Як би ви налаштували CI для проєкту на Swift у GitHub Actions, щоб збірка і тести проходили швидше?",
+  "terms": [
+   "Swift",
+   "GitHub Actions"
+  ]
+ },
+ {
+  "id": "uk-07",
+  "language": "uk",
+  "text": "Розкажіть про випадок, коли довелося терміново виправляти помилку після релізу.",
+  "terms": []
+ },
+ {
+  "id": "uk-08",
+  "language": "uk",
+  "text": "Як ви ділите задачі в команді та перевіряєте, що всі розуміють пріоритети?",
+  "terms": []
+ },
+ {
+  "id": "uk-09",
+  "language": "uk",
+  "text": "Опишіть ситуацію, у якій ви не погоджувалися з колегою щодо технічного рішення, і чим усе закінчилося.",
+  "terms": []
+ },
+ {
+  "id": "uk-10",
+  "language": "uk",
+  "text": "Чому ви хочете працювати саме в нашій компанії і що очікуєте від перших трьох місяців?",
+  "terms": []
+ },
+ {
+  "id": "uk-11",
+  "language": "uk",
+  "text": "Як ви оцінюєте складність нової задачі, коли вимоги ще не зовсім зрозумілі?",
+  "terms": []
+ },
+ {
+  "id": "uk-12",
+  "language": "uk",
+  "text": "Розкажіть про Docker: як ви зменшували розмір образу на основі Alpine і прискорювали його збірку?",
+  "terms": [
+   "Docker",
+   "Alpine"
+  ]
+ },
+ {
+  "id": "uk-13",
+  "language": "uk",
+  "text": "Як ви працюєте з кешем Redis перед PostgreSQL і що робите, коли кеш стає неактуальним?",
+  "terms": [
+   "Redis",
+   "PostgreSQL"
+  ]
+ },
+ {
+  "id": "uk-14",
+  "language": "uk",
+  "text": "Яку слабку сторону ви в собі бачите і що робите, щоб її покращити?",
+  "terms": []
+ },
+ {
+  "id": "uk-15",
+  "language": "uk",
+  "text": "Поясніть, як працює міграція схеми бази даних без зупинки сервісу, наприклад у PostgreSQL з Flyway.",
+  "terms": [
+   "PostgreSQL",
+   "Flyway"
+  ]
+ },
+ {
+  "id": "ru-01",
+  "language": "ru",
+  "text": "Расскажите, как вы переносили сервис на Kubernetes с помощью Helm и с какими трудностями столкнулись при развёртывании.",
+  "terms": [
+   "Kubernetes",
+   "Helm"
+  ]
+ },
+ {
+  "id": "ru-02",
+  "language": "ru",
+  "text": "Почему вы выбрали PostgreSQL, а не MongoDB для хранения данных в этом проекте?",
+  "terms": [
+   "PostgreSQL",
+   "MongoDB"
+  ]
+ },
+ {
+  "id": "ru-03",
+  "language": "ru",
+  "text": "Как вы организовали обработку событий через Kafka и RabbitMQ, чтобы не терять сообщения под нагрузкой?",
+  "terms": [
+   "Kafka",
+   "RabbitMQ"
+  ]
+ },
+ {
+  "id": "ru-04",
+  "language": "ru",
+  "text": "Объясните, чем REST отличается от GraphQL и когда вы выбираете каждый из них.",
+  "terms": [
+   "REST",
+   "GraphQL"
+  ]
+ },
+ {
+  "id": "ru-05",
+  "language": "ru",
+  "text": "С какими проблемами памяти вы сталкивались в Swift и как диагностировали их через Instruments?",
+  "terms": [
+   "Swift",
+   "Instruments"
+  ]
+ },
+ {
+  "id": "ru-06",
+  "language": "ru",
+  "text": "Как бы вы настроили CI для проекта на Swift в GitHub Actions, чтобы сборка и тесты проходили быстрее?",
+  "terms": [
+   "Swift",
+   "GitHub Actions"
+  ]
+ },
+ {
+  "id": "ru-07",
+  "language": "ru",
+  "text": "Расскажите о случае, когда нужно было срочно исправлять ошибку после релиза.",
+  "terms": []
+ },
+ {
+  "id": "ru-08",
+  "language": "ru",
+  "text": "Как вы распределяете задачи в команде и проверяете, что все понимают приоритеты?",
+  "terms": []
+ },
+ {
+  "id": "ru-09",
+  "language": "ru",
+  "text": "Опишите ситуацию, в которой вы не соглашались с коллегой по техническому решению, и чем всё закончилось.",
+  "terms": []
+ },
+ {
+  "id": "ru-10",
+  "language": "ru",
+  "text": "Почему вы хотите работать именно в нашей компании и чего ждёте от первых трёх месяцев?",
+  "terms": []
+ },
+ {
+  "id": "ru-11",
+  "language": "ru",
+  "text": "Как вы оцениваете сложность новой задачи, когда требования ещё не до конца понятны?",
+  "terms": []
+ },
+ {
+  "id": "ru-12",
+  "language": "ru",
+  "text": "Расскажите про Docker: как вы уменьшали размер образа на основе Alpine и ускоряли его сборку?",
+  "terms": [
+   "Docker",
+   "Alpine"
+  ]
+ },
+ {
+  "id": "ru-13",
+  "language": "ru",
+  "text": "Как вы работаете с кешем Redis перед PostgreSQL и что делаете, когда кеш устаревает?",
+  "terms": [
+   "Redis",
+   "PostgreSQL"
+  ]
+ },
+ {
+  "id": "ru-14",
+  "language": "ru",
+  "text": "Какую свою слабую сторону вы видите и что делаете, чтобы её улучшить?",
+  "terms": []
+ },
+ {
+  "id": "ru-15",
+  "language": "ru",
+  "text": "Объясните, как выполнить миграцию схемы базы данных без остановки сервиса, например в PostgreSQL с Flyway.",
+  "terms": [
+   "PostgreSQL",
+   "Flyway"
+  ]
+ },
+ {
+  "id": "en-01",
+  "language": "en",
+  "text": "Tell me how you moved a service to Kubernetes using Helm and which problems came up during the rollout.",
+  "terms": [
+   "Kubernetes",
+   "Helm"
+  ]
+ },
+ {
+  "id": "en-02",
+  "language": "en",
+  "text": "Why did you choose PostgreSQL instead of MongoDB for data storage in that project?",
+  "terms": [
+   "PostgreSQL",
+   "MongoDB"
+  ]
+ },
+ {
+  "id": "en-03",
+  "language": "en",
+  "text": "How did you organize event processing with Kafka and RabbitMQ so that no messages were lost under load?",
+  "terms": [
+   "Kafka",
+   "RabbitMQ"
+  ]
+ },
+ {
+  "id": "en-04",
+  "language": "en",
+  "text": "Explain the difference between REST and GraphQL and when you would pick each of them.",
+  "terms": [
+   "REST",
+   "GraphQL"
+  ]
+ },
+ {
+  "id": "en-05",
+  "language": "en",
+  "text": "What memory problems have you met in Swift, and how did you diagnose them with Instruments?",
+  "terms": [
+   "Swift",
+   "Instruments"
+  ]
+ },
+ {
+  "id": "en-06",
+  "language": "en",
+  "text": "How would you set up CI for a Swift project in GitHub Actions so that builds and tests finish faster?",
+  "terms": [
+   "Swift",
+   "GitHub Actions"
+  ]
+ },
+ {
+  "id": "en-07",
+  "language": "en",
+  "text": "Tell me about a time you had to fix a bug urgently right after a release.",
+  "terms": []
+ },
+ {
+  "id": "en-08",
+  "language": "en",
+  "text": "How do you split work inside a team and make sure everyone understands the priorities?",
+  "terms": []
+ },
+ {
+  "id": "en-09",
+  "language": "en",
+  "text": "Describe a situation where you disagreed with a colleague about a technical decision and how it ended.",
+  "terms": []
+ },
+ {
+  "id": "en-10",
+  "language": "en",
+  "text": "Why do you want to work at our company, and what do you expect from your first three months?",
+  "terms": []
+ },
+ {
+  "id": "en-11",
+  "language": "en",
+  "text": "How do you estimate the complexity of a new task when the requirements are still unclear?",
+  "terms": []
+ },
+ {
+  "id": "en-12",
+  "language": "en",
+  "text": "Tell me about Docker: how did you reduce an Alpine based image size and speed up its build?",
+  "terms": [
+   "Docker",
+   "Alpine"
+  ]
+ },
+ {
+  "id": "en-13",
+  "language": "en",
+  "text": "How do you use a Redis cache in front of PostgreSQL, and what do you do when the cache becomes stale?",
+  "terms": [
+   "Redis",
+   "PostgreSQL"
+  ]
+ },
+ {
+  "id": "en-14",
+  "language": "en",
+  "text": "What weakness do you see in yourself, and what are you doing to improve it?",
+  "terms": []
+ },
+ {
+  "id": "en-15",
+  "language": "en",
+  "text": "Explain how to run a database schema migration without stopping the service, for example in PostgreSQL with Flyway.",
+  "terms": [
+   "PostgreSQL",
+   "Flyway"
+  ]
+ }
+]

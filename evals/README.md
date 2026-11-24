@@ -117,6 +117,23 @@ live voice also varies more — so the threshold is personal and checked on the 
 Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a call, then `scripts/metrics.py --last 15m`:
 `redecode_ms` (median ≤ 2000, AC-05 budget) and `turn_end → first_token` (≤ 2500, includes the re-decode). NOT RUN without a live session.
 
+## `stt-bakeoff` set (COPILOT-19 R-01, R-06) — live-call STT comparison
+- Script: `evals/stt-bakeoff/script.json` — 45 synthetic questions (15 uk / 15 ru / 15 en), 8–30 words, `{id, language, text, terms[]}`;
+  9 of 15 per language carry two or more technical terms. No personal data. Recordings, references and results stay in
+  `~/Library/Application Support/InterviewCopilot/stt-bakeoff/` (outside Git, mode 700/600, excluded from backup).
+- How to read it (scripted reading through Meet):
+  1. Settings → Privacy: «Сохранять аудио вопросов на этом Mac» on, retention 90 days.
+  2. Start a call session (source «app» or «all system»), press ⇧⌘M so the microphone is off and only the call channel is heard.
+  3. From a second device in the same Meet read the questions of `script.json` aloud, **one question per turn, pause ≥ 3 s** after each.
+     Read the text as written; the Latin terms are pronounced as an interviewer would say them.
+  4. After the call: `scripts/stt-bakeoff.py collect` copies new clips to `stt-bakeoff/clips/` and writes `references.tsv`
+     (`file, language, source, verified, reference`) with the best matching script line as a draft.
+  5. Open `references.tsv`, check each reference against what was actually said, set `verified=yes`; delete rows that are not one whole question.
+- Run: `scripts/stt-bakeoff.py run` (verified clips + synthetic sets, every candidate whose model file exists) →
+  per-clip texts in `stt-bakeoff/results/` (private), numbers-only report in `evals/results/stt-bakeoff-<date>.md`.
+  `scripts/stt-bakeoff.py self-test` checks WER, bootstrap and the decision rule without models.
+- Real calls: save question audio (same setting), `collect`, correct the draft references, `run` again — same rule (spec R-09).
+
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —
   "street" (pink noise, SNR 5 dB), music 5 dB, keyboard 5 dB, German "TV" speech 10 dB. Audio — `evals/audio/noisy/`
