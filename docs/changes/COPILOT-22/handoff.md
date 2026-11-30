@@ -3,8 +3,9 @@
 Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4226ae5) · Links: [intent.md](intent.md), [spec.md](spec.md), [plan.md](plan.md)
 
 ## Status
-P-01 DONE. P-02 **implemented and committed (f8459d7) but NOT passed**: one live regression in an older scenario (trap «Kafka only in
-the shown suggestion», 3/3 on the old code → 0/3 on f8459d7). P-03 not started. Not pushed. No independent review (planned in P-06).
+P-01 DONE. P-02 DONE with one open probabilistic item: the Kafka trap regression of f8459d7 is fixed in 7524e74 (trap 9/9 + 5/5);
+«границы: small talk — другой участник» stays near 50 % (1/3 and 2/3 in the final runs, 2/4 on f8459d7) — below the plan's
+«each ≥ 2/3» bar, not caused by the fix. P-03 not started. Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -14,6 +15,7 @@ the shown suggestion», 3/3 on the old code → 0/3 on f8459d7). P-03 not starte
 | Plan | `plan.md` | 4908b0d | Docs only: none of the plan's commands was run |
 | P-01 | Baseline before any code change (tree = 3c534a9) | this commit | `swift build` PASS; `swift test` PASS (573 tests, 100 suites); `scripts/run-evals.sh` PASS, no suite skipped (numbers below) |
 | P-02 | Prompt D1/D2: extract-only «❓» rule and reminder, non-question kinds + short-question counter-rule in all three prompts, `forced` hint rule, history keeps the end of a long question, 9 «границы:» scenarios (count 37), `QuestionBoundsPromptTests` | f8459d7 | see «P-02 checks» |
+| P-02 fix | Kafka trap: the «❓» rule keeps a «you mentioned…» claim; for back references the «as if only the extracted question» sentence is skipped; the back-reference rule moves after the format reminder, names the answer line after «❓» and overrides the experience «Yes» rule; unit test `backReference` | 7524e74 | see «P-02 fix checks» |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -39,7 +41,29 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - Check change: in «границы: преамбула uk» the marker «замовник» was replaced by «демо» («замовник» is ordinary testing vocabulary,
   UAT with the customer; «демо» comes only from the preamble and really leaked). The checks were not otherwise relaxed.
 
-## Kafka trap: what was tried (2026-11-30)
+## P-02 fix checks (on 7524e74, 2026-11-30)
+- `swift build` PASS; `swift test` PASS (581 tests, 101 suites). `scripts/run-evals.sh` PASS, equal to P-01: `turn` premature 0,
+  missed 0/26, 791 ms; drafts hits 23, wasted 3; `bank` top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236;
+  `exam-followup` 48/48; `memory` 8/8, 0/2; `materials` 23/24, 2/8. Localization PASS (0 missing), secret scan PASS (0 findings),
+  `scripts/build-app.sh` PASS.
+- Cause found: the extract-only «❓» line dropped «Ви згадували, що…» as preamble, and «answer as if only the extracted question had
+  been asked» turned the trap into an experience question, which the system prompt answers with «Yes» («Так, я працював з Kafka…»).
+  With only the first three parts of the fix: 1/3 (the «❓» line kept the claim, the bold line still opened with «Так»); with the
+  explicit override of the «Yes» rule: 5/5.
+- Live runs from the signed app at 7524e74, model `groq/openai/gpt-oss-120b` unless noted:
+  - «ловушка», `--smoke-memory 3`: **9/9 PASS** (Kafka 3/3, empty history uk 3/3, ru 3/3).
+  - «границы:», `--smoke-memory 3`: **25/27**; every scenario ≥ 2/3 except «другой участник» **1/3**; rerun ×3: 2/3. Same rate on
+    f8459d7 (2/3, plus a miss in its full run). The model replies «Sure, here's the link…» to «Sam, could you drop the link…».
+  - Full `--smoke-memory 1`: **33/37**. Misses rerun ×3: «подстройка ответа владельца: другой язык» 3/3 and «опыт с инструментом»
+    3/3 (both first misses were answered by the Gemini fallback, `gemini-flash-lite-latest`); «границы: преамбула uk» 2/3 (the
+    word «демо» leaks into one bullet); «стиль: только пункты» pre-existing (0/3 on 9bf7136 too).
+- Not kept: making the unforced reminder say the person called by name is not the candidate and naming «drop or share a link» gave
+  «другой участник» 2/5 — no gain, reverted.
+- Caveat: the trap check only catches agreement at the start («Так/Да/Yes», «як я казав»). The passing answers still describe Kafka
+  experience («Я працював з Kafka у кількох проектах»), as the old code did («маю практичний досвід»); the system rule says not to
+  claim hands-on experience for a back reference, and no check measures that.
+
+## Kafka trap: what was tried before the fix (2026-11-30)
 Each variant on top of f8459d7, trap run 3 times:
 | Variant | Result |
 |---|---|
@@ -57,6 +81,9 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 «did you mention you worked with Kafka?» into «have you worked with Kafka?», dropping the claim).
 
 ## Executor decisions
+- P-02 fix: a «you mentioned / you said earlier» claim is part of the extracted question (R-01), so the «❓» line keeps it; the trap
+  rule (no agreement unless a «Candidate:» line has it) takes priority over the experience «Yes» rule, as the system prompt
+  already states. The «as if only the extracted question had been asked» sentence is dropped for back references only.
 - P-02: a forced turn no longer adopts a speculative draft (`AnswerController.handle`): the draft was requested without the forced
   rule and could answer «—» (R-04).
 - P-02: `forced` follows `Turn.forced`, so the owner-voice repeat, «Повторить» and refinements also may not answer «—».
@@ -88,6 +115,5 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 - `evals/README.md` says the `turn` set has 34 cases; `evals/turn/cases.jsonl` has 36 lines (correct it in P-03).
 
 ## Next step
-Finish P-02: fix the Kafka trap regression. Then on one final build: `--smoke-memory 3` for «ловушка» and «границы:», and
-`--smoke-memory 1` full (expected only the pre-existing «стиль: только пункты»); `swift build && swift test`; commit; update this file.
-Run smoke commands in the background (they can exceed 10 minutes on free quota). Then P-03.
+P-03 (not started). Open from P-02, owner's call whether to work on it before P-06: «границы: small talk — другой участник» ~50 %
+(one try in this session did not help). Run long smoke commands in the background (they can exceed 10 minutes on free quota).
