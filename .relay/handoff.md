@@ -6,5 +6,7 @@
   `references.tsv`, then P-07 live run and the R-09 decision. No push.
 - New: `docs/changes/COPILOT-21/handoff.md` (branch `feat/copilot-21-pause-all`): overlay «Пауза» that silences all sound and
   blocks every model path. Intent drafted (D1–D9, Q1–Q3 defaults); next: owner reviews intent, then spec + plan. No push.
+- Newest: `docs/changes/COPILOT-22/handoff.md` (branch `feat/copilot-22-question-bounds`): answer the actual question, glue cut-off
+  questions. Spec + plan drafted, no code; next P-01 → P-02 (P-04 is strong tier). Order: 22, 23, 21. No push.
 - Idea backlog from the owner chat (not tasks yet, unverified): hint as talking points that follow the owner's voice; hint robust to
   ASR errors (both engine texts + profile vocabulary to the LLM); bank cards drafted from each call's review.
