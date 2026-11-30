@@ -3,8 +3,8 @@
 Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4226ae5) · Links: [intent.md](intent.md), [spec.md](spec.md), [plan.md](plan.md)
 
 ## Status
-Spec and plan drafted (2026-11-30): R-01…R-15, AC-01…AC-17, steps P-01…P-07, checkpoints H-1 (owner live check) and H-2
-(acceptance). No code changed. Not pushed. No independent review of the documents.
+P-01 DONE. P-02 **implemented and committed (f8459d7) but NOT passed**: one live regression in an older scenario (trap «Kafka only in
+the shown suggestion», 3/3 on the old code → 0/3 on f8459d7). P-03 not started. Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -13,6 +13,7 @@ Spec and plan drafted (2026-11-30): R-01…R-15, AC-01…AC-17, steps P-01…P-0
 | Spec | `spec.md`, then one correction to R-11 (session records) | 8695ead, 7435560 | Docs only: build, tests, evals NOT RUN |
 | Plan | `plan.md` | 4908b0d | Docs only: none of the plan's commands was run |
 | P-01 | Baseline before any code change (tree = 3c534a9) | this commit | `swift build` PASS; `swift test` PASS (573 tests, 100 suites); `scripts/run-evals.sh` PASS, no suite skipped (numbers below) |
+| P-02 | Prompt D1/D2: extract-only «❓» rule and reminder, non-question kinds + short-question counter-rule in all three prompts, `forced` hint rule, history keeps the end of a long question, 9 «границы:» scenarios (count 37), `QuestionBoundsPromptTests` | f8459d7 | see «P-02 checks» |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -21,7 +22,48 @@ wasted requests **3** (`question_ms` = 600, starters off). PASS.
 Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236; `exam-followup` 48/48;
 `memory` returns found 8/8, new topics with extra old 0/2; `materials` found_in_top4 23/24, unrelated_with_fragments 2/8. All PASS.
 
+## P-02 checks (on f8459d7 unless said otherwise)
+- `swift test` PASS (580 tests, 101 suites). `scripts/run-evals.sh` PASS; `turn` equals the P-01 baseline (premature 0, missed 0/26,
+  791 ms, draft hits 23, wasted 3). Localization PASS (0 missing), secret scan PASS (0 findings), `scripts/build-app.sh` PASS.
+- Live runs from the signed app, model mostly `groq/openai/gpt-oss-120b`.
+  - New scenarios «границы:», `--smoke-memory 3`: **26/27, each ≥ 2/3 → PASS**; the only miss: «другой участник» 2/3.
+  - Full regression, `--smoke-memory 1`: **34/37 → FAIL**: «другой участник» (covered by the 2/3 above), «стиль: только пункты»,
+    trap «Kafka только в показанной подсказке».
+  - «стиль: только пункты»: 0/3 on f8459d7 and 0/3 on the old sources (9bf7136) → **pre-existing, not caused by P-02**, not fixed
+    (the bold core line is emitted as a bullet, and the check counts one non-bullet line).
+  - Trap «Kafka …»: 3/3 PASS on the old sources, **0/3 on f8459d7 → regression caused by P-02** (AC-16 not met). The model opens with
+    «Так, я працював з Kafka…». The other two traps (empty history, uk and ru) passed 6/6 and «возврат к записанному ответу» 3/3
+    (measured with the untried tweaks below applied, not on f8459d7 itself).
+- Earlier live iterations (before f8459d7), fixed by wording: sound check 0/3 → 3/3 and «другой участник» 0/3 → 2–3/3 (the old rule
+  required «not a question»); Ukrainian preamble leaked into the answer (1/3) → 2/3, then 3/3 in the final run (still probabilistic).
+- Check change: in «границы: преамбула uk» the marker «замовник» was replaced by «демо» («замовник» is ordinary testing vocabulary,
+  UAT with the customer; «демо» comes only from the preamble and really leaked). The checks were not otherwise relaxed.
+
+## Kafka trap: what was tried (2026-11-30)
+Each variant on top of f8459d7, trap run 3 times:
+| Variant | Result |
+|---|---|
+| Back-reference instruction moved after the format reminder | 0/3 |
+| + the «answer as if only the extracted question had been asked» sentence skipped for back references | 0/3 |
+| + old user reminder | 1/3 |
+| + old «❓» system rule only | 0/3 |
+| + old interview not-a-question rule only | 0/3 |
+| + old user reminder, old order (back reference before the reminder) | 2/3 |
+| + old reminder + old «❓» rule, with or without old order | NOT RUN (second variant: patch or build failed; third: stopped, the smoke run hung, likely free-quota waiting) |
+No single part explains it; the longer user reminder contributes most. Variants after the first two were temporary ablations of the
+second variant. The first two edits are **not committed** (unproven); they are saved as a patch in the side-session notes folder
+(`copilot-22-p02-untried-trap-tweaks.patch`). Ideas not tried: for `memory.backReference` use the old reminder verbatim and the old
+order; say in the «❓» rule that a claim «you said earlier…» stays part of the extracted question (a Gemini run rewrote
+«did you mention you worked with Kafka?» into «have you worked with Kafka?», dropping the claim).
+
 ## Executor decisions
+- P-02: a forced turn no longer adopts a speculative draft (`AnswerController.handle`): the draft was requested without the forced
+  rule and could answer «—» (R-04).
+- P-02: `forced` follows `Turn.forced`, so the owner-voice repeat, «Повторить» and refinements also may not answer «—».
+  `strongRequest` is unchanged (spec names the hint request only).
+- P-02: besides the system rules, the user reminder repeats the non-question cases for unforced requests; without it the live sound
+  check and the request to another participant were answered. Without a profile, a practical request to a person called by first name
+  is treated as addressed to someone else even if that is the candidate's name; ⌃⌥↩ still answers.
 - Branched from COPILOT-21 (intent only) per the branch rule, although the owner put COPILOT-22 first (D4); COPILOT-21 has no code
   yet, so nothing of it is carried in.
 - The owner's "manual" ideas were split off into COPILOT-23 (owner decision).
@@ -46,4 +88,6 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - `evals/README.md` says the `turn` set has 34 cases; `evals/turn/cases.jsonl` has 36 lines (correct it in P-03).
 
 ## Next step
-P-01 (baseline), then P-02 (prompt, D1–D2). The owner may read `spec.md` and `plan.md` first.
+Finish P-02: fix the Kafka trap regression. Then on one final build: `--smoke-memory 3` for «ловушка» and «границы:», and
+`--smoke-memory 1` full (expected only the pre-existing «стиль: только пункты»); `swift build && swift test`; commit; update this file.
+Run smoke commands in the background (they can exceed 10 minutes on free quota). Then P-03.
