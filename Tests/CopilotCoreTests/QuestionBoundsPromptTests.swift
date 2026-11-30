@@ -38,6 +38,20 @@ struct QuestionBoundsPromptTests {
         #expect(!user.contains("restatement"))
     }
 
+    @Test("A back reference keeps its claim in «❓», drops «as if only», and the no-agreement rule comes last, about the answer line")
+    func backReference() throws {
+        for s in allSystems { #expect(s.contains("that claim is part of the question, not preamble: keep it in the line")) }
+        let user = PromptBuilder.hintRequest(question: "Ви згадували, що працювали з Kafka?", transcript: [], cards: [], baseCard: nil,
+                                             profile: nil, redactPII: false, memory: MemoryContext(backReference: true)).messages[0].text
+        #expect(!user.contains("as if only the extracted question had been asked"))
+        #expect(user.contains("Do not mention anything else the speaker told about their company"))
+        let rule = "never begin the answer line after the \"❓\" line with \"Так\", \"Да\" or \"Yes\""
+        #expect(user.contains(rule))
+        let reminder = try #require(user.range(of: "Format reminder")), claim = try #require(user.range(of: rule))
+        #expect(reminder.lowerBound < claim.lowerBound)
+        #expect(user.contains("This overrides the rule that an answer about experience begins with \"Yes\""))
+    }
+
     @Test("All three system prompts list the non-question kinds and the short-question counter-rule")
     func nonQuestions() {
         for s in allSystems {

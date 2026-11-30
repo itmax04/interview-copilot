@@ -82,7 +82,8 @@ public enum PromptBuilder {
         current utterance: only what the interviewer actually asks the candidate to answer or do, without the preamble, story, greetings \
         or filler — one short sentence in the language of the question. Keep in it any constraint stated earlier in the utterance that \
         changes the answer; when several questions are asked together, name all of them; when the interviewer rephrases, the latest \
-        wording wins. Only extract: do not correct the wording and do not add any term, name, number or fact that is not in the \
+        wording wins. When the interviewer says the candidate mentioned or said something earlier («Ви згадували, що…», \
+        "You mentioned…"), that claim is part of the question, not preamble: keep it in the line. Only extract: do not correct the wording and do not add any term, name, number or fact that is not in the \
         utterance. Then a line break and the answer, formatted exactly as the rules above describe. The answer replies only to the \
         extracted question: the rest of the utterance is context — do not answer it, summarise it or comment on it, and do not mention \
         its details (the speaker's company, team, clients, places, plans or schedule) unless the extracted question is about them. Take the line only \
@@ -411,21 +412,29 @@ public enum PromptBuilder {
                 + "the conversation is in this language, and the transcript may contain recognition errors in another language."
             if ownerInstructions { task += " If the owner's instructions set the answer language, follow them instead." }
         }
-        if memory.backReference {
-            // Живые тесты COPILOT-06/07: «Ви згадували, що працювали з Kafka?» — модель отвечала «Так, …», в том числе когда
-            // Kafka была только в показанной ей же подсказке. Указание — сразу после вопроса: так модель его не теряет.
-            task += memory.earlier.isEmpty && !memory.hasRecordedAnswers
-                ? " The interviewer claims the candidate said this earlier, but no \"Candidate:\" line contains it: the candidate has not said it in this interview. Do not agree with the claim: never begin with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — begin directly with the substance."
-                : " The interviewer refers to something said earlier: check the claim only against \"Candidate:\" lines (shown suggestions are not evidence). If no \"Candidate:\" line contains it, do not agree with the claim: never begin with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — begin directly with the substance."
-        }
         if understoodLine {
             // H-1 A.2.4: дублируем требование «❓» в конце user-сообщения, чтобы модель не теряла формат после 1-го хода.
             task += " Format reminder: start line 1 with \"\(UnderstoodLine.marker) \" and the question extracted from the current "
                 + "utterance in one short sentence (no preamble, story or filler; keep constraints that change the answer; name all "
-                + "questions asked together; the latest wording wins), then a newline and the answer to that question only. Write the answer "
-                + "as if only the extracted question had been asked: do not mention anything else the speaker told about their company, "
-                + "team, clients, product, plans or schedule"
+                + "questions asked together; the latest wording wins), then a newline and the answer to that question only. "
+                // COPILOT-22: при обратной ссылке «как будто задан только вопрос» превращало «Ви згадували, що працювали з Kafka?»
+                // в «Ви працювали з Kafka?» → «Так, …» (живая ловушка 0/3).
+                + (memory.backReference ? "Do not mention anything else the speaker told" : "Write the answer as if only the extracted "
+                    + "question had been asked: do not mention anything else the speaker told")
+                + " about their company, team, clients, product, plans or schedule"
                 + (forced ? "." : " (unless replying \"\(noAnswerMarker)\"). " + unforcedReminder)
+        }
+        if memory.backReference {
+            // Живые тесты COPILOT-06/07: «Ви згадували, що працювали з Kafka?» — модель отвечала «Так, …», в том числе когда
+            // Kafka была только в показанной ей же подсказке. COPILOT-22: указание — последним, после напоминания о формате,
+            // и про первую строку ответа под «❓» (иначе модель считала началом строку «❓» и открывала ответ «Так, …»).
+            let start = understoodLine ? "begin the answer line after the \"\(UnderstoodLine.marker)\" line" : "begin"
+            task += memory.earlier.isEmpty && !memory.hasRecordedAnswers
+                ? " The interviewer claims the candidate said this earlier, but no \"Candidate:\" line contains it: the candidate has not said it in this interview. Do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — \(start) directly with the substance."
+                : " The interviewer refers to something said earlier: check the claim only against \"Candidate:\" lines (shown suggestions are not evidence). If no \"Candidate:\" line contains it, do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — \(start) directly with the substance."
+            // Живой прогон P-02: правило «вопрос об опыте — начинай с „Yes“» перебивало это указание («Так, я працював з Kafka…»).
+            task += " This overrides the rule that an answer about experience begins with \"Yes\": here the answer must not begin with "
+                + "an agreement word in any language."
         }
         if forced { task += " " + forcedRule }
         parts.append("Interviewer's current question:\n<question>\n\(question)\n</question>\n\n\(task)")
