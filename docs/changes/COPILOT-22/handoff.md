@@ -12,6 +12,14 @@ Spec and plan drafted (2026-11-30): R-01…R-15, AC-01…AC-17, steps P-01…P-0
 | Intent | `intent.md` written | 341cfd0 | Docs only: build/tests NOT RUN |
 | Spec | `spec.md`, then one correction to R-11 (session records) | 8695ead, 7435560 | Docs only: build, tests, evals NOT RUN |
 | Plan | `plan.md` | 4908b0d | Docs only: none of the plan's commands was run |
+| P-01 | Baseline before any code change (tree = 3c534a9) | this commit | `swift build` PASS; `swift test` PASS (573 tests, 100 suites); `scripts/run-evals.sh` PASS, no suite skipped (numbers below) |
+
+## P-01 baseline (reference for AC-09 and AC-16)
+`turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
+wasted requests **3** (`question_ms` = 600, starters off). PASS.
+
+Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236; `exam-followup` 48/48;
+`memory` returns found 8/8, new topics with extra old 0/2; `materials` found_in_top4 23/24, unrelated_with_fragments 2/8. All PASS.
 
 ## Executor decisions
 - Branched from COPILOT-21 (intent only) per the branch rule, although the owner put COPILOT-22 first (D4); COPILOT-21 has no code
