@@ -9,7 +9,7 @@ struct UnderstoodLineTests {
                                   profile: nil, redactPII: false)
     }
 
-    @Test("The hint prompt requires the restating first line, forbids correction and invention")
+    @Test("The hint prompt requires the question line, forbids correction and invention")
     func hintRequiresLine() {
         let s = hint().system
         #expect(s.contains("the first line is \"❓ \""))

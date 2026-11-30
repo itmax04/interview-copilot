@@ -224,7 +224,7 @@ public final class InterviewMemory: @unchecked Sendable {
         let backReference = ReferenceDetector.isBackReference(question)
         func item(_ e: SessionExchange) -> MemoryContext.Item {
             .init(minutesAgo: max(0, Int(now.timeIntervalSince(e.askedAt) / 60)),
-                  question: String(e.question.prefix(Self.maxQuestionChars)),
+                  question: Self.historyQuestion(e.question),
                   answer: String(e.answerText.prefix(Self.maxAnswerChars)),
                   shownHint: e.answer.isEmpty ? Self.plainHint(e.hint) : "")
         }
@@ -242,6 +242,11 @@ public final class InterviewMemory: @unchecked Sendable {
         let top = scored.sorted { $0.1 > $1.1 }.prefix(Self.retrievedCount).map(\.0).sorted { $0.id < $1.id }
         context.earlier = top.map(item)
         return context
+    }
+
+    /// COPILOT-22 R-11: у длинного вопроса в истории остаётся конец — сам вопрос обычно идёт после преамбулы.
+    static func historyQuestion(_ question: String) -> String {
+        question.count <= maxQuestionChars ? question : "…" + question.suffix(maxQuestionChars - 1)
     }
 
     private func embedding(for e: SessionExchange, embed: (String) -> [Float]?) -> [Float]? {

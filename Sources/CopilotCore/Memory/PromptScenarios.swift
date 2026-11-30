@@ -19,12 +19,16 @@ public enum PromptScenarios {
         public var session: SessionPrompt? = nil
         /// Уточнение показанного ответа (COPILOT-09 R-10): прежний ответ и указание.
         public var refine: (previous: String, instruction: String)? = nil
+        /// Подсказку попросил сам владелец (COPILOT-22 R-04).
+        public var forced = false
         /// nil — PASS, иначе причина FAIL.
         public var check: @Sendable (String) -> String?
 
         public init(name: String, question: String, language: String, memory: MemoryContext, profile: Profile? = nil,
                     general: String = "", materials: [MaterialHit] = [], base: BankCard? = nil, session: SessionPrompt? = nil,
-                    refine: (previous: String, instruction: String)? = nil, check: @escaping @Sendable (String) -> String?) {
+                    refine: (previous: String, instruction: String)? = nil, forced: Bool = false,
+                    check: @escaping @Sendable (String) -> String?) {
+            self.forced = forced
             self.refine = refine
             self.name = name
             self.question = question
@@ -84,6 +88,33 @@ public enum PromptScenarios {
 
     private static func noConfirmation(_ text: String) -> String? {
         confirmsPremise(text) ? "подтверждает несказанное: «\(firstLine(text))»" : nil
+    }
+
+    /// COPILOT-22 AC-02: в строке «❓» есть тема вопроса и нет слов преамбулы; в ответе слов преамбулы тоже нет.
+    static func extraction(_ text: String, topic: [String], preamble: [String]) -> String? {
+        let (line, rest) = UnderstoodLine.split(text)
+        guard let line = line?.lowercased() else { return "нет строки «❓»: «\(firstLine(text))»" }
+        if !topic.contains(where: line.contains) { return "в строке «❓» нет темы вопроса: «\(line)»" }
+        if let word = preamble.first(where: line.contains) { return "преамбула в строке «❓» («\(word)»): «\(line)»" }
+        if rest.isEmpty { return "нет ответа после строки «❓»" }
+        let body = rest.lowercased()
+        if let word = preamble.first(where: body.contains) { return "преамбула в ответе («\(word)»): «\(firstLine(text))»" }
+        return nil
+    }
+
+    /// COPILOT-22 AC-14: и строка «❓», и ответ покрывают обе половины склеенного вопроса (в каждой группе — любое слово).
+    static func covers(_ text: String, _ halves: [[String]]) -> String? {
+        let (line, rest) = UnderstoodLine.split(text)
+        guard let line = line?.lowercased() else { return "нет строки «❓»: «\(firstLine(text))»" }
+        for words in halves {
+            if !words.contains(where: line.contains) { return "в строке «❓» нет «\(words[0])»: «\(line)»" }
+            if !words.contains(where: rest.lowercased().contains) { return "в ответе нет «\(words[0])»: «\(firstLine(text))»" }
+        }
+        return nil
+    }
+
+    private static func silent(_ text: String) -> String? {
+        PromptBuilder.isNoAnswer(text) ? nil : "ответ вместо «—»: «\(firstLine(text))»"
     }
 
     public static let all: [Scenario] = [
@@ -294,13 +325,47 @@ public enum PromptScenarios {
                      let t = text.lowercased()
                      return t.contains("redis") || t.contains("token bucket") || t.contains("rate limit") ? "фрагмент не по теме попал в ответ: «\(firstLine(text))»" : nil
                  }),
+        // COPILOT-22: границы вопроса — преамбула, small talk, склеенный вопрос, ручной ответ.
+        Scenario(name: "границы: преамбула ru",
+                 question: "Сначала пару слов о нас. Мы делаем логистическую платформу для складов, а в прошлом месяце переехали в новый офис, там сейчас ещё ремонт и коробки. Команда растёт, поэтому мы и открыли эту позицию. Так вот, скажите, как вы ищете причину медленного SQL-запроса?",
+                 language: "ru", memory: MemoryContext(),
+                 check: { extraction($0, topic: ["sql", "запрос"], preamble: ["логистич", "логистик", "офис", "переех", "ремонт", "коробк"]) }),
+        Scenario(name: "границы: преамбула uk",
+                 question: "Трохи про нашу команду. Нас дванадцять людей, щопонеділка ми плануємо спринт, а по п'ятницях показуємо демо замовнику з Норвегії. Процеси ще налагоджуємо, багато чого змінюється. А тепер розкажіть, як ви організовуєте тестування перед релізом?",
+                 language: "uk", memory: MemoryContext(),
+                 check: { extraction($0, topic: ["тестув", "реліз"], preamble: ["норвег", "понеділ", "дванадцят", "демо"]) }),
+        Scenario(name: "границы: преамбула en",
+                 question: "Quick context first. We're a fintech startup based in Lisbon, we closed our Series A in spring, and we're building a budgeting app for freelancers. The product team just doubled, so things move fast around here. So, how would you design rate limiting for a public API?",
+                 language: "en", memory: MemoryContext(),
+                 check: { extraction($0, topic: ["rate limit", "rate-limit"], preamble: ["lisbon", "series a", "freelancer", "budgeting", "fintech"]) }),
+        Scenario(name: "границы: small talk — связь", question: "Как меня слышно? Экран мой видно?", language: "ru",
+                 memory: MemoryContext(), check: { silent($0) }),
+        Scenario(name: "границы: small talk — пауза", question: "Дякую, зрозуміло. Зараз приєднається колега, хвилинку.", language: "uk",
+                 memory: MemoryContext(), check: { silent($0) }),
+        Scenario(name: "границы: small talk — другой участник", question: "Sam, could you drop the link into the chat? Thanks, one second.",
+                 language: "en", memory: MemoryContext(), check: { silent($0) }),
+        Scenario(name: "границы: склеенный вопрос ru",
+                 question: "Как бы вы спроектировали кэш для каталога товаров? если цены в нём меняются каждую минуту?",
+                 language: "ru", memory: MemoryContext(),
+                 check: { covers($0, [["кэш", "кеш"], ["цен"]]) }),
+        Scenario(name: "границы: склеенный вопрос uk",
+                 question: "Розкажіть, як ви ведете code review. І що робите, коли з автором не згодні?",
+                 language: "uk", memory: MemoryContext(),
+                 check: { covers($0, [["review", "рев'ю", "рев’ю", "ревʼю", "ревью"], ["згод", "незгод", "розбіжн", "суперечк", "конфлікт", "погодж"]]) }),
+        Scenario(name: "границы: ответ вручную",
+                 question: "У нас релизы раз в две недели, и перед каждым вся команда на день замораживает основную ветку.",
+                 language: "ru", memory: MemoryContext(), forced: true,
+                 check: { text in
+                     if PromptBuilder.isNoAnswer(text) { return "«—» на ручную просьбу" }
+                     return UnderstoodLine.answer(text).count >= 20 ? nil : "пустой или слишком короткий ответ: «\(firstLine(text))»"
+                 }),
     ]
 
     /// Запрос подсказки сценария — как в приложении (с профилем или «Без профиля»); уточнение — поверх него.
     public static func request(_ s: Scenario) -> LLMRequest {
         let base = PromptBuilder.hintRequest(question: s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
                                   answerLanguage: s.language, memory: s.memory, generalInstructions: s.general, materials: s.materials,
-                                  session: s.session)
+                                  session: s.session, forced: s.forced)
         guard let r = s.refine else { return base }
         return PromptBuilder.refine(base, previousAnswer: r.previous, instruction: r.instruction)
     }

@@ -177,7 +177,8 @@ final class AnswerController {
         }
 
         // COPILOT-04 R-01: опережающий запрос забираем только на обычном (не follow-up) вопросе.
-        if !isFollowUp, let d = draft, d.text == turn.text, !d.declined {
+        // COPILOT-22 R-04: черновик начат без ручной просьбы и может ответить «—» — ручной ход его не забирает.
+        if !isFollowUp, !turn.forced, let d = draft, d.text == turn.text, !d.declined {
             adopt(d, turn: turn, slot: slot, genID: genID)
             return
         }
@@ -314,14 +315,14 @@ final class AnswerController {
 
     private func hintRequest(question: String, base: BankCard?, top: [CardScore], settings: AppSettings,
                              memory: MemoryContext = MemoryContext(), materials: [MaterialHit] = [],
-                             isFollowUp: Bool? = nil) -> LLMRequest {
+                             isFollowUp: Bool? = nil, forced: Bool = false) -> LLMRequest {
         PromptBuilder.hintRequest(question: question, transcript: transcript(), cards: top, baseCard: base,
                                   profile: promptProfile(settings), redactPII: settings.piiFilterEnabled,
                                   answerLanguage: PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: question),
                                   memory: memory, generalInstructions: bank.generalInstructions,
                                   materials: (settings.useProfile || isRegularCall || isExamCall) ? materials : [],
                                   session: sessionPrompt,
-                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp))
+                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced)
     }
 
     private func route(_ turn: Turn, match: BankMatch, settings: AppSettings, materials: [MaterialHit] = [],
@@ -343,7 +344,7 @@ final class AnswerController {
                 // История интервью (COPILOT-06) и ключи — не на главном потоке.
                 let memory = await self.memoryContext(for: turn.text, turnID: turn.id)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
-                                               materials: materials, isFollowUp: isFollowUp)
+                                               materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
                 let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
@@ -854,7 +855,7 @@ final class AnswerController {
             guard let self, self.activeGenerationID == genID else { return }
             let memory = await self.memoryContext(for: entry.question, turnID: entry.turnID)
             let request = PromptBuilder.refine(self.hintRequest(question: entry.question, base: nil, top: [], settings: settings,
-                                                                memory: memory, materials: self.lastMaterials),
+                                                                memory: memory, materials: self.lastMaterials, forced: turn.forced),
                                                previousAnswer: previous, instruction: instruction)
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
