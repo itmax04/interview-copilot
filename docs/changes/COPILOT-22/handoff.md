@@ -115,5 +115,12 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 - `evals/README.md` says the `turn` set has 34 cases; `evals/turn/cases.jsonl` has 36 lines (correct it in P-03).
 
 ## Next step
-P-03 (not started). Open from P-02, owner's call whether to work on it before P-06: «границы: small talk — другой участник» ~50 %
-(one try in this session did not help). Run long smoke commands in the background (they can exceed 10 minutes on free quota).
+1. Uncommitted in the working tree: `PromptBuilder.nonQuestionGate` — for unforced requests the task now starts with "First decide
+   whether the current utterance needs a reply… a person called by name and asked to do something in the call → «—»", then
+   "Otherwise: Write the candidate's answer." Built (`swift build`, `scripts/build-app.sh` PASS), **not live-tested, no unit test**.
+   Test: `INTERVIEWCOPILOT_SMOKE_ONLY="другой участник" … --smoke-memory 5`; if ≥ 2/3, rerun «границы:» and «ловушка» ×3, full
+   `--smoke-memory 1`, `swift test`, add a unit test, commit; otherwise revert it.
+2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and
+   the speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
+   translate). Candidate for its own COPILOT task.
+3. Then P-03 (not started). Run long smoke commands in the background.

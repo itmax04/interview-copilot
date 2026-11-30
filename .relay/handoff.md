@@ -8,6 +8,6 @@
   blocks every model path. Intent drafted (D1–D9, Q1–Q3 defaults); next: owner reviews intent, then spec + plan. No push.
 - Newest: `docs/changes/COPILOT-22/handoff.md` (branch `feat/copilot-22-question-bounds`): answer the actual question, glue cut-off
   questions. P-01, P-02 done; Kafka trap regression fixed in 7524e74 (trap 9/9, 581 tests, evals equal P-01). Open: «границы: small
-  talk — другой участник» ~50 % (same on f8459d7), below the ≥ 2/3 bar. Next: P-03 (P-04 is strong tier). Order: 22, 23, 21. No push.
+  talk — другой участник» ~50 % (same on f8459d7), below the ≥ 2/3 bar; an untested fix (`nonQuestionGate`) is uncommitted in the working tree — test it first (see Next step). Then P-03 (P-04 is strong tier). Order: 22, 23, 21. No push.
 - Idea backlog from the owner chat (not tasks yet, unverified): hint as talking points that follow the owner's voice; hint robust to
   ASR errors (both engine texts + profile vocabulary to the LLM); bank cards drafted from each call's review.
