@@ -85,4 +85,4 @@ Evidence = checks run on this branch HEAD at P-08 plus the earlier step records 
 **Unverified:** H-1 items 1–10; `decode_ms` of a ≈ 60 s recording; R-11f live; idempotence of `questionRanges.release` and the `answerPhrase` body (not covered by either review); N2 accepted risk. Test flake to know: `OwnerAnswerRedecodeTests` «a speculative draft does not wait for Whisper» is load-sensitive (passed in the P-08 run).
 
 ## Next step
-H-2 — owner acceptance. Because H-1 was skipped, acceptance covers the NOT RUN items above; run H-1 later on a call (plan.md items 1–10, `decode_ms` from `voice_question result`). No push without the owner.
+H-2 DONE: the owner accepted the result on 2026-12-01 («Принимаю») with the NOT RUN items from the AC table (H-1 skipped, `decode_ms` not measured). Not pushed; no push or merge into `main` without the owner's separate decision. H-1 can still be run later on a call (plan.md items 1–10).
