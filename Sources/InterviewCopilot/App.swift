@@ -534,8 +534,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.voiceClarifyArmed = voiceClarify.isArmed
         panelModel.voiceAvailability = voiceAvailability()
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
-        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
             && listening.ownerMicSwitchAvailable
+        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
         panelModel.quickProfiles = bank.profiles
         if panelModel.quickProfileID.isEmpty || !bank.profiles.contains(where: { $0.id == panelModel.quickProfileID }) {
             panelModel.quickProfileID = bank.activeID ?? bank.profiles.first?.id ?? ""
