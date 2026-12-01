@@ -6,7 +6,7 @@ Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4
 P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
 bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
 (4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
-`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). P-05 DONE (side data per part, docs). Not pushed. No independent review (planned in P-06).
+`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). P-05 DONE (side data per part, docs). P-06 DONE (independent review, 2 findings fixed, full check PASS, live checks run). Not pushed. Next: H-1 (owner live check).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -150,6 +150,26 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - The scheduler's «newest waiting job replaces older waiting» rule is unchanged: if both parts wait, the first part's pass can be dropped (history only; accepted, as for any two quick turns).
 - Question audio: part 0 keeps `<start>-<turn>`; part n≥1 gets `<start>-<turn>-<n+1>` (numbers only). The part number comes from the order of first-utterance ids per turn (`QuestionAudioParts`, reset with `sessionStartedAt`), idempotent for a repeated save of the same part. Sink signature unchanged (`audio.utterances` is used).
 
+## P-06 review and checks (2026-12-01)
+Review: fresh `sdlc:reviewer` subagent, Sonnet 5.5 medium (tier standard; risk focus concurrency/duplicates), one pass, 8 tool calls, range 341cfd0..69be6d3. Verdict: **approve with fixes**, no blocker. It did not run build/tests and did not read the prompt/PromptScenarios/TurnEval hunks.
+
+| # | Severity | Finding | Decision |
+|---|---|---|---|
+| 1 | major | ⌃⌥↩ repeat after a glued turn: `force()` passed `lastUtterances` (the new part only) → `redecode` cache returned only the last part, shrinking the question in the model request, history and memory | **Accepted, fixed**: with `glueTurnID != nil` the forced repeat carries no utterance ids (the full text is final). Test `forcedRepeatAfterGlueKeepsFullTextAndHasNoUtterances` |
+| 2 | minor | `lastQuestion` kept `isContinuation`; «Сильная модель»/«Уточнить» then deleted the glued session record and a «—» ran the glue-restore path | **Accepted, fixed**: `lastQuestion.didSet` clears the flag (only the rebuild in `handle` needs it). No unit test (app target) |
+| 3 | minor | `applyGlue` `.newVersion`: nil `beginVersion` falls back to `.new` and duplicates the entry | **Rejected**: `beginVersion` returns nil only for a missing entry, and `glueDecision` has just found it synchronously; unreachable |
+| 4 | minor | glue path never cancels a non-matching draft | **Rejected**: `cancelDraft()` runs on every path after the adoption check (`handle`, before `answerNormally`) |
+| 5 | nit | synchronous `deliver` with `redecode == nil` bypasses `emitChain` | **Rejected**: only when `redecode` is unset (tests); the app always sets it; `seq == emitSeq` limits the effect |
+
+Reviewer's «checked and fine»: generation ids and cancellation, delivered-prefix ordering, R-13 `endGlue()` coverage, duplicate records, audio part names, log lines (numbers/codes only). Not verified by it (open): `SessionController.reviseQuestion` for a non-first part's ids (P-05 decision says it only touches saved session lines, per id list); UI string/Reduce Motion (overlay unchanged).
+
+Checks on 79020c8:
+- `swift test` PASS, **619 tests**, 104 suites (+1).
+- `scripts/run-evals.sh` PASS: `turn` premature 0, missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3 (= P-01); `turn-glue` 42/42; bank, filter-text, exam-followup, memory, materials PASS.
+- `scripts/secret-scan.sh` PASS (0 findings); `scripts/check-localization.sh` PASS (856 keys, 857 translations, 0 missing); `scripts/build-app.sh` OK.
+- Live (final build, groq/openai/gpt-oss-120b): `--smoke-memory 3` with `INTERVIEWCOPILOT_SMOKE_ONLY="границы:"` **26/27**, the only miss is the known «границы: преамбула uk #1» («демо» leaks into the answer). `--smoke-memory 1` **36/37**, the only miss is the known «стиль: только пункты #1». Not relaxed.
+- NOT RUN: UI snapshots (overlay unchanged). App-target code (AnswerController, TurnController, SessionController, App.swift) still has no unit tests; verified by review and reading.
+
 ## Kafka trap: what was tried before the fix (2026-11-30)
 Each variant on top of f8459d7, trap run 3 times:
 | Variant | Result |
@@ -208,5 +228,5 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
    speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
-3. P-06 independent review (focus: cancellation/generation ids, duplicate records, draft adoption — see P-04 decisions).
+3. P-06 DONE. Next: **H-1** owner live check (AC-05, AC-13, AC-17); do not start P-07 before it.
 4. Follow-ups noted in P-04: F-2 for refine/strong/retry returning «—»; skipping superseded links of a continuation chain.
