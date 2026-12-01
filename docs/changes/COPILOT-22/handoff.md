@@ -270,3 +270,6 @@ Final full check (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh 
    translate). Candidate for its own COPILOT task.
 3. P-06, H-1, P-07 DONE. Next: **H-2** owner acceptance; push only if the owner allows it.
 4. Follow-ups noted in P-04: F-2 for refine/strong/retry returning «—»; skipping superseded links of a continuation chain.
+
+## H-2 (2026-12-01)
+Owner accepted the result in chat («принимаю»). Push and merge into `main` were not allowed in that message, so neither was done.
