@@ -90,7 +90,7 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - `scripts/run-evals.sh turn` equals P-01: premature 0 (0.0 %), missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3.
 - `scripts/run-evals.sh turn-glue`: **PASS**, 42/42 cases (uk/ru/en; every case must pass), 0 problems.
 - Other default suites unchanged and PASS: `bank` top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236; `exam-followup` 48/48;
-  `memory` 8/8, 0/2; `materials` 23/24, 2/8. Localization PASS (855 keys, 0 missing). Secret scan: see the final note below.
+  `memory` 8/8, 0/2; `materials` 23/24, 2/8. Localization PASS (855 keys, 0 missing). Secret scan PASS (0 findings).
 - Not run (not needed for P-03): `scripts/build-app.sh`, live smoke, UI snapshots.
 
 ### P-03 executor decisions
