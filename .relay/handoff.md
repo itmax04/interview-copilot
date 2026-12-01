@@ -8,7 +8,7 @@
   blocks every model path. Intent drafted (D1–D9, Q1–Q3 defaults); next: owner reviews intent, then spec + plan. No push.
 - Newest: `docs/changes/COPILOT-22/handoff.md` (branch `feat/copilot-22-question-bounds`): answer the actual question, glue cut-off
   questions. P-01, P-02 done. `nonQuestionGate` committed: «другой участник» 17/17 live (was ~50 %), trap 9/9, 582 tests, evals equal P-01,
-  full smoke 31/37 (misses rerun 3/3 except «преамбула uk» and the pre-existing «стиль: только пункты»). Open: «границы: преамбула uk»
+  full smoke 31/37 (misses rerun 3/3 except «преамбула uk» and the pre-existing «стиль: только пункты»). P-03 DONE (Core glue logic, `turn-glue` 42/42, `turn` = P-01, 600 tests); next P-04 (strong, app target). Open: «границы: преамбула uk»
   ~60 % (< 2/3 bar; same-day control on old sources 4/9). Then P-03 (P-04 is strong tier). Order: 22, 23, 21. No push.
 - Idea backlog from the owner chat (not tasks yet, unverified): hint as talking points that follow the owner's voice; hint robust to
   ASR errors (both engine texts + profile vocabulary to the LLM); bank cards drafted from each call's review.

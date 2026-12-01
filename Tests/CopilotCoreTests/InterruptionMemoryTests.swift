@@ -58,6 +58,10 @@ struct InterruptionMemoryTests {
         let turn = d.tick(at: 2600)
         #expect(turn?.text == "А винятки?")
 
+        // Владелец ответил на первый вопрос: иначе второй вопрос в пределах 4 с склеился бы с первым (COPILOT-22 R-05).
+        d.setOwnerSpeaking(true, at: 2700)
+        d.setOwnerSpeaking(false, at: 2900)
+
         // Однословный экзаменационный доп. вопрос без знака «?».
         d.interviewerStartedSpeaking(at: 3000)
         d.interviewerStoppedSpeaking(at: 3400)

@@ -6,7 +6,7 @@ Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4
 P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
 bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
 (4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
-`nonQuestionGate` (17/17 live). P-03 not started. Not pushed. No independent review (planned in P-06).
+`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 not started. Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -18,6 +18,7 @@ bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two 
 | P-02 | Prompt D1/D2: extract-only «❓» rule and reminder, non-question kinds + short-question counter-rule in all three prompts, `forced` hint rule, history keeps the end of a long question, 9 «границы:» scenarios (count 37), `QuestionBoundsPromptTests` | f8459d7 | see «P-02 checks» |
 | P-02 fix | Kafka trap: the «❓» rule keeps a «you mentioned…» claim; for back references the «as if only the extracted question» sentence is skipped; the back-reference rule moves after the format reminder, names the answer line after «❓» and overrides the experience «Yes» rule; unit test `backReference` | 7524e74 | see «P-02 fix checks» |
 | P-02 fix 2 | `PromptBuilder.nonQuestionGate`: for unforced requests the task opens with the needs-a-reply decision, then «Otherwise, put no word or detail from the preamble before the question into your answer.», then the usual task; unit test `gateFirst` | this commit | see «P-02 fix 2 checks» |
+| P-03 | `TurnDetector` glue (`glueWindowMs` 4000, `glueMaxWords` 150, eligibility, backchannel/short continuation, `endGlue()`, `setDeliveredText`, `gluePrefix`, joined draft, `force()` repeats the whole last turn), `Turn` continuation fields, `TurnEval` `expected_turns`, `evals/turn/glue.jsonl` (42 cases), suite `turn-glue`, README, `TurnGlueTests` (18) | this commit and the two before it (see `git log`) | see «P-03 checks» |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -83,6 +84,36 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - Note: the «демо» leak is a bullet that mentions a demo («перед демо», «п'ятничні демо»), i.e. the model reuses the preamble in the
   body; a prompt-only fix is still open (R-02 forbids a local word filter).
 
+## P-03 checks (2026-12-01)
+- `swift build` PASS; `swift test` PASS (**600 tests**, 102 suites; +18 `TurnGlueTests`). Existing test `shortFollowUpsFireWhenActiveTopicEnabled`
+  changed: two short examiner questions 1.6 s apart now glue by design (R-05), so the test has the owner answer between them.
+- `scripts/run-evals.sh turn` equals P-01: premature 0 (0.0 %), missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3.
+- `scripts/run-evals.sh turn-glue`: **PASS**, 42/42 cases (uk/ru/en; every case must pass), 0 problems.
+- Other default suites unchanged and PASS: `bank` top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236; `exam-followup` 48/48;
+  `memory` 8/8, 0/2; `materials` 23/24, 2/8. Localization PASS (855 keys, 0 missing). Secret scan: see the final note below.
+- Not run (not needed for P-03): `scripts/build-app.sh`, live smoke, UI snapshots.
+
+### P-03 executor decisions
+- `Turn` gets `isContinuation`, `previousText`, `newPartText` (defaults keep every existing `Turn(...)` call compiling). For a
+  continuation `text` = delivered previous text + " " + new part, `utterances` are the new part's only, `id` is the previous turn's.
+- `setDeliveredText(_:forTurn:)` is how the controller reports the re-decoded text; until then the provisional (phrase) text is used.
+  `gluePrefix` exposes the text a pending continuation will be joined to (for P-04's draft and re-decode joining).
+- A draft for a continuation is offered only after the previous turn's delivered text was set (R-08); its text equals the turn's text,
+  so adoption works. The eval marks every fired turn delivered at once.
+- Window is measured from `firedAt` of the previous turn to the **start** of the first non-backchannel phrase (last `interviewerStartedSpeaking`
+  not after that phrase's end); backchannels are dropped only when nothing is pending, inside the window, and when the owner has not spoken.
+- Owner-speech signal is the existing post-echo `setOwnerSpeaking(true)`: it sets a flag until the next fire. Echo during the continuation
+  therefore does not block gluing (cases `echo-*`).
+- A 1–2 word continuation fires after the normal `waitMs` (600 after «?»); the old `allowShortFollowUps` path is unchanged.
+- `force()` with nothing pending repeats `glueText` (the whole last turn, delivered text if set); the repeat, `forceText` and a
+  forced turn from nothing are not eligible for gluing; ⌃⌥↩ on pending text is.
+- `reset()` also calls `endGlue()`. `endGlue()` keeps `pending` but it then becomes an ordinary new turn.
+- `TurnEval`: a case with `expected_turns` lists ALL expected turns; a missing, extra, early, late, differently worded or wrongly
+  glued turn fails it and every such case must pass (`passed` is false on any problem). Old cases and thresholds are untouched.
+- `glue.jsonl` is generated from a small script kept out of the repo; the phrase pauses are ≥ 600 ms because the eval delivers a final
+  text 500 ms after speech ends and a phrase starting at exactly that moment is a known simulation quirk.
+- `evals/README.md`: «34 cases» corrected to 36 in the content line (the history table row keeps its original numbers).
+
 ## Kafka trap: what was tried before the fix (2026-11-30)
 Each variant on top of f8459d7, trap run 3 times:
 | Variant | Result |
@@ -132,7 +163,7 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 ## Found, out of scope (not fixed)
 - A refinement, strong-model or retry version that returns «—» stays "waiting" (F-2). R-09 fixes it only for the glued rebuild;
   check the other paths when `makeConsumer` is edited in P-04, otherwise record as a follow-up.
-- `evals/README.md` says the `turn` set has 34 cases; `evals/turn/cases.jsonl` has 36 lines (correct it in P-03).
+- (fixed in P-03) `evals/README.md` said 34 cases for the `turn` set; it has 36.
 
 ## Next step
 1. Open: «границы: преамбула uk» ~60 % (< 2/3). Either accept as flaky and move on, or try one more wording for the preamble rule
@@ -141,4 +172,4 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
    speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
-3. Then P-03 (not started). Run long smoke commands in the background.
+3. P-04 (strong tier, concurrency): app target — `TurnController` joining via `gluePrefix`/`setDeliveredText`, rebuild path, memory, session records, every `endGlue()` caller of R-13.
