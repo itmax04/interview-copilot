@@ -18,7 +18,8 @@ final class TurnController {
     /// Опережающий запрос (COPILOT-04 R-01): текст законченной реплики до истечения паузы T.
     /// То же для опережающего запроса: звук фраз не освобождается, текст кэшируется для хода (COPILOT-15 R-08).
     var draftRedecode: (([Int], Int) async -> String?)? { didSet { rebuildGate() } }
-    var onDraft: ((String) -> Void)? { didSet { rebuildGate() } }
+    /// Текст черновика и номер хода, для которого он (у продолжения — номер склеиваемого хода, COPILOT-22 R-08).
+    var onDraft: ((String, Int) -> Void)? { didSet { rebuildGate() } }
     /// Собеседник продолжил или ход сорван — начатый опережающий ответ отменяется (COPILOT-15 R-08).
     var onDraftCancel: (() -> Void)? { didSet { rebuildGate() } }
     /// Выключено в настройках — `onDraft` не вызывается.
@@ -30,19 +31,30 @@ final class TurnController {
         guard let draftRedecode else { gate = nil; return }
         gate = DraftGate(
             redecode: { [weak self] utterances in
-                await draftRedecode(utterances, (self?.lastTurn?.id ?? 0) + 1)
+                // COPILOT-22 R-08: черновик продолжения — доставленный текст прошлого хода + повторно распознанная новая
+                // часть (тот же текст получит склеенный ход). Приставка и номер берутся до ожидания: состояние детектора
+                // могло смениться (`endGlue`), тогда это обычный черновик без приставки.
+                guard let self else { return nil }
+                let prefix = self.detector.gluePrefix
+                let id = self.detector.draftTurnID
+                self.draftTurnID = id
+                guard let text = await draftRedecode(utterances, id) else { return nil }
+                return prefix.map { $0 + " " + text } ?? text
             },
-            onDraft: { [weak self] text in self?.startDraft(text) },
+            onDraft: { [weak self] text in self?.startDraft(text, turnID: self?.draftTurnID ?? 0) },
             onCancel: { [weak self] in
                 self?.lastDraft = nil
                 self?.onDraftCancel?()
             })
     }
 
-    private func startDraft(_ text: String) {
+    /// Номер хода последнего запроса черновика (запросы идут по одному: поздний результат старого отбрасывает `DraftGate`).
+    private var draftTurnID = 0
+
+    private func startDraft(_ text: String, turnID: Int) {
         lastDraft = text
         Log.metrics.notice("draft_start words=\(TurnDetectorWords.count(text)) at_ms=\(Int(Self.now()))")
-        onDraft?(text)
+        onDraft?(text, turnID)
     }
 
     private var lastDraft: String?
@@ -82,6 +94,7 @@ final class TurnController {
         timer = nil
         detector.reset()
         lastDraft = nil
+        gluedUtterances = nil
         gate?.cancel()
         generation += 1
     }
@@ -117,10 +130,16 @@ final class TurnController {
         let now = Self.now()
         if let f = lastFiltered, now - f.at <= Self.filteredAnswerWindowMs, f.at > lastFinalAt {
             lastFiltered = nil
+            detector.endGlue()
             emit(detector.forceText(f.text, at: now))
             return
         }
         if let turn = detector.force(at: now) { emit(turn) }
+    }
+
+    /// COPILOT-22 R-13: пересборка подсказки склеенного хода больше не нужна — следующая речь будет новым ходом.
+    func endGlue() {
+        detector.endGlue()
     }
 
     /// Clear (COPILOT-09 Q13): накопленные реплики не войдут в следующий ход.
@@ -128,6 +147,7 @@ final class TurnController {
         generation += 1
         detector.reset()
         lastDraft = nil
+        gluedUtterances = nil
         gate?.cancel()
         lastFiltered = nil
     }
@@ -141,6 +161,7 @@ final class TurnController {
     func answerFiltered(_ text: String) {
         guard timer != nil else { return }
         lastFiltered = nil
+        detector.endGlue()
         emit(detector.forceText(text, at: Self.now()))
     }
 
@@ -158,7 +179,7 @@ final class TurnController {
         if draftsEnabled {
             if let snap = detector.draftSnapshot(at: now) {
                 if let gate { gate.offer(utterances: snap.utterances) }
-                else if snap.text != lastDraft { startDraft(snap.text) }   // без повторного распознавания — текст фраз
+                else if snap.text != lastDraft { startDraft(snap.text, turnID: detector.draftTurnID) }   // без повторного распознавания — текст фраз
             }
         }
         // Диагностика (R-38): итоги идут, а ходов нет — раз в минуту пишем, на каком условии стоит.
@@ -172,14 +193,23 @@ final class TurnController {
     private var generation = 0
     /// Ходы выдаются по очереди: следующий ждёт повторного распознавания предыдущего.
     private var emitChain: Task<Void, Never>?
+    /// Номер последнего выданного хода (в порядке срабатывания): детектору сообщается только итог самого свежего.
+    private var emitSeq = 0
+    /// Все фразы текущего (возможно склеенного) хода: строки расшифровки заменяются одной строкой с полным вопросом (R-11).
+    private var gluedUtterances: (id: Int, ids: [Int])?
 
     private func emit(_ turn: Turn) {
         gate?.turnFired()
         lastDraft = nil
         finalsSinceTurn = 0
-        Log.metrics.notice("turn_end turn=\(turn.id) speech_end_ms=\(Int(turn.speechEndedAt)) fired_ms=\(Int(turn.firedAt)) forced=\(turn.forced) words=\(TurnDetectorWords.count(turn.text))")
-        guard let redecode, !turn.utterances.isEmpty else {
-            deliver(turn)
+        Log.metrics.notice("turn_end turn=\(turn.id) speech_end_ms=\(Int(turn.speechEndedAt)) fired_ms=\(Int(turn.firedAt)) forced=\(turn.forced) words=\(TurnDetectorWords.count(turn.text)) glued=\(turn.isContinuation ? 1 : 0)")
+        emitSeq += 1
+        let seq = emitSeq
+        var lineIDs = turn.utterances
+        if turn.isContinuation, let g = gluedUtterances, g.id == turn.id { lineIDs = g.ids + turn.utterances }
+        gluedUtterances = (turn.id, lineIDs)
+        guard turn.isContinuation || (redecode != nil && !turn.utterances.isEmpty) else {
+            deliver(turn, seq: seq)
             return
         }
         let previous = emitChain
@@ -188,19 +218,34 @@ final class TurnController {
             await previous?.value
             guard let self, gen == self.generation else { return }
             var final = turn
-            let text = await redecode(turn.utterances, turn.id, turn.provisionalText)
-            if gen == self.generation {
+            // Продолжение: только новая часть уходит на повторное распознавание; её фразы-тексты — запасной вариант (R-06).
+            let provisional = turn.isContinuation ? turn.newPartText : turn.provisionalText
+            var part = provisional
+            if let redecode, !turn.utterances.isEmpty {
+                let text = await redecode(turn.utterances, turn.id, provisional)
+                guard gen == self.generation else { return }
                 // Не вышло (R-05) — остаётся текст фраз; строки расшифровки всё равно сливаются в одну и перестают быть черновыми.
-                final.text = text ?? turn.provisionalText
-                self.onQuestionText?(turn.utterances, final.text)
+                part = text ?? provisional
             }
-            guard gen == self.generation else { return }
-            self.deliver(final)
+            if turn.isContinuation {
+                // Предыдущий ход той же цепочки уже доставлен (очередь): склейка с его итоговым текстом, а не с черновым (R-06).
+                let prefix = self.lastTurn?.id == turn.id ? (self.lastTurn?.text ?? turn.previousText) : turn.previousText
+                final.previousText = prefix
+                final.newPartText = part
+                final.text = prefix + " " + part
+                final.provisionalText = final.text
+            } else {
+                final.text = part
+            }
+            if redecode != nil, !turn.utterances.isEmpty { self.onQuestionText?(lineIDs, final.text) }
+            self.deliver(final, seq: seq)
         }
     }
 
-    private func deliver(_ turn: Turn) {
+    private func deliver(_ turn: Turn, seq: Int) {
         lastTurn = turn
+        // Склейка следующего хода идёт к итоговому тексту самого свежего хода; поздний итог старого его не затирает.
+        if seq == emitSeq { detector.setDeliveredText(turn.text, forTurn: turn.id) }
         onTurn?(turn)
     }
 }
