@@ -756,6 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .ownerAnswer: toggleOwnerAnswering()
         case .toggleMic: toggleOwnerMic()
         case .voiceClarify: toggleVoiceClarify()
+        case .voiceQuestion: Log.app.info("voice question hotkey: not wired yet (COPILOT-23 P-03)")
         case .screenshot: takeScreenshot()
         case .newSession: showWizard()
         case .chat: toggleChat()

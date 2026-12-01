@@ -111,6 +111,18 @@ struct TurnRedecodeTests {
         #expect(Date().timeIntervalSince(started) < 1.0)
     }
 
+    @Test("COPILOT-23 R-08: a per-call budget overrides the config budget")
+    func perCallBudget() async {
+        let fake = FakeRecognizer()
+        fake.delay = 0.4
+        var config = QuestionRedecoder.Config()
+        config.budget = 0.1
+        let redecoder = QuestionRedecoder(recognizer: fake, config: config)
+        let audio = QuestionAudio(samples: [Float](repeating: 0.1, count: 16_000), source: .joined, utterances: [1])
+        #expect(await redecoder.run(audio, language: nil, turn: -1, provisionalWords: 3) == nil)        // default: over 0.1 s
+        #expect(await redecoder.run(audio, language: nil, turn: -1, provisionalWords: 3, budget: 5) != nil)
+    }
+
     @Test("Empty text is a failure")
     func emptyText() async {
         let fake = FakeRecognizer()

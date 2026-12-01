@@ -15,6 +15,8 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     case toggleMic
     /// «Уточнение голосом» одним разом: следующая фраза владельца уточняет вопрос (COPILOT-18 D9).
     case voiceClarify
+    /// «Голосовой ввод вопроса»: запись речи собеседника → текст в чат или сразу ответ (COPILOT-23 R-02).
+    case voiceQuestion
 
     public var title: String {
         switch self {
@@ -31,6 +33,7 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
         case .nextAnswer: L10n.t("Следующий ответ")
         case .toggleMic: L10n.t("Микрофон выкл. / вкл.")
         case .voiceClarify: L10n.t("Уточнение голосом (одна фраза)")
+        case .voiceQuestion: L10n.t("Голосовой ввод вопроса")
         }
     }
 }
@@ -62,6 +65,7 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
         .nextAnswer: HotkeyBinding(keyCode: UInt32(kVK_RightArrow), modifiers: ctrlOpt),
         .toggleMic: HotkeyBinding(keyCode: UInt32(kVK_ANSI_M), modifiers: ctrlOpt),
         .voiceClarify: HotkeyBinding(keyCode: UInt32(kVK_ANSI_U), modifiers: ctrlOpt),
+        .voiceQuestion: HotkeyBinding(keyCode: UInt32(kVK_ANSI_V), modifiers: ctrlOpt),
     ]
 
     public static let cmd = UInt32(cmdKey)

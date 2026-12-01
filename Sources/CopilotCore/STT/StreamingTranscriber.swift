@@ -450,7 +450,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
     /// Повторное распознавание вопроса целиком по звуку фраз `utterances` (COPILOT-15 R-01…R-05). nil — звука нет,
     /// не уложились в бюджет или ошибка: вызывающий берёт текст фраз. Результат кэшируется по списку фраз, чтобы
     /// опережающий запрос и ход получили один и тот же текст. `release` — после хода звук фраз освобождается (R-02).
-    public func redecodeQuestion(utterances: [Int], turn: Int, provisional: String, release: Bool = false) async -> QuestionRedecode? {
+    public func redecodeQuestion(utterances: [Int], turn: Int, provisional: String, release: Bool = false,
+                                 budget: Double? = nil) async -> QuestionRedecode? {
         // Кэш и «уже идёт» проверяются под одним lock: второй вызов с тем же списком фраз (ход во время опережающего
         // прогона) ждёт идущий, а не запускает Parakeet второй раз. Звук освобождает только вызов с `release`, и только
         // после результата: прогон забрал звук при старте. Общий `Task` не наследует отмену ожидающего.
@@ -462,7 +463,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             if let flight = redecodeInFlight.first(where: { $0.utterances == utterances && ($0.waits || !waits) }) { return flight.task }
             let id = UUID()
             let task = Task<QuestionRedecode?, Never> { [self] in
-                let r = await runRedecode(utterances: utterances, turn: turn, provisional: provisional, waits: waits)
+                let r = await runRedecode(utterances: utterances, turn: turn, provisional: provisional, waits: waits, budget: budget)
                 lock.withLock {
                     if let r {
                         redecodeCache.append((utterances, waits, r))
@@ -484,7 +485,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         return result
     }
 
-    private func runRedecode(utterances: [Int], turn: Int, provisional: String, waits: Bool) async -> QuestionRedecode? {
+    private func runRedecode(utterances: [Int], turn: Int, provisional: String, waits: Bool, budget: Double?) async -> QuestionRedecode? {
         guard let audio = questionRanges.audio(for: utterances, ring: buffer) else {
             Log.metrics.notice("redecode_failed turn=\(turn) reason=no_audio")
             return nil
@@ -495,7 +496,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         }
         let language = recognizer.nativeMultilingual ? nil : lock.withLock { lastLanguage }
         return await redecoder.run(audio, language: language, turn: turn,
-                                   provisionalWords: provisional.split { $0.isWhitespace }.count, waits: waits)
+                                   provisionalWords: provisional.split { $0.isWhitespace }.count, waits: waits, budget: budget)
     }
 
     private func runFinal(_ request: FinalRequest) {
