@@ -240,6 +240,7 @@ baselines: `evals/README.md`. If a command does not exist yet for your step, wri
 Categories `audio`, `stt`, `turns`, `llm`, `metrics`, `app`. Useful events: `transcript_final`, `redecode`, `whisper_history`,
 `filtered reason=lang|vad|voice|echo|hallucination`, `turn_end … glued=0|1`, `turn_glued` (turn, gap_ms, words_prev, words_added,
 rebuild=replaced|version|new), `glue_not_a_question`, `draft_start/used/cancelled`, `bank_match`, `no_match`,
+`voice_question start|stop|auto_stop|cancel|result` (phrases, decode_ms, source=redecode|phrases, words), `voice_question_ignored`, `phrase_answer` (entry, version, words),
 `first_token … ms_from_speech_end=…`, `not_a_question`, `provider … failed: …`, `last resort: …`, `capture_restart`.
 Session files in `sessions/*.json` contain per-turn `source`, `model`, `firstTokenMs`, `inputTokens` — useful for
 latency and quota analysis (do not copy their text anywhere).
@@ -272,6 +273,8 @@ by the owner's decision. Task index: `docs/ARCHITECTURE.md` §9.
 |---|---|
 | Owner | The single user of the app |
 | Turn | A completed question from the other side, produced by `TurnDetector`. A question cut off by a pause is **glued**: the continuation keeps the `Turn.id` (`isContinuation`), the hint is rebuilt, and Whisper pass / question audio work per part |
+| Voice question | A question collected from the call by hotkey ⌃⌥V (`VoiceQuestionCollector`): recognised as a whole, edited in the chat field or sent at once; no automatic hint while recording |
+| Phrase answer | A click on a sentence of the expanded transcript: a new «Фраза: …» version of the shown question answering only that sentence |
 | Hint | A generated answer shown in the overlay |
 | Bank / card | The owner's prepared questions with answers (`questions.yaml`) |
 | Profile | Résumé, facts, job, instructions, materials and questions for one job search |
