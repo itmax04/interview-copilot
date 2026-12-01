@@ -814,7 +814,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .stopping:
             return
         case .idle:
-            break
+            // Ревью N1: пока идёт распознавание прошлой записи, новая не начинается — и чат с режимами не трогаем.
+            if turns.voiceDecoding { Log.app.info("voice_question_ignored reason=decoding"); return }
         }
         resetVoiceClarify()      // один голосовой режим за раз (R-11c)
         panelModel.voiceNotice = nil
