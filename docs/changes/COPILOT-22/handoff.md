@@ -6,7 +6,7 @@ Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4
 P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
 bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
 (4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
-`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). Not pushed. No independent review (planned in P-06).
+`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). P-05 DONE (side data per part, docs). Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -20,6 +20,7 @@ bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two 
 | P-02 fix 2 | `PromptBuilder.nonQuestionGate`: for unforced requests the task opens with the needs-a-reply decision, then «Otherwise, put no word or detail from the preamble before the question into your answer.», then the usual task; unit test `gateFirst` | this commit | see «P-02 fix 2 checks» |
 | P-03 | `TurnDetector` glue (`glueWindowMs` 4000, `glueMaxWords` 150, eligibility, backchannel/short continuation, `endGlue()`, `setDeliveredText`, `gluePrefix`, joined draft, `force()` repeats the whole last turn), `Turn` continuation fields, `TurnEval` `expected_turns`, `evals/turn/glue.jsonl` (42 cases), suite `turn-glue`, README, `TurnGlueTests` (18) | this commit and the two before it (see `git log`) | see «P-03 checks» |
 | P-04 | Core: `AnswerHistory.glueDecision/applyGlue/removeVersion`, `InterviewMemory.extendQuestion`, `TurnDetector.draftTurnID`, `Turn.glueGapMs`; app: `TurnController` (prefix join, utterance lines, `endGlue`), `AnswerController` (rebuild path, «—» on a new version, `onGlueRestored`, `onEndGlue`, `prefetch(turnID:)`), `SessionController.retitleTurn` + replace on rebuilt record, `App.swift` wiring, `turn_glued` log, string «Вопрос продолжен» | see `git log` (Core 40eb77b + app commit) | see «P-04 checks» |
+| P-05 | Side data (R-12, R-14): `HistoryPassScheduler.Job.utterances` → history handler/`onHistoryText` carry the part's utterances (App no longer keeps `historyUtterances`); a continuation submits the pass for its own part (`newPartText`); `TicketRootUpdate` replaces a part inside the glued root; `QuestionAudioParts` + `QuestionAudioStore.baseName(part:)` (`…-<turn>-<part+1>`); docs (ARCHITECTURE, AGENTS, CLAUDE.md) | 667c0a6 | `swift build`/`swift test` PASS (618); `turn`, `turn-glue`, l10n, secrets, `stt-bakeoff.py self-test` PASS (below) |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -135,6 +136,20 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
   text 500 ms after speech ends and a phrase starting at exactly that moment is a known simulation quirk.
 - `evals/README.md`: «34 cases» corrected to 36 in the content line (the history table row keeps its original numbers).
 
+## P-05 checks (2026-12-01)
+- `swift build` PASS; `swift test` PASS (**618 tests**, 104 suites; +5 `GluedPartsSideDataTests`: part numbering, file names, second part never overwrites the first (WAV + sidecar both kept), two parts of one turn id keep their own utterances in any completion order, part-wise ticket root).
+- `scripts/run-evals.sh turn` equals P-01: premature 0 (0.0 %), missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3.
+- `scripts/run-evals.sh turn-glue`: PASS, 42/42. `scripts/check-localization.sh` PASS (856 keys, 857 translations, 0 missing; «Вопрос продолжен» already had its English line). `scripts/secret-scan.sh` PASS (0 findings). `scripts/stt-bakeoff.py self-test` PASS.
+- `stt-bakeoff.py collect` was **not run** (needs saved audio and models): by reading, it globs `*.wav` in `question-audio/` and takes the sidecar via `with_suffix(".json")`, so `…-<turn>-2.wav` + `.json` are picked up; the self-test does not cover `collect`.
+- NOT RUN: `scripts/build-app.sh`, live smoke, UI snapshots (the overlay did not change). App-target change (App.swift, ListeningController) has no unit tests; checked by reading.
+
+### P-05 executor decisions
+- Part identity = the part's utterance ids, carried in `HistoryPassScheduler.Job.utterances` and handed to `onHistoryText`; `historyUtterances` (keyed by turn id) was removed, so a continuation cannot overwrite the first part's entry. `SessionController.reviseQuestion` already works per id list; it only touches `current.utterances` (saved session lines), not the live transcript, so it cannot undo `replaceQuestionLines`' joined line.
+- A continuation submits `turn.newPartText` (re-decoded new part) with its own utterances; the old text a result replaces is therefore that part's text, found whole-word inside the joined question by `InterviewMemory.reviseText` (unchanged).
+- `TicketRootUpdate.apply`: when `old` is not the whole root, it is replaced as a whole-word range inside the root (partial, `rootRefined` stays false so the other part can still refine); the whole-root path and its guards are unchanged. A part not found in the root changes nothing.
+- The scheduler's «newest waiting job replaces older waiting» rule is unchanged: if both parts wait, the first part's pass can be dropped (history only; accepted, as for any two quick turns).
+- Question audio: part 0 keeps `<start>-<turn>`; part n≥1 gets `<start>-<turn>-<n+1>` (numbers only). The part number comes from the order of first-utterance ids per turn (`QuestionAudioParts`, reset with `sessionStartedAt`), idempotent for a repeated save of the same part. Sink signature unchanged (`audio.utterances` is used).
+
 ## Kafka trap: what was tried before the fix (2026-11-30)
 Each variant on top of f8459d7, trap run 3 times:
 | Variant | Result |
@@ -193,5 +208,5 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
    speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
-3. P-05 (standard): per-part Whisper pass bookkeeping, non-overwriting question-audio names, docs. Then P-06 independent review (focus: cancellation/generation ids, duplicate records, draft adoption — see P-04 decisions).
+3. P-06 independent review (focus: cancellation/generation ids, duplicate records, draft adoption — see P-04 decisions).
 4. Follow-ups noted in P-04: F-2 for refine/strong/retry returning «—»; skipping superseded links of a continuation chain.
