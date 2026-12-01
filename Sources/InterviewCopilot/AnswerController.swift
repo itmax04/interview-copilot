@@ -12,7 +12,10 @@ final class AnswerController {
     private var generation: Task<Void, Never>?
     /// Монотонный идентификатор текущей генерации: старые потоки и отмененные коллбеки никогда не смешиваются с новым ответом.
     private var activeGenerationID: UInt64 = 0
-    private(set) var lastQuestion: Turn?
+    /// Для «Сильной модели» и «Уточнить» это обычный ход: признак продолжения нужен только пересборке в `handle`.
+    private(set) var lastQuestion: Turn? {
+        didSet { if lastQuestion?.isContinuation == true { lastQuestion?.isContinuation = false } }
+    }
     private var lastMatch: BankMatch?
     /// Фрагменты материалов последнего вопроса (COPILOT-08 R-06) — и для сильной модели.
     private var lastMaterials: [MaterialHit] = []

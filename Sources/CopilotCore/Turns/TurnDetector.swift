@@ -308,8 +308,11 @@ public struct TurnDetector: Sendable {
         // Нечего ждать: повторяем ВЕСЬ последний ход (его итоговый текст), а не последнюю фразу (COPILOT-22 R-04).
         let text = pending.isEmpty ? (glueTurnID != nil ? glueText : (lastFinalText ?? "")) : pendingText
         guard !text.isEmpty else { return nil }
+        // Повтор берёт готовый полный текст хода: без номеров фраз он не уходит на повторное распознавание, иначе у склеенного
+        // хода кэш вернул бы только последнюю часть и сузил бы вопрос (review P-06 №1).
+        let repeatIDs: [Int] = glueTurnID != nil ? [] : lastUtterances
         return fire(text: text, speechEnd: lastSpeechEnd ?? t, at: t, forced: true,
-                    utterances: pending.isEmpty ? lastUtterances : pendingUtterances, fromPending: !pending.isEmpty)
+                    utterances: pending.isEmpty ? repeatIDs : pendingUtterances, fromPending: !pending.isEmpty)
     }
 
     /// Ход по тексту, который отбросил фильтр (COPILOT-05 S-08): владелец решил ответить на него сам.

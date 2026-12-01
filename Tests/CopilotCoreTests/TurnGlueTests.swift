@@ -46,6 +46,18 @@ struct TurnGlueTests {
         #expect(fireNext(&d, from: 22_000, until: 24_000)?.id == first.id + 1)
     }
 
+    @Test func forcedRepeatAfterGlueKeepsFullTextAndHasNoUtterances() {
+        var d = TurnDetector()
+        let first = firstTurn(&d)
+        say(&d, "Особенно про надёжность доставки.", 5500, 7500, utterance: 2)
+        let second = fireNext(&d, from: 7500, until: 9000)
+        #expect(second?.utterances == [2])
+        let repeated = d.force(at: 10_000)
+        #expect(repeated?.text == second?.text)
+        #expect(repeated?.text.hasPrefix(first.text) == true)
+        #expect(repeated?.utterances.isEmpty == true)   // иначе повторное распознавание вернёт только вторую часть
+    }
+
     @Test func deliveredTextReplacesProvisional() {
         var d = TurnDetector()
         let first = firstTurn(&d)
