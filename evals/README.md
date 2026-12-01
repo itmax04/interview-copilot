@@ -38,9 +38,18 @@ A run is mandatory when the embedding model, the Whisper model, thresholds or th
   500 ms after speech ends (as with recognition, P-04). `expected_turn_at` is the end of the question's last phrase.
   A premature turn fires earlier than `expected_turn_at`, without the question's last phrase, or where no turn should
   happen (`null`).
-- Content (34): finished questions, mid-phrase pauses (on a function word and on a "thinking" pause of 550–650 ms),
+- Content (36): finished questions, mid-phrase pauses (on a function word and on a "thinking" pause of 550–650 ms),
   short interjections, the owner speaking, speaker echo in the microphone, a forced turn; uk / ru / en.
 - Run: `scripts/run-evals.sh turn` (or `copilot-eval turn --threshold-ms N --verbose`).
+- `turn-glue` set (COPILOT-22 R-15a): `evals/turn/glue.jsonl` (42 synthetic cases, uk / ru / en), run by the same `copilot-eval turn`
+  (`scripts/run-evals.sh turn-glue`). Adds `"expected_turns": [{"at": ms, "text": "…", "glued": bool}, …]`: **every** turn the
+  detector must fire — the earliest time, the exact text, and whether it continues the previous turn. A missing, extra, early,
+  late, differently worded or wrongly glued turn fails the case, and **every case must pass** (no rates). The eval treats the
+  re-decoded text as equal to the turn text. Groups: cut-off questions (finished-looking first part after a 1.5–3 s pause, after
+  «?» with 1 s, unfinished phrase waits longer instead), long preambles, preamble + 2 s pause + question, a chain of three parts,
+  the 4000 ms window edges, owner answered in between, speaker echo during the continuation, backchannel with silence and
+  before a continuation, short (1–2 word) continuation, ⌃⌥↩ then a continuation, joined text over 150 words.
+  `reset`, `endGlue()`, filtered lines and discarded phrases are covered by `TurnGlueTests`.
 - Choosing T (P-05): 400 and 500 ms — 3 premature turns of 34 (8.8%), 600 ms — 1 (2.9%), **700 ms — 0**, 1000 ms — 0.
   The default was 700 ms (R-05): the smallest threshold without premature turns on the set. COPILOT-15 R-09 raises the defaults to
   T = 1000 ms and question pause 600 ms (whole-question re-decode needs the full audio): 0 premature, 0 missed, mean latency 791 ms.
