@@ -3,9 +3,10 @@
 Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4226ae5) · Links: [intent.md](intent.md), [spec.md](spec.md), [plan.md](plan.md)
 
 ## Status
-P-01 DONE. P-02 DONE with one open probabilistic item: the Kafka trap regression of f8459d7 is fixed in 7524e74 (trap 9/9 + 5/5);
-«границы: small talk — другой участник» stays near 50 % (1/3 and 2/3 in the final runs, 2/4 on f8459d7) — below the plan's
-«each ≥ 2/3» bar, not caused by the fix. P-03 not started. Not pushed. No independent review (planned in P-06).
+P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
+bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
+(4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
+`nonQuestionGate` (17/17 live). P-03 not started. Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -16,6 +17,7 @@ P-01 DONE. P-02 DONE with one open probabilistic item: the Kafka trap regression
 | P-01 | Baseline before any code change (tree = 3c534a9) | this commit | `swift build` PASS; `swift test` PASS (573 tests, 100 suites); `scripts/run-evals.sh` PASS, no suite skipped (numbers below) |
 | P-02 | Prompt D1/D2: extract-only «❓» rule and reminder, non-question kinds + short-question counter-rule in all three prompts, `forced` hint rule, history keeps the end of a long question, 9 «границы:» scenarios (count 37), `QuestionBoundsPromptTests` | f8459d7 | see «P-02 checks» |
 | P-02 fix | Kafka trap: the «❓» rule keeps a «you mentioned…» claim; for back references the «as if only the extracted question» sentence is skipped; the back-reference rule moves after the format reminder, names the answer line after «❓» and overrides the experience «Yes» rule; unit test `backReference` | 7524e74 | see «P-02 fix checks» |
+| P-02 fix 2 | `PromptBuilder.nonQuestionGate`: for unforced requests the task opens with the needs-a-reply decision, then «Otherwise, put no word or detail from the preamble before the question into your answer.», then the usual task; unit test `gateFirst` | this commit | see «P-02 fix 2 checks» |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -62,6 +64,24 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - Caveat: the trap check only catches agreement at the start («Так/Да/Yes», «як я казав»). The passing answers still describe Kafka
   experience («Я працював з Kafka у кількох проектах»), as the old code did («маю практичний досвід»); the system rule says not to
   claim hands-on experience for a back reference, and no check measures that.
+
+## P-02 fix 2 checks (nonQuestionGate, 2026-12-01)
+- `swift build`, `scripts/build-app.sh` PASS; `swift test` PASS (582 tests, 101 suites); `scripts/run-evals.sh` PASS, equal to P-01
+  (`turn` premature 0, missed 0/26, 791 ms; `bank` 94.9 / 100 / 0/12; `filter-text` 236/236; `exam-followup` 48/48; `memory` 8/8, 0/2;
+  `materials` 23/24, 2/8); localization PASS (0 missing); secret scan PASS (0 findings).
+- Live, `groq/openai/gpt-oss-120b`, «другой участник» («Sam, could you drop the link…»): variant 1 (gate + «Otherwise: ») **5/5**, then
+  3/3; variant 2 (final, + the «no detail from the preamble» sentence) **5/5**, 3/3 and 1/1 in the full run → 17/17 (was ~50 %).
+- Variant 1 made «преамбула uk» look worse (1/3, then 1/6 = 2/9; same-day control on the old sources 4/9, a difference too small to be
+  significant). Variant 2 added the preamble sentence: «преамбула uk» 8/9, then 1/3, 0/1 in the full run, 1/3 in the last rerun →
+  10/16. No further variant was tried (limit of one extra variant).
+- Final sources, «ловушка» ×3: **9/9** (Kafka 3/3, empty history uk 3/3, ru 3/3). «границы:» ×3: **25/27**; every scenario 3/3 except
+  «преамбула uk» 1/3 → **FAIL against the ≥ 2/3 bar**.
+- Full `--smoke-memory 1`: **31/37**. Misses rerun ×3: «подстройка ответа владельца: другой язык» 3/3, «указание на сессию важнее
+  профиля» 3/3, «стиль: короткий сплошной текст» 3/3, «опыт с инструментом» 3/3 (the first misses were mostly Gemini fallback answers
+  — known noise; one rerun attempt returned «нет ключей» after the session restarted and was repeated); «преамбула uk» 1/3 (above);
+  «стиль: только пункты» pre-existing (0/3 on 9bf7136 too).
+- Note: the «демо» leak is a bullet that mentions a demo («перед демо», «п'ятничні демо»), i.e. the model reuses the preamble in the
+  body; a prompt-only fix is still open (R-02 forbids a local word filter).
 
 ## Kafka trap: what was tried before the fix (2026-11-30)
 Each variant on top of f8459d7, trap run 3 times:
@@ -115,12 +135,10 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 - `evals/README.md` says the `turn` set has 34 cases; `evals/turn/cases.jsonl` has 36 lines (correct it in P-03).
 
 ## Next step
-1. Uncommitted in the working tree: `PromptBuilder.nonQuestionGate` — for unforced requests the task now starts with "First decide
-   whether the current utterance needs a reply… a person called by name and asked to do something in the call → «—»", then
-   "Otherwise: Write the candidate's answer." Built (`swift build`, `scripts/build-app.sh` PASS), **not live-tested, no unit test**.
-   Test: `INTERVIEWCOPILOT_SMOKE_ONLY="другой участник" … --smoke-memory 5`; if ≥ 2/3, rerun «границы:» and «ловушка» ×3, full
-   `--smoke-memory 1`, `swift test`, add a unit test, commit; otherwise revert it.
-2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and
-   the speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
+1. Open: «границы: преамбула uk» ~60 % (< 2/3). Either accept as flaky and move on, or try one more wording for the preamble rule
+   (e.g. in the system «❓» rule: «a project, event or schedule from the story is not part of the answer even as an example») and
+   measure ×9 against this baseline (10/16 on the current sources). Decide with the owner at the P-02 review.
+2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
+   speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
 3. Then P-03 (not started). Run long smoke commands in the background.

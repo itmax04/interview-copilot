@@ -67,6 +67,21 @@ struct QuestionBoundsPromptTests {
         #expect(PromptBuilder.realQuestionRule.contains("«Расскажите о себе.»"))
     }
 
+    @Test("An unforced task opens with the needs-a-reply gate; a forced one has no gate",
+          arguments: [SessionType.interview, .regular, .exam])
+    func gateFirst(type: SessionType) throws {
+        let task = switch type {
+        case .regular: "Write what the user can say next."
+        case .exam: "Write the student's accurate exam answer."
+        default: "Write the candidate's answer."
+        }
+        let plain = request(type: type).messages[0].text
+        let gate = try #require(plain.range(of: PromptBuilder.nonQuestionGate + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task))
+        #expect(plain.components(separatedBy: task).count == 2)
+        #expect(plain[..<gate.lowerBound].range(of: task) == nil)
+        #expect(!request(type: type, forced: true).messages[0].text.contains(PromptBuilder.nonQuestionGate))
+    }
+
     @Test("A forced request must be answered: no allowed dash in the message, the system part is unchanged",
           arguments: [SessionType.interview, .regular, .exam])
     func forced(type: SessionType) {

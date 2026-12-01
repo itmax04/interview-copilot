@@ -115,6 +115,14 @@ public enum PromptBuilder {
         practical thing in the call (send a link or a file, mute, join), reply with exactly "\(noAnswerMarker)" and nothing else.
         """
 
+    /// COPILOT-22 R-02: начало задания в обычном (не ручном) запросе — сначала решить, нужна ли подсказка.
+    static let nonQuestionGate = """
+        First decide whether the current utterance needs a reply from the candidate at all. When it calls someone by name and asks them \
+        to do something in the call (send, drop or share a link or a file, mute, join, share the screen), it is addressed to that \
+        person, not to the candidate, even if it is the only thing said — reply with exactly "\(noAnswerMarker)" and nothing else; the \
+        same for the other utterances that need no reply listed in the rules.
+        """
+
     /// COPILOT-22 R-04: владелец сам попросил подсказку (⌃⌥↩, «Ответить», клик по отфильтрованной строке) — «—» нельзя.
     static let forcedRule = """
         The candidate explicitly asked for a hint for this utterance. Replying "\(noAnswerMarker)" is not allowed now: this \
@@ -391,6 +399,9 @@ public enum PromptBuilder {
                 + "Do NOT invent an unrelated topic. Anchor strictly to <active_topic> or briefly note what was unclear.</stt_warning>")
         }
         var task = regularCall ? "Write what the user can say next." : (examMode ? "Write the student's accurate exam answer." : "Write the candidate's answer.")
+        // COPILOT-22 R-02: решение «нужна ли подсказка» — первым в задании. Живой прогон P-02: когда задание начиналось с «Write
+        // the candidate's answer», а проверка шла в конце, «Sam, could you drop the link…» получало «Sure, here's the link» ~50 %.
+        if !forced { task = nonQuestionGate + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task }
         if followUp.isFollowUp {
             // R-16 + E-02: «почему так?», «а статья?», «а винятки?» — к активной задаче или активной теме/последнему ответу.
             if followUp.activeTask != nil {
