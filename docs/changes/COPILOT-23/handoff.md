@@ -5,7 +5,7 @@ The first attempt `feat/copilot-23-manual-question` (intent only, cut before COP
 
 ## Status
 Intent (2026-11-30) copied unchanged from the old branch. Spec and plan written against current `main` (2026-12-01), status draft.
-No code changed. Not pushed. H-0 accepted by the owner on 2026-12-01 («Принимаю дефолты, делай P-01»): the five spec defaults stand as written. P-01 DONE. P-02 DONE (Core only). P-03 DONE except the 60 s decode measurement (NOT RUN). P-04 DONE. P-05 DONE. P-06 DONE. P-07 DONE: review changes-required → F1–F6 fixed (35030f3) → re-review approve-with-notes; N1 fixed, N2 accepted. Next: H-1 (owner live check), then P-08.
+No code changed. Not pushed. H-0 accepted by the owner on 2026-12-01 («Принимаю дефолты, делай P-01»): the five spec defaults stand as written. P-01 DONE. P-02 DONE (Core only). P-03 DONE except the 60 s decode measurement (NOT RUN). P-04 DONE. P-05 DONE. P-06 DONE. P-07 DONE: review changes-required → F1–F6 fixed (35030f3) → re-review approve-with-notes; N1 fixed, N2 accepted. H-1 NOT RUN: the owner chose to go on without the live check (2026-12-01), so no pass/fail for items 1–10 and no `decode_ms` exist. P-08 DONE without H-1 findings (nothing to apply). Next: H-2.
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -20,6 +20,7 @@ No code changed. Not pushed. H-0 accepted by the owner on 2026-12-01 («Прин
 | P-05 | Phrase answer: `AnswerController.answerPhrase(_:) -> Bool` (target = shown entry, taken before `cancelUnfinished`; `onEndGlue`, `bumpGeneration`, `cancelDraft`, then `beginVersion` labelled «Фраза: …», forced turn with the entry's `turnID` (negative owner id if none), phrase as search query; `false` when no entry is shown — `App` then falls back to `turns.answerFiltered`); `PanelModel.onAnswerPhrase`, `phraseClickEnabled`; `PanelView` `PhraseRow` (sentences via `PhraseSplitter`, hover, tooltip, VoiceOver) in the expanded strip, including the newest line; `AnswerCardView` shows «Версия N (Фраза: …)»; `App.swift` wiring, blocked in a test call, with no live session or when paused; 3 English lines; 2 UI snapshots (`phrase-rows`, `phrase-version`) | this commit | `swift build` PASS; `swift test` PASS (631; no new Core test — `AnswerHistory` gained no helper); localization PASS (870 translations, 0 missing); secret scan PASS (0 findings); `run-evals.sh` PASS, equal to P-01 (turn 0/0-26, 791 ms; turn-glue 0/0-42); `build-app.sh` PASS; `--ui-snapshots` 101/101, the two new states viewed and look as specified; click behaviour **not exercised live** (H-1 items 8, 9) |
 | P-06 | Docs: `ARCHITECTURE.md` (data-flow paragraph, task row), `AGENTS.md` (log events, glossary «Voice question», «Phrase answer»); `CLAUDE.md` already names COPILOT-23 | this commit | docs only; localization checked below |
 | P-07 | Independent review (fresh sdlc:reviewer, Sonnet 5.5 medium, standard; focus concurrency) on `c10e1b3..dd67740`: verdict **changes-required**. F1 (P1, confirmed, my P-05 slip) fixed: `phraseClickEnabled` line had split `ownerMicAvailable` from its `&& listening.ownerMicSwitchAvailable` continuation in `App.refreshUI`; restored (commit after this one; the first attempt in ed514d6 had not applied the edit). F2–F6 open (below). Full check after fixes NOT RUN | see `git log` (F1 fix) | `swift build` PASS, `swift test`: first run 1 failing test (not identified; likely the known load-timing flake of `OwnerAnswerRedecodeTests`), rerun PASS (631) |
+| P-08 | No H-1 findings to apply (live check skipped by the owner's choice). Full check; AC table below | this commit | `swift test` PASS (631 tests, 106 suites); `scripts/run-evals.sh` PASS, `turn` 0/0-26 791 ms and `turn-glue` 0/0-42, equal to P-01, other suites equal; secret scan PASS (0 findings); localization PASS (869 keys, 870 translations, 0 missing, 0 mismatches); `scripts/build-app.sh` PASS (signed) |
 | Pointer | `CLAUDE.md` names COPILOT-23 as the latest task | see `git log` | Docs only |
 
 ## P-01 baseline (reference for AC-12)
@@ -61,5 +62,27 @@ First review (c10e1b3..dd67740): changes-required. F1 (ownerMicAvailable conditi
 Checks on 35030f3: `swift build` PASS; `swift test` PASS (631); `run-evals.sh` PASS, equal to P-01 (turn 0/26, turn-glue 0/42); secret scan PASS (0); localization PASS (0 missing); `build-app.sh` PASS.
 Re-review of `dd67740..35030f3` (fresh sdlc:reviewer, Sonnet 5.5 medium, standard): **approve-with-notes**, F1–F6 closed, no P0/P1. N1 (P3: `toggleVoiceQuestion` while decoding reset «Уточнить» and opened the chat) fixed: returns early with log `voice_question_ignored reason=decoding`. N2 (P3: events already queued from the old transcriber can arrive after the cutoff reset in `transcriberReplaced`; narrow window) accepted, not fixed. Reviewer did not check: idempotence of `questionRanges.release`, `VoiceQuestionCollector` with stale numbers after the cutoff reset, the `answerPhrase` body. Not checked by anyone: Return/Esc and phrase click live, 60 s decode time, Reduce Motion.
 
+## AC evidence (P-08)
+Evidence = checks run on this branch HEAD at P-08 plus the earlier step records above. **NOT RUN** = needs the live call of H-1, which the owner skipped.
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 | PASS | `HotkeyTests` / `CarbonHotkeyTests` in the 631-test run (P-02 asserts updated); Settings list shows the action (full `swift test` PASS) |
+| AC-02 | PASS | `VoiceQuestionTests` availability cases, `swift test` PASS |
+| AC-03 | PASS | `VoiceQuestionTests` collector start cases, `swift test` PASS |
+| AC-04 | PARTIAL | Core: collector and timeout with injected time PASS; app-target routing checked by review (P-07, F2–F4 fixed). Live item 4–6 **NOT RUN** |
+| AC-05 | PARTIAL | Core stop logic PASS; recording-state snapshots viewed (P-04). Return/Esc, focus hand-over and ■/↑ **NOT RUN live** |
+| AC-06 | PASS (decode time NOT RUN) | per-call budget tests (`perCallBudget`), turn budget stays 2 s; the real 60 s `decode_ms` was never measured |
+| AC-07 | PARTIAL | forced-turn path and memory by review/tests; one history entry, one exchange, session record **NOT RUN live** |
+| AC-08 | PARTIAL | lifecycle cancel by review against R-11 (P-07 approve-with-notes; N2 accepted); live Esc/Pause/Clear/End **NOT RUN** |
+| AC-09 | PASS | `PhraseSplitterTests`, `swift test` PASS |
+| AC-10 | PARTIAL | `answerPhrase` implemented (P-05), F1/F5 fixed; no Core test (no `AnswerHistory` helper); click while streaming **NOT RUN live**; `answerPhrase` body not covered by the re-review |
+| AC-11 | PARTIAL | snapshots `phrase-rows`, `phrase-version` viewed (P-05); hover/tooltip/VoiceOver **NOT RUN live** |
+| AC-12 | PASS | `run-evals.sh` equal to P-01 baseline; prompt files untouched |
+| AC-13 | PASS (Reduce Motion by review only) | secret scan 0 findings, localization 0 missing; `LevelWave` and `TimelineView` respect Reduce Motion by reading, **NOT RUN live** |
+| AC-14 | PASS | full command run at P-08: `swift test`, `run-evals.sh`, `secret-scan.sh`, `check-localization.sh`, `build-app.sh` all PASS |
+| AC-15 | NOT RUN | owner live check H-1 skipped by the owner |
+
+**Unverified:** H-1 items 1–10; `decode_ms` of a ≈ 60 s recording; R-11f live; idempotence of `questionRanges.release` and the `answerPhrase` body (not covered by either review); N2 accepted risk. Test flake to know: `OwnerAnswerRedecodeTests` «a speculative draft does not wait for Whisper» is load-sensitive (passed in the P-08 run).
+
 ## Next step
-H-1 — owner live check (plan.md, items 1–10; signed app on a real or test call; build `scripts/build-app.sh`). The owner reports pass/fail per item; record `decode_ms` from the log (`/usr/bin/log show --predicate 'subsystem == "com.itmax04.interviewcopilot"' --info --last 30m`, event `voice_question result`). Also still open: 60 s decode time NOT RUN, R-11f live (after a model change during recording the recording is now cancelled), N2 accepted. After H-1: P-08 (apply findings, AC evidence table, full check), H-2 (owner acceptance; no push without the owner).
+H-2 — owner acceptance. Because H-1 was skipped, acceptance covers the NOT RUN items above; run H-1 later on a call (plan.md items 1–10, `decode_ms` from `voice_question result`). No push without the owner.
