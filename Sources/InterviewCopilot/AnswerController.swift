@@ -302,6 +302,36 @@ final class AnswerController {
         }
     }
 
+    /// COPILOT-23 R-14: клик по фразе расшифровки — новая версия показанного вопроса, ответ только на эту фразу.
+    /// Возвращает `false`, если показанной записи нет или фраза пустая: тогда ничего не тронуто, и вызывающий задаёт обычный новый вопрос (R-10).
+    /// Правила отмены те же, что у `handle` и голосового уточнения (COPILOT-22): цель выбирается ДО `cancelUnfinished`,
+    /// склейка заканчивается, поток прошлой подсказки отрезается новым `genID` — его поздние события ничего не пишут.
+    @discardableResult
+    func answerPhrase(_ phrase: String) -> Bool {
+        let text = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let target = panel.history.current else { return false }
+        let wasFollowUp = target.rootEntryID != nil
+        let turnID = target.turnID
+
+        onEndGlue?()
+        let genID = bumpGeneration()
+        cancelDraft()
+        panel.history.cancelUnfinished()
+        let label = L("Фраза: %@", text.count > 40 ? String(text.prefix(40)) + "…" : text)
+        guard let versionID = panel.history.beginVersion(of: target.id, kind: .hint, instruction: label) else { return false }
+        panel.history.select(entry: target.id)
+        let now = Self.now()
+        let id: Int
+        if let turnID { id = turnID } else { nextOwnerTurnID -= 1; id = nextOwnerTurnID }
+        let turn = Turn(id: id, text: text, speechEndedAt: now, firedAt: now, forced: true)
+        lastQuestion = turn
+        lastQuestionAt = Date()
+        Log.metrics.notice("phrase_answer entry=\(target.id) version=\(versionID) words=\(TurnDetectorWords.count(text))")
+        answerNormally(turn, slot: Slot(entry: target.id, version: versionID), genID: genID,
+                       isFollowUp: wasFollowUp, label: "generated", searchOverride: text)
+        return true
+    }
+
     private func answerNormally(_ turn: Turn, slot: Slot, genID: UInt64, isFollowUp: Bool = false,
                                 label: String = "generated", searchOverride: String? = nil) {
         let settings = effectiveSettings

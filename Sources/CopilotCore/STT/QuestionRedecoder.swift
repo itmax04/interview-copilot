@@ -39,9 +39,11 @@ public final class QuestionRedecoder: @unchecked Sendable {
 
     /// `language` — язык фраз (nil для мультиязычного движка). `turn` и `provisionalWords` — только для метрики.
     /// `waits: false` — спекулятивный черновик: ожидание Whisper не применяется, бюджет обычный (COPILOT-17 R-07).
-    public func run(_ audio: QuestionAudio, language: String?, turn: Int, provisionalWords: Int, waits: Bool = true) async -> QuestionRedecode? {
+    /// `budget` — свой бюджет на этот прогон (COPILOT-23 R-08: голосовой вопрос до 60 с); nil — бюджет из `Config`.
+    public func run(_ audio: QuestionAudio, language: String?, turn: Int, provisionalWords: Int, waits: Bool = true,
+                    budget budgetOverride: Double? = nil) async -> QuestionRedecode? {
         let waitsForWhisper = config.waitsForWhisper && waits
-        let budget = (config.waitsForWhisper && !waits) ? Config().budget : config.budget
+        let budget = budgetOverride ?? ((config.waitsForWhisper && !waits) ? Config().budget : config.budget)
         let started = DispatchTime.now().uptimeNanoseconds
         let audioMs = Int(audio.seconds * 1000)
         let usedWhisper = Flag()

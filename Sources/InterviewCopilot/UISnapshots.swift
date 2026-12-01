@@ -438,6 +438,39 @@ enum UISnapshots {
                 session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
                 m.chatOpen = true; m.chatMode = .refine; m.chatText = "без Combine, только async/await"
             }),
+            ("voice-idle", { m in
+                session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .available
+            }),
+            ("voice-recording", { m in
+                session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.chatOpen = true; m.voiceAvailability = .available; m.voiceRecording = true
+                m.voiceStartedAt = Date().addingTimeInterval(-12); m.callLevel = -33
+            }),
+            ("voice-empty-result", { m in
+                session(m); m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .available
+                m.voiceNotice = L("Речь собеседника не распознана")
+            }),
+            ("voice-disabled", { m in
+                session(m); m.state = .paused; m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .disabled
+            }),
+            ("phrase-rows", { m in
+                session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.phraseClickEnabled = true; m.transcriptExpanded = true
+                m.lines = [.init(id: 1, text: "Давайте перейдём к практике. Расскажите про архитектуру приложения. Как вы делили модули?"),
+                           .init(id: 2, text: "А что с тестами? Какое покрытие у вас было?")]
+            }),
+            ("phrase-version", { m in
+                session(m)
+                let ids = answer(m, "Расскажите про архитектуру приложения. Как вы делили модули?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                if let v = m.history.beginVersion(of: ids.entry, kind: .hint, instruction: L("Фраза: %@", "Как вы делили модули?")) {
+                    m.history.update(entry: ids.entry, version: v) {
+                        $0.text = "**Пакеты SwiftPM по фичам.**\n- Общее ядро и слой UI отдельно"; $0.source = "Groq · \(AnswerController.kindTitle("generated"))"; $0.latency = 0.9; $0.status = .complete
+                    }
+                }
+                m.phraseClickEnabled = true; m.transcriptExpanded = true
+                m.lines = [.init(id: 1, text: "Расскажите про архитектуру приложения. Как вы делили модули?")]
+            }),
             ("session-notes", { m in
                 session(m); m.sessionNotes = ["Отвечай на английском", "Не упоминай прошлую зарплату"]
                 answer(m, "Tell me about a conflict in your team.", "**We disagreed on the API format.**\n- Aligned on a shared call", source: "Gemini · generated", latency: 1.5)

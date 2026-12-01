@@ -94,7 +94,7 @@ struct AnswerCard: View {
             ForEach(Array(entry.versions.enumerated()), id: \.offset) { i, v in
                 let selected = i == entry.selectedVersion
                 Button { model.history.selectVersion(i) } label: {
-                    Text(versionTitle(v, index: i)).lineLimit(1)
+                    Text(versionTitle(v, index: i)).lineLimit(1).help(versionTitle(v, index: i))
                         .font(.system(size: max(10, model.fontSize - 3), weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? .white : ICDark.secondary)
                         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -113,7 +113,9 @@ struct AnswerCard: View {
         switch v.kind {
         case .refine: L("Версия %lld (%@)", index + 1, L(v.instruction ?? "уточнение"))
         case .strong: L("Версия %lld (%@)", index + 1, model.strongModelName)
-        default: L("Версия %lld", index + 1)
+        default:
+            // COPILOT-23 R-14: версия «ответ на фразу» подписана самой фразой.
+            if let i = v.instruction, i.hasPrefix(L("Фраза: %@", "")) { L("Версия %lld (%@)", index + 1, i) } else { L("Версия %lld", index + 1) }
         }
     }
 
