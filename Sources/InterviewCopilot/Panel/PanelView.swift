@@ -545,7 +545,15 @@ private struct TranscriptStrip: View {
                     if let partial = model.partial {
                         (Text(partial) + Text(" ▍").foregroundColor(.white.opacity(0.6)))
                     } else if let last = model.lines.last(where: { $0.filtered == nil }) {
-                        Text(last.text)
+                        if model.transcriptExpanded {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(PhraseSplitter.sentences(last.text).enumerated()), id: \.offset) { _, row in
+                                    PhraseRow(model: model, text: row, provisional: last.provisional)
+                                }
+                            }
+                        } else {
+                            Text(last.text)
+                        }
                     } else {
                         Text(model.state == .paused ? "Пауза: ничего не слушаю и не отправляю." : "Жду, когда собеседник заговорит…")
                             .foregroundStyle(.white.opacity(0.6))
@@ -600,8 +608,38 @@ private struct TranscriptLineView: View {
             .accessibilityLabel("Игнорировано, \(reason): \(line.text). Ответить")
         } else {
             // Предварительный текст (COPILOT-15 R-04) — приглушённо; без анимации, Reduce Motion не затрагивается.
-            Text(line.text).foregroundStyle(.white.opacity(line.provisional ? 0.5 : 0.7)).fixedSize(horizontal: false, vertical: true)
+            // COPILOT-23 R-13: в развёрнутой ленте каждое предложение — кнопка «ответить на эту фразу».
+            let rows = PhraseSplitter.sentences(line.text)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    PhraseRow(model: model, text: row, provisional: line.provisional)
+                }
+            }
         }
+    }
+}
+
+/// COPILOT-23 R-13: строка-предложение расшифровки; подсветка при наведении, подсказка и подпись для VoiceOver.
+private struct PhraseRow: View {
+    let model: PanelModel
+    let text: String
+    let provisional: Bool
+    @State private var hover = false
+    var body: some View {
+        Button { model.onAnswerPhrase?(text) } label: {
+            Text(text)
+                .foregroundStyle(.white.opacity(provisional ? 0.5 : (hover ? 0.95 : 0.7)))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .background(hover ? ICDark.surface : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.phraseClickEnabled)
+        .onHover { hover = $0 }
+        .help("Ответить на эту фразу")
+        .accessibilityLabel(L("Ответить на фразу: %@", text))
     }
 }
 

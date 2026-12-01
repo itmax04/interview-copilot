@@ -257,6 +257,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.listening.voiceSettingsChanged() }
         }
         panelModel.onAnswerFiltered = { [weak self] text in self?.turns.answerFiltered(text) }
+        // COPILOT-23 R-14: фраза — версия показанного вопроса; нет записи на экране — обычный новый вопрос (R-10). В тестовом звонке заблокировано.
+        panelModel.onAnswerPhrase = { [weak self] text in
+            guard let self, !self.testCall.active, !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused else { return }
+            if !self.answers.answerPhrase(text) { self.turns.answerFiltered(text) }
+        }
 
         panelModel.onOpenSettings = { [weak self] in self?.workspace.show(.settings) }
         panelModel.onOpenPermissions = { [weak self] in self?.permissionsWindow.show() }
@@ -529,6 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.voiceClarifyArmed = voiceClarify.isArmed
         panelModel.voiceAvailability = voiceAvailability()
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
+        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
             && listening.ownerMicSwitchAvailable
         panelModel.quickProfiles = bank.profiles
         if panelModel.quickProfileID.isEmpty || !bank.profiles.contains(where: { $0.id == panelModel.quickProfileID }) {

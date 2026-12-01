@@ -127,6 +127,8 @@ final class PanelModel {
     // Действия — подключает AppDelegate.
     var onCopy: (() -> Void)?
     var onAnswerFiltered: ((String) -> Void)?
+    /// COPILOT-23 R-13/R-14: клик по фразе расшифровки — ответить на неё версией показанного вопроса.
+    var onAnswerPhrase: ((String) -> Void)?
     var onStrongModel: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onRetry: (() -> Void)?
@@ -161,6 +163,8 @@ final class PanelModel {
     var ownerMicOff = false
     /// Кнопка доступна: сессия на созвоне со звуком приложения/системы (в самопроверке и тестовом звонке микрофон — единственный вход).
     var ownerMicAvailable = false
+    /// COPILOT-23 R-13: фразы кликабельны только в живой сессии без паузы и не в тестовом звонке.
+    var phraseClickEnabled = false
     var onToggleOwnerMic: (() -> Void)?
     /// «Уточнение голосом» взведено: следующая фраза владельца уточняет вопрос (COPILOT-18 D9).
     var voiceClarifyArmed = false

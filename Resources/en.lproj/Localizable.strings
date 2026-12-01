@@ -978,3 +978,6 @@
 "Остановить и ответить сразу" = "Stop and answer at once";
 "Голосовой ввод (%@)" = "Voice input (%@)";
 "Голосовой ввод недоступен: звонок сейчас не слушается" = "Voice input is unavailable: the call is not being listened to";
+"Ответить на эту фразу" = "Answer this phrase";
+"Ответить на фразу: %@" = "Answer phrase: %@";
+"Фраза: %@" = "Phrase: %@";
