@@ -148,6 +148,87 @@ public struct AnswerHistory: Equatable, Sendable {
         for i in entries.indices where entries[i].rootEntryID == entryID { entries[i].rootTitle = title }
     }
 
+    // MARK: Склеенный ход (COPILOT-22 R-09)
+
+    /// Что делать с подсказкой, когда пришло продолжение хода `turnID` (чистое решение, без изменений истории).
+    public enum GlueDecision: Equatable, Sendable {
+        /// Подсказка ещё готовится — та же версия сбрасывается и заполняется заново.
+        case replace(entry: Int, version: Int)
+        /// Подсказка закончена (ответ, карточка, ошибка, отмена, «нет в базе») — новая версия того же вопроса.
+        case newVersion(entry: Int)
+        /// Вопроса в истории нет (его убрало «—») — новая запись, как для нового хода.
+        case newEntry
+    }
+
+    public func glueDecision(turnID: Int) -> GlueDecision {
+        guard turnID >= 0, let e = entries.last(where: { $0.turnID == turnID }) else { return .newEntry }
+        if let v = e.versions.last, !v.isFinished, v.kind == .hint { return .replace(entry: e.id, version: v.id) }
+        return .newVersion(entry: e.id)
+    }
+
+    /// Результат `applyGlue`: куда писать пересобранную подсказку.
+    public enum GlueRebuild: Equatable, Sendable {
+        case replaced(entry: Int, version: Int)
+        case version(entry: Int, version: Int)
+        case new
+
+        /// Код для строки лога `turn_glued` (только код, без текста).
+        public var code: String {
+            switch self {
+            case .replaced: "replaced"
+            case .version: "version"
+            case .new: "new"
+            }
+        }
+    }
+
+    /// Применяет решение: вопрос получает полный текст, версия сбрасывается или создаётся (с подписью `label`), вопрос
+    /// становится показанным. `.new` — история не менялась, ход открывается как обычный.
+    @discardableResult
+    public mutating func applyGlue(turnID: Int, question: String, label: String) -> GlueRebuild {
+        switch glueDecision(turnID: turnID) {
+        case .newEntry:
+            return .new
+        case .replace(let entryID, let versionID):
+            update(entry: entryID, version: versionID) { v in
+                v = AnswerVersion(id: v.id, kind: .hint)
+            }
+            retitleKeepingRoot(entry: entryID, question: question)
+            select(entry: entryID)
+            if let i = index(of: entryID), let j = entries[i].versions.firstIndex(where: { $0.id == versionID }) {
+                entries[i].selectedVersion = j
+            }
+            return .replaced(entry: entryID, version: versionID)
+        case .newVersion(let entryID):
+            guard let versionID = beginVersion(of: entryID, kind: .hint, instruction: label) else { return .new }
+            retitleKeepingRoot(entry: entryID, question: question)
+            select(entry: entryID)
+            return .version(entry: entryID, version: versionID)
+        }
+    }
+
+    /// Новый текст вопроса; у корня билета обновляется и `rootTitle` его уточнений.
+    private mutating func retitleKeepingRoot(entry entryID: Int, question: String) {
+        if entry(entryID)?.rootEntryID == nil { refineRoot(entry: entryID, question: question) } else { retitle(entry: entryID, question: question) }
+    }
+
+    public enum RemoveVersionResult: Equatable, Sendable { case notFound, versionRemoved, entryRemoved }
+
+    /// Убирает одну версию (пересборка вернула «—», R-09). Последняя версия уносит вопрос; иначе показывается предыдущая.
+    @discardableResult
+    public mutating func removeVersion(entry entryID: Int, version versionID: Int) -> RemoveVersionResult {
+        guard let i = index(of: entryID), let j = entries[i].versions.firstIndex(where: { $0.id == versionID }) else { return .notFound }
+        if entries[i].versions.count == 1 {
+            remove(entry: entryID)
+            return .entryRemoved
+        }
+        entries[i].versions.remove(at: j)
+        let sel = entries[i].selectedVersion
+        if sel > j { entries[i].selectedVersion = sel - 1 } else if sel == j { entries[i].selectedVersion = max(0, j - 1) }
+        entries[i].selectedVersion = min(entries[i].selectedVersion, entries[i].versions.count - 1)
+        return .versionRemoved
+    }
+
     /// Не вопрос («—»): вопрос убирается, просмотр возвращается к предыдущему.
     public mutating func remove(entry entryID: Int) {
         guard let i = index(of: entryID) else { return }

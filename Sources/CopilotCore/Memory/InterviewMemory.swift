@@ -117,6 +117,26 @@ public final class InterviewMemory: @unchecked Sendable {
         }
     }
 
+    /// COPILOT-22 R-11: продолжение хода — тот же обмен получает полный текст, прежняя подсказка и эмбеддинг сбрасываются.
+    /// Если обмен убрало «—» (`dropUnanswered`), он добавляется заново. Двух обменов на один ход не бывает.
+    /// Возвращает номер обмена и прежнюю подсказку (чтобы вернуть её, если пересборка ответит «—»).
+    @discardableResult
+    public func extendQuestion(_ text: String, turnID: Int, at date: Date = Date()) -> (id: Int, previousHint: String?) {
+        lock.withLock {
+            if let i = exchanges.lastIndex(where: { $0.turnID == turnID }) {
+                let old = exchanges[i].hint
+                exchanges[i].question = text
+                exchanges[i].hint = nil
+                embeddings[exchanges[i].id] = nil
+                return (exchanges[i].id, old)
+            }
+            let e = SessionExchange(id: nextID, question: text, askedAt: date, turnID: turnID)
+            nextID += 1
+            exchanges.append(e)
+            return (e.id, nil)
+        }
+    }
+
     /// Фраза владельца относится к указанному обмену (`toExchangeID`) или к последнему вопросу.
     /// При перебивании `toExchangeID` удерживает прерванный ответ на старом вопросе, даже если новый уже добавлен.
     public func addAnswer(_ text: String, toExchangeID exchangeID: Int? = nil) {

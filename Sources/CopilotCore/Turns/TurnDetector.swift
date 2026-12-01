@@ -21,10 +21,14 @@ public struct Turn: Sendable, Equatable {
     public var previousText: String
     /// Фразы только новой части (для продолжения); у обычного хода совпадает с `text`. `utterances` тоже относятся только к ней.
     public var newPartText: String
+    /// Для продолжения: от срабатывания прошлого хода до начала первой фразы новой части (мс) — метрика `turn_glued`.
+    public var glueGapMs: Double
 
     public init(id: Int, text: String, speechEndedAt: Double, firedAt: Double, forced: Bool,
                 utterances: [Int] = [], provisionalText: String? = nil,
-                isContinuation: Bool = false, previousText: String = "", newPartText: String? = nil) {
+                isContinuation: Bool = false, previousText: String = "", newPartText: String? = nil,
+                glueGapMs: Double = 0) {
+        self.glueGapMs = glueGapMs
         self.isContinuation = isContinuation
         self.previousText = previousText
         self.newPartText = newPartText ?? text
@@ -109,6 +113,8 @@ public struct TurnDetector: Sendable {
     /// Накопленный `pending` — кандидат на продолжение (первая фраза началась в окне).
     private var continuing = false
     private var phraseStarts: [Double] = []
+    /// Начало первой фразы кандидата на продолжение — для `Turn.glueGapMs`.
+    private var continuationStartedAt: Double = 0
 
     public init(config: Config = Config()) {
         self.config = config
@@ -130,6 +136,12 @@ public struct TurnDetector: Sendable {
         guard id == glueTurnID else { return }
         glueText = text
         glueDelivered = true
+    }
+
+    /// Номер хода, для которого сейчас строится черновик: у продолжения — номер прошлого хода (тот же `id`), иначе следующий.
+    public var draftTurnID: Int {
+        if activeGluePrefix() != nil, let id = glueTurnID { return id }
+        return nextID
     }
 
     private func activeGluePrefix() -> String? {
@@ -169,6 +181,7 @@ public struct TurnDetector: Sendable {
             let inWindow = glueOpen && !ownerSpokeSinceFire && start - glueFiredAt <= config.glueWindowMs
             if inWindow, Self.isBackchannel(trimmed) { return }
             continuing = inWindow
+            if inWindow { continuationStartedAt = start }
         }
         // В активном диалоге пустой бэкченнел («ага», «хорошо», «дякую») не копим в `pending`,
         // чтобы он не склеивался потом со следующим вопросом в обрывочную кашу.
@@ -325,7 +338,8 @@ public struct TurnDetector: Sendable {
         if fromPending, let prefix = activeGluePrefix(), let id = glueTurnID {
             // Продолжение (R-06): тот же id, текст — доставленный текст прошлого хода + новая часть.
             turn = Turn(id: id, text: prefix + " " + text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used,
-                        isContinuation: true, previousText: prefix, newPartText: text)
+                        isContinuation: true, previousText: prefix, newPartText: text,
+                        glueGapMs: max(0, continuationStartedAt - glueFiredAt))
         } else {
             turn = Turn(id: nextID, text: text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used)
             nextID += 1
