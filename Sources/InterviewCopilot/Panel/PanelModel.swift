@@ -166,6 +166,17 @@ final class PanelModel {
     var voiceClarifyArmed = false
     var onVoiceClarify: (() -> Void)?
 
+    // Голосовой ввод вопроса (COPILOT-23): состояние для поля чата; вид — P-04.
+    var voiceAvailability: VoiceQuestionAvailability = .hidden
+    var voiceRecording = false
+    var voiceDecoding = false
+    var voiceStartedAt: Date?
+    var voiceNotice: String?
+    var onVoiceToggle: (() -> Void)?
+    var onVoiceStop: (() -> Void)?
+    var onVoiceSend: (() -> Void)?
+    var onVoiceCancel: (() -> Void)?
+
     func selectPrevious() { history.selectPrevious() }
     func selectNext() { history.selectNext() }
 }

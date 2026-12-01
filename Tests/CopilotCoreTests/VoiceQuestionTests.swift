@@ -6,7 +6,7 @@ struct VoiceQuestionTests {
     typealias A = VoiceQuestionAvailability
 
     private func avail(active: Bool = true, type: SessionType = .interview, testCall: Bool = false, testSource: Bool = false,
-                       source: AudioSourceSetting = .allSystem, listening: Bool = true) -> A {
+                       source: ResolvedAudioSource = .allSystem, listening: Bool = true) -> A {
         A.evaluate(sessionActive: active, type: type, testCall: testCall, testSource: testSource, source: source, listening: listening)
     }
 
@@ -14,8 +14,8 @@ struct VoiceQuestionTests {
     func availability() {
         #expect(avail() == .available)
         #expect(avail(type: .exam) == .available)
-        #expect(avail(type: .regular, source: .auto) == .available)
-        #expect(avail(source: .app(bundleID: "a", name: "A")) == .available)
+        #expect(avail(type: .regular) == .available)
+        #expect(avail(source: .none) == .disabled)
         #expect(avail(active: false) == .hidden)
         #expect(avail(type: .mock) == .hidden)
         #expect(avail(testCall: true) == .hidden)

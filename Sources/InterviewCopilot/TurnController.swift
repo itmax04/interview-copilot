@@ -27,6 +27,18 @@ final class TurnController {
     /// Auto Generate (COPILOT-09 Q4): выключено — ход только вручную (⌃⌥↩ / Answer), реплики копятся до нажатия.
     var autoEnabled = true
     private(set) var lastTurn: Turn?
+    // COPILOT-23: голосовой ввод вопроса (логика сбора — `VoiceQuestionCollector` в CopilotCore).
+    fileprivate var voice = VoiceQuestionCollector()
+    fileprivate var voiceSend = false
+    fileprivate var voiceGeneration = 0
+    fileprivate var soundingUtterance: Int?
+    private(set) var voiceDecoding = false
+    /// Результат записи: текст в поле или сразу ответ.
+    var onVoiceOutcome: ((VoiceOutcome) -> Void)?
+    /// Состояние записи изменилось — панель обновляется.
+    var onVoiceChange: (() -> Void)?
+    /// Распознавание собранных фраз целиком (бюджет больше, чем у хода, R-08).
+    var voiceRedecode: (([Int]) async -> QuestionRedecode?)?
     private func rebuildGate() {
         guard let draftRedecode else { gate = nil; return }
         gate = DraftGate(
@@ -97,10 +109,23 @@ final class TurnController {
         gluedUtterances = nil
         gate?.cancel()
         generation += 1
+        soundingUtterance = nil
+        cancelVoiceQuestion(reason: "stop")
     }
 
     func handle(_ event: TranscriptEvent) {
         guard timer != nil else { return } // пауза: события не копятся (S-08)
+        // COPILOT-23: какая фраза звучит сейчас — с неё начинается запись голосового вопроса (D3). Номер 0 — маршрут микрофона.
+        switch event {
+        case .speechStarted(let u): if u > 0 { soundingUtterance = u }
+        case .speechEnded(let u, _): if soundingUtterance == u { soundingUtterance = nil }
+        default: break
+        }
+        // COPILOT-23 R-04: пока идёт запись, автоматический ход не строится — детектор не получает ничего.
+        if voice.isRecording {
+            routeVoice(event)
+            return
+        }
         switch event {
         case .speechStarted:
             gate?.cancel()
@@ -127,6 +152,10 @@ final class TurnController {
 
     /// ⌃⌥↩ — «Answer now». Если последней была отфильтрованная реплика (не старше 15 с) — ответ на неё (COPILOT-05 S-08).
     func forceTurn() {
+        guard !voice.isRecording else {
+            Log.app.info("answer now ignored: voice question is recording")   // COPILOT-23 R-11d
+            return
+        }
         let now = Self.now()
         if let f = lastFiltered, now - f.at <= Self.filteredAnswerWindowMs, f.at > lastFinalAt {
             lastFiltered = nil
@@ -144,6 +173,7 @@ final class TurnController {
 
     /// Clear (COPILOT-09 Q13): накопленные реплики не войдут в следующий ход.
     func clearPending() {
+        cancelVoiceQuestion(reason: "clear")   // COPILOT-23 R-11a
         generation += 1
         detector.reset()
         lastDraft = nil
@@ -159,7 +189,7 @@ final class TurnController {
 
     /// Клик по серой строке панели — ответ на неё (COPILOT-05 S-08).
     func answerFiltered(_ text: String) {
-        guard timer != nil else { return }
+        guard timer != nil, !voice.isRecording else { return }
         lastFiltered = nil
         detector.endGlue()
         emit(detector.forceText(text, at: Self.now()))
@@ -169,6 +199,7 @@ final class TurnController {
     private var lastStallLog: Double = 0
 
     private func tick() {
+        if voice.isRecording { voiceTick(); return }   // COPILOT-23: ни ходов, ни черновиков, пока идёт запись
         guard autoEnabled else { return }
         let now = Self.now()
         if let turn = detector.tick(at: now) {
@@ -247,6 +278,106 @@ final class TurnController {
         // Склейка следующего хода идёт к итоговому тексту самого свежего хода; поздний итог старого его не затирает.
         if seq == emitSeq { detector.setDeliveredText(turn.text, forTurn: turn.id) }
         onTurn?(turn)
+    }
+}
+
+// MARK: Голосовой ввод вопроса (COPILOT-23 D1–D5, R-03, R-04, R-06…R-08)
+
+extension TurnController {
+    enum VoiceOutcome: Equatable {
+        /// Распознанный текст: `send` — ответить сразу (↑), иначе в поле чата на правку (■).
+        case text(String, send: Bool)
+        /// Ничего не услышали или не распознали.
+        case empty
+    }
+
+    var voicePhase: VoiceQuestionCollector.Phase { voice.phase }
+
+    /// Начать запись. false — не получилось (пауза, уже идёт).
+    @discardableResult
+    func startVoiceQuestion() -> Bool {
+        guard timer != nil, !voice.isRecording else { return false }
+        // Накопленное детектором и начатый черновик не станут ходом (R-03); идущая подсказка прошлого хода не трогается.
+        detector.reset()
+        gate?.cancel()
+        lastDraft = nil
+        lastFiltered = nil
+        voiceGeneration += 1
+        voiceDecoding = false
+        voice.start(at: Self.now(), soundingUtterance: soundingUtterance)
+        Log.app.notice("voice_question start mid_phrase=\(self.soundingUtterance != nil ? 1 : 0)")
+        onVoiceChange?()
+        return true
+    }
+
+    /// ■ (`send: false`) или ↑ (`send: true`); `auto` — прошло 60 с.
+    func stopVoiceQuestion(send: Bool, auto: Bool = false) {
+        guard voice.phase == .recording else { return }
+        voiceSend = send
+        voice.requestStop(at: Self.now())
+        Log.app.notice("voice_question \(auto ? "auto_stop" : "stop", privacy: .public) send=\(send ? 1 : 0)")
+        pollVoice()
+        onVoiceChange?()
+    }
+
+    /// Esc, пауза, Clear, конец сессии, закрытие чата: запись и ещё идущее распознавание отбрасываются, ничего не отправляется.
+    func cancelVoiceQuestion(reason: String) {
+        let active = voice.isRecording || voiceDecoding
+        voice.cancel()
+        voiceGeneration += 1   // поздний результат распознавания ничего не запишет
+        voiceDecoding = false
+        guard active else { return }
+        detector.reset()
+        Log.app.notice("voice_question cancel reason=\(reason, privacy: .public)")
+        onVoiceChange?()
+    }
+
+    fileprivate func routeVoice(_ event: TranscriptEvent) {
+        switch event {
+        case .speechStarted(let u): voice.speechStarted(utterance: u)
+        case .speechEnded(let u, _): voice.speechEnded(utterance: u)
+        case .final(let u, let text, _, _, _): voice.final(utterance: u, text: text)
+        case .discarded(let u, _), .foreignVoice(let u, _, _, _): voice.discarded(utterance: u)
+        case .partial, .speaker: break
+        }
+        if voice.phase == .stopping { pollVoice(); onVoiceChange?() }
+    }
+
+    fileprivate func voiceTick() {
+        let now = Self.now()
+        if voice.timedOut(at: now) { stopVoiceQuestion(send: false, auto: true); return }
+        if voice.phase == .stopping { pollVoice() }
+    }
+
+    /// Запись окончена, когда не осталось фраз, ждущих итога (или вышло 1500 мс): детектор сброшен, дальше обычная работа.
+    fileprivate func pollVoice() {
+        guard let result = voice.finish(at: Self.now()) else { return }
+        detector.reset()
+        soundingUtterance = nil
+        let send = voiceSend
+        guard !result.isEmpty else {
+            Log.app.notice("voice_question result phrases=0")
+            onVoiceOutcome?(.empty)
+            onVoiceChange?()
+            return
+        }
+        voiceDecoding = true
+        let gen = voiceGeneration
+        Task { @MainActor [weak self] in
+            var text = result.fallbackText
+            var source = "phrases", decodeMs = 0
+            if let decode = self?.voiceRedecode, let r = await decode(result.utterances) {
+                text = r.text; source = "redecode"; decodeMs = r.decodeMs
+            }
+            guard let self, gen == self.voiceGeneration else { return }   // отменено или началась новая запись
+            self.voiceDecoding = false
+            // Строки фраз заменяются одной строкой с вопросом (R-08); как у хода, номера нужны только строкам расшифровки.
+            self.onQuestionText?(result.utterances, text)
+            Log.metrics.notice("voice_question result phrases=\(result.utterances.count) decode_ms=\(decodeMs) source=\(source, privacy: .public) words=\(TurnDetectorWords.count(text))")
+            self.onVoiceOutcome?(.text(text, send: send))
+            self.onVoiceChange?()
+        }
+        onVoiceChange?()
     }
 }
 

@@ -238,6 +238,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.draftRedecode = { [weak self] utterances, turn in
             await self?.listening.redecodeQuestion(utterances: utterances, turn: turn, provisional: "", release: false)
         }
+        turns.voiceRedecode = { [weak self] utterances in await self?.listening.redecodeVoiceQuestion(utterances: utterances) }
+        turns.onVoiceChange = { [weak self] in self?.voiceStateChanged() }
+        turns.onVoiceOutcome = { [weak self] outcome in self?.voiceOutcome(outcome) }
         turns.onQuestionText = { [weak self] utterances, text in self?.listening.replaceQuestionLines(utterances: utterances, with: text) }
         listening.onFiltered = { [weak self] text in self?.turns.filtered(text) }
         // R-07: Whisper по звуку вопроса уточняет только память, историю и отчёт; показанная подсказка не меняется.
@@ -524,6 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.ownerAnswering = listening.ownerAnswering
         panelModel.ownerMicOff = listening.ownerMicOff
         panelModel.voiceClarifyArmed = voiceClarify.isArmed
+        panelModel.voiceAvailability = voiceAvailability()
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
             && listening.ownerMicSwitchAvailable
         panelModel.quickProfiles = bank.profiles
@@ -756,7 +760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .ownerAnswer: toggleOwnerAnswering()
         case .toggleMic: toggleOwnerMic()
         case .voiceClarify: toggleVoiceClarify()
-        case .voiceQuestion: Log.app.info("voice question hotkey: not wired yet (COPILOT-23 P-03)")
+        case .voiceQuestion: toggleVoiceQuestion()
         case .screenshot: takeScreenshot()
         case .newSession: showWizard()
         case .chat: toggleChat()
@@ -770,12 +774,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func toggleChat() {
         guard liveSession.isActive else { return }
+        // COPILOT-23 R-07: закрытие чата (Esc, ⌃⌥Space, кнопка) во время записи — отмена записи.
+        if panelModel.chatOpen, turns.voicePhase != .idle || turns.voiceDecoding { turns.cancelVoiceQuestion(reason: "chat_closed") }
         panelModel.chatOpen.toggle()
         if panelModel.chatOpen {
             panelModel.chatMode = panelModel.history.current == nil ? .question : .refine
             if panelModel.collapsed { panel.setCollapsed(false) }
         }
         panel.setChatFocus(panelModel.chatOpen)
+    }
+
+    // MARK: Голосовой ввод вопроса (COPILOT-23)
+
+    private func voiceAvailability() -> VoiceQuestionAvailability {
+        listening.voiceQuestionAvailability(sessionActive: liveSession.isActive, type: liveSession.config.type,
+                                            testCall: testCall.active || testCallOnly)
+    }
+
+    /// ⌃⌥V или кнопка микрофона в поле чата: начать запись; во время записи — ■.
+    private func toggleVoiceQuestion() {
+        guard voiceAvailability() == .available else {
+            Log.app.info("voice_question_ignored reason=unavailable")
+            return
+        }
+        switch turns.voicePhase {
+        case .recording:
+            turns.stopVoiceQuestion(send: false)
+            return
+        case .stopping:
+            return
+        case .idle:
+            break
+        }
+        resetVoiceClarify()      // один голосовой режим за раз (R-11c)
+        panelModel.voiceNotice = nil
+        panelModel.chatMode = .question
+        if !panelModel.chatOpen {
+            panelModel.chatOpen = true
+            if panelModel.collapsed { panel.setCollapsed(false) }
+            panel.setChatFocus(true)
+        }
+        if turns.startVoiceQuestion() {
+            panelModel.voiceStartedAt = Date()
+        } else {
+            Log.app.info("voice_question_ignored reason=not_listening")
+        }
+        voiceStateChanged()
+    }
+
+    private func voiceStateChanged() {
+        panelModel.voiceRecording = turns.voicePhase == .recording
+        panelModel.voiceDecoding = turns.voiceDecoding
+        if !panelModel.voiceRecording { panelModel.voiceStartedAt = nil }
+        refreshUI()
+    }
+
+    private func voiceOutcome(_ outcome: TurnController.VoiceOutcome) {
+        switch outcome {
+        case .empty:
+            panelModel.voiceNotice = L("Речь собеседника не распознана")
+        case .text(let text, let send):
+            if send {
+                panelModel.chatOpen = false
+                panel.setChatFocus(false)
+                turns.answerFiltered(text)     // R-10: тот же путь, что у вопроса из чата — новый ход, новая запись истории
+            } else {
+                panelModel.chatMode = .question
+                panelModel.chatText = text
+            }
+        }
+        refreshUI()
     }
 
     /// Отправка из чата: вопрос — как голосовой ход; уточнение — новая версия ответа; указание — до конца сессии.
@@ -879,6 +947,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         panelModel.onOwnerAnswer = { [weak self] in self?.toggleOwnerAnswering() }
+        panelModel.onVoiceToggle = { [weak self] in self?.toggleVoiceQuestion() }
+        panelModel.onVoiceStop = { [weak self] in self?.turns.stopVoiceQuestion(send: false) }
+        panelModel.onVoiceSend = { [weak self] in self?.turns.stopVoiceQuestion(send: true) }
+        panelModel.onVoiceCancel = { [weak self] in self?.turns.cancelVoiceQuestion(reason: "cancel") }
         panelModel.onToggleOwnerMic = { [weak self] in self?.toggleOwnerMic() }
         panelModel.onVoiceClarify = { [weak self] in self?.toggleVoiceClarify() }
     }

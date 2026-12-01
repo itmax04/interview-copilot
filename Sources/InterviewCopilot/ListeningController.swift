@@ -77,6 +77,21 @@ final class ListeningController {
         return await transcriber.redecodeQuestion(utterances: utterances, turn: turn, provisional: provisional, release: release)?.text
     }
 
+    /// COPILOT-23 R-08: голосовой вопрос — тот же проход по звуку собранных фраз, но с бюджетом на 60 с речи; `turn: -1` —
+    /// звук вопроса не сохраняется (текст правится до отправки), звук освобождается.
+    static let voiceQuestionBudget: Double = 8
+    func redecodeVoiceQuestion(utterances: [Int]) async -> QuestionRedecode? {
+        guard let transcriber else { return nil }
+        return await transcriber.redecodeQuestion(utterances: utterances, turn: -1, provisional: "", release: true,
+                                                  budget: Self.voiceQuestionBudget)
+    }
+
+    /// COPILOT-23 R-01: кнопка и хоткей голосового ввода (правило — `VoiceQuestionAvailability`).
+    func voiceQuestionAvailability(sessionActive: Bool, type: SessionType, testCall: Bool) -> VoiceQuestionAvailability {
+        VoiceQuestionAvailability.evaluate(sessionActive: sessionActive, type: type, testCall: testCall,
+                                           testSource: testSource != nil, source: source, listening: phase == .listening)
+    }
+
     /// Итоговый текст хода заменяет строки его фраз: первая строка получает весь вопрос, остальные убираются (R-04).
     func replaceQuestionLines(utterances: [Int], with text: String) {
         guard let first = utterances.first, let i = transcript.lastIndex(where: { $0.id == first && $0.filtered == nil }) else { return }

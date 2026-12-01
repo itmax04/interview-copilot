@@ -969,3 +969,4 @@
 "Голосовой ввод вопроса" = "Voice question input";
 "Следующая ваша фраза уточнит вопрос. Нажмите ещё раз, чтобы отменить" = "Your next phrase will clarify the question. Press again to cancel";
 "Одна следующая ваша фраза уточнит текущий вопрос (подсказка «с вашего голоса»)" = "Your next phrase will clarify the current question (a “from your voice” hint)";
+"Речь собеседника не распознана" = "The interviewer's speech was not recognised";

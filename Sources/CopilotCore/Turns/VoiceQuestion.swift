@@ -13,13 +13,13 @@ public enum VoiceQuestionAvailability: Equatable, Sendable {
     ///   - type: тип сессии (`.mock` — собеседник это само приложение).
     ///   - testCall: тестовый звонок или `--test-call`.
     ///   - testSource: источник заменён на время проверки (владелец ничего не выбирал).
-    ///   - source: источник звука сессии; «Микрофон Mac» — канал «звонка» это микрофон владельца (D2).
+    ///   - source: реально выбранный источник; «Микрофон Mac» — канал «звонка» это микрофон владельца (D2); `.none` — звонка нет.
     ///   - listening: фаза слушания — звонок реально слушается (не пауза, не ошибка, не загрузка).
     public static func evaluate(sessionActive: Bool, type: SessionType, testCall: Bool, testSource: Bool,
-                                source: AudioSourceSetting, listening: Bool) -> VoiceQuestionAvailability {
+                                source: ResolvedAudioSource, listening: Bool) -> VoiceQuestionAvailability {
         guard sessionActive, type != .mock, !testCall, !testSource else { return .hidden }
-        if case .microphone = source { return .hidden }
-        return listening ? .available : .disabled
+        if source == .microphone { return .hidden }
+        return listening && source != .none ? .available : .disabled
     }
 }
 
