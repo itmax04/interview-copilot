@@ -6,7 +6,7 @@ Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4
 P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
 bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
 (4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
-`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). P-05 DONE (side data per part, docs). P-06 DONE (independent review, 2 findings fixed, full check PASS, live checks run). Not pushed. Next: H-1 (owner live check).
+`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). P-05 DONE (side data per part, docs). P-06 DONE (independent review, 2 findings fixed, full check PASS, live checks run). P-07 DONE (H-1 = owner «все работает», no detail; full check PASS; AC table below). Not pushed. Next: H-2 (owner acceptance).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -187,6 +187,46 @@ second variant. The first two edits are **not committed** (unproven); they are s
 order; say in the «❓» rule that a claim «you said earlier…» stays part of the extracted question (a Gemini run rewrote
 «did you mention you worked with Kafka?» into «have you worked with Kafka?», dropping the claim).
 
+## P-07: H-1 result, final check, AC evidence (2026-12-01, tree d3e32ee)
+**H-1** (owner live check on the build installed from d3e32ee): the owner answered in chat with one line, «все работает», meaning all 8 items pass.
+No per-item notes and no log lines (`turn_glued`, `first_token … ms_from_speech_end`, `provider … failed`) were provided, so nothing was fixed in P-07 and
+first-token latency, `turn_glued` counts and question-audio parts are **not verified by numbers**.
+
+Final full check (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`): all PASS.
+- `swift test`: 619 tests, 104 suites passed.
+- `turn`: premature 0, missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3 (= P-01 baseline); `turn-glue`: 42 cases, missed 0/42 (PASS); bank, filter-text 236/236, exam-followup 48/48, memory 8/8 and 0/2, materials 23/24 and 2/8 PASS.
+- secret-scan 0 findings; l10n 856 keys, 857 translations, 0 missing; `build-app.sh` OK.
+- Prompts unchanged since P-06, so the live scenarios were not rerun; the P-06 numbers (26/27 and 36/37) stand.
+
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 | PASS | `QuestionBoundsPromptTests`, `PromptBuilderTests` in the 619 passing tests |
+| AC-02 | PARTIAL | P-06 live ×3: uk preamble ~60 % (fails the ≥ 2/3 bar in one of two runs; known, flaky; same-day control on old sources 4/9); ru and en pass |
+| AC-03 | PASS | `QuestionBoundsPromptTests`; no new local word list dropping a turn (P-06 review) |
+| AC-04 | PASS | P-06 live `--smoke-memory 3` «границы:» 26/27, the only miss is the uk preamble; small-talk and not-a-question scenarios pass |
+| AC-05 | OWNER: works, no detail | existing unit tests PASS; H-1 = «все работает», no per-item evidence |
+| AC-06 | PASS | `QuestionBoundsPromptTests`, `TurnGlueTests`; live «ответ вручную» passes (P-06) |
+| AC-07 | PASS | `TurnGlueTests` (18); `turn-glue` 42/42 |
+| AC-08 | PASS | `TurnGlueTests`; P-06 review of `TurnController` (finding 1 fixed) |
+| AC-09 | PASS | `turn` equals the P-01 baseline (numbers above) |
+| AC-10 | PASS | `TurnGlueTests` (`glueDecision`/`applyGlue`/`removeVersion`); review of `AnswerController` (P-06). App-target code has no unit tests |
+| AC-11 | PASS | `TurnGlueTests`, `InterviewMemoryTests`, `ReviewTests`; P-06 finding 2 fixed |
+| AC-12 | PASS | `TurnGlueTests`, review |
+| AC-13 | OWNER: works, no detail | `QuestionAudioStore` and `InterviewMemoryTests` PASS, review against R-13 done in P-06; H-1 without audio-part detail |
+| AC-14 | PASS | P-06 live «склеенный вопрос» (2 scenarios) pass in the 26/27 run |
+| AC-15 | PASS | secret-scan 0 findings, l10n 0 missing; log lines carry numbers/codes only (P-06 review) |
+| AC-16 | PASS | full check above, evals equal P-01 |
+| AC-17 | OWNER: works, no detail | one line «все работает» |
+
+**Unverified / open:**
+- H-1 per-item results and logs (see above): AC-05, AC-13, AC-17 rest on the owner's one-line answer only.
+- «границы: преамбула uk» ~60 % (probabilistic prompt behaviour; below the ≥ 2/3 bar).
+- «стиль: только пункты» fails 1 of 3 live; pre-existing, not from this task.
+- F-2: a refine/strong/retry version returning «—» outside the glued path stays "waiting"; follow-up.
+- App-target code (AnswerController, TurnController, SessionController, App.swift) has no unit tests; verified by review.
+- `SessionController.reviseQuestion` for a non-first part's ids; UI snapshots NOT RUN (overlay unchanged).
+- Not pushed, not merged. H-2 (owner acceptance) is next.
+
 ## Executor decisions
 - P-02 fix: a «you mentioned / you said earlier» claim is part of the extracted question (R-01), so the «❓» line keeps it; the trap
   rule (no agreement unless a «Candidate:» line has it) takes priority over the experience «Yes» rule, as the system prompt
@@ -228,5 +268,5 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
    speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
-3. P-06 DONE. Next: **H-1** owner live check (AC-05, AC-13, AC-17); do not start P-07 before it.
+3. P-06, H-1, P-07 DONE. Next: **H-2** owner acceptance; push only if the owner allows it.
 4. Follow-ups noted in P-04: F-2 for refine/strong/retry returning «—»; skipping superseded links of a continuation chain.
