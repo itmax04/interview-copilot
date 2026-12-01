@@ -32,6 +32,12 @@ final class TurnController {
     fileprivate var voiceSend = false
     fileprivate var voiceGeneration = 0
     fileprivate var soundingUtterance: Int?
+    /// COPILOT-23 (ревью F2): номера фраз, виденные записью; их поздние события не доходят до детектора после конца записи.
+    fileprivate var voiceSeen: Set<Int> = []
+    fileprivate var voiceLateCutoff = 0
+    fileprivate var voiceTask: Task<Void, Never>?
+    /// Освободить звук фраз (отмена записи, F4).
+    var voiceRelease: (([Int]) -> Void)?
     private(set) var voiceDecoding = false
     /// Результат записи: текст в поле или сразу ответ.
     var onVoiceOutcome: ((VoiceOutcome) -> Void)?
@@ -111,6 +117,7 @@ final class TurnController {
         generation += 1
         soundingUtterance = nil
         cancelVoiceQuestion(reason: "stop")
+        voiceLateCutoff = 0
     }
 
     func handle(_ event: TranscriptEvent) {
@@ -121,6 +128,8 @@ final class TurnController {
         case .speechEnded(let u, _): if soundingUtterance == u { soundingUtterance = nil }
         default: break
         }
+        // F2: фраза, начатая или законченная вокруг записи, не должна стать автоматическим ходом после неё.
+        if !voice.isRecording, voiceLateCutoff > 0, let u = Self.callUtterance(of: event), u > 0, u <= voiceLateCutoff { return }
         // COPILOT-23 R-04: пока идёт запись, автоматический ход не строится — детектор не получает ничего.
         if voice.isRecording {
             routeVoice(event)
@@ -296,7 +305,7 @@ extension TurnController {
     /// Начать запись. false — не получилось (пауза, уже идёт).
     @discardableResult
     func startVoiceQuestion() -> Bool {
-        guard timer != nil, !voice.isRecording else { return false }
+        guard timer != nil, !voice.isRecording, !voiceDecoding else { return false }   // F4: пока идёт распознавание, новая запись не начинается
         // Накопленное детектором и начатый черновик не станут ходом (R-03); идущая подсказка прошлого хода не трогается.
         detector.reset()
         gate?.cancel()
@@ -304,6 +313,8 @@ extension TurnController {
         lastFiltered = nil
         voiceGeneration += 1
         voiceDecoding = false
+        voiceSeen = soundingUtterance.map { [$0] } ?? []
+        voiceLateCutoff = 0
         voice.start(at: Self.now(), soundingUtterance: soundingUtterance)
         Log.app.notice("voice_question start mid_phrase=\(self.soundingUtterance != nil ? 1 : 0)")
         onVoiceChange?()
@@ -323,6 +334,13 @@ extension TurnController {
     /// Esc, пауза, Clear, конец сессии, закрытие чата: запись и ещё идущее распознавание отбрасываются, ничего не отправляется.
     func cancelVoiceQuestion(reason: String) {
         let active = voice.isRecording || voiceDecoding
+        voiceTask?.cancel()
+        voiceTask = nil
+        if active {
+            // F2/F4: звук собранных фраз освобождается, их поздние события не станут ходом.
+            if !voiceSeen.isEmpty { voiceRelease?(Array(voiceSeen).sorted()) }
+            voiceLateCutoff = max(voiceLateCutoff, voiceSeen.max() ?? 0)
+        }
         voice.cancel()
         voiceGeneration += 1   // поздний результат распознавания ничего не запишет
         voiceDecoding = false
@@ -332,7 +350,24 @@ extension TurnController {
         onVoiceChange?()
     }
 
+    /// Номер фразы звонка в событии (nil — у события его нет).
+    static func callUtterance(of event: TranscriptEvent) -> Int? {
+        switch event {
+        case .speechStarted(let u), .speechEnded(let u, _), .final(let u, _, _, _, _), .discarded(let u, _), .foreignVoice(let u, _, _, _): u
+        case .partial, .speaker: nil
+        }
+    }
+
+    /// F3: распознаватель пересоздан (модель, настройки, источник) — номера фраз начались заново, запись отменяется.
+    func transcriberReplaced() {
+        cancelVoiceQuestion(reason: "restart")
+        soundingUtterance = nil
+        voiceSeen = []
+        voiceLateCutoff = 0
+    }
+
     fileprivate func routeVoice(_ event: TranscriptEvent) {
+        if let u = Self.callUtterance(of: event), u > 0 { voiceSeen.insert(u) }
         switch event {
         case .speechStarted(let u): voice.speechStarted(utterance: u)
         case .speechEnded(let u, _): voice.speechEnded(utterance: u)
@@ -354,6 +389,7 @@ extension TurnController {
         guard let result = voice.finish(at: Self.now()) else { return }
         detector.reset()
         soundingUtterance = nil
+        voiceLateCutoff = max(voiceSeen.max() ?? 0, result.utterances.max() ?? 0)
         let send = voiceSend
         guard !result.isEmpty else {
             Log.app.notice("voice_question result phrases=0")
@@ -363,7 +399,7 @@ extension TurnController {
         }
         voiceDecoding = true
         let gen = voiceGeneration
-        Task { @MainActor [weak self] in
+        voiceTask = Task { @MainActor [weak self] in
             var text = result.fallbackText
             var source = "phrases", decodeMs = 0
             if let decode = self?.voiceRedecode, let r = await decode(result.utterances) {
@@ -371,6 +407,7 @@ extension TurnController {
             }
             guard let self, gen == self.voiceGeneration else { return }   // отменено или началась новая запись
             self.voiceDecoding = false
+            self.voiceTask = nil
             // Строки фраз заменяются одной строкой с вопросом (R-08); как у хода, номера нужны только строкам расшифровки.
             self.onQuestionText?(result.utterances, text)
             Log.metrics.notice("voice_question result phrases=\(result.utterances.count) decode_ms=\(decodeMs) source=\(source, privacy: .public) words=\(TurnDetectorWords.count(text))")

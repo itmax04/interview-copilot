@@ -86,6 +86,12 @@ final class ListeningController {
                                                   budget: Self.voiceQuestionBudget)
     }
 
+    /// COPILOT-23 (ревью F3): создан новый распознаватель — номера фраз начались заново.
+    var onTranscriberReplaced: (() -> Void)?
+
+    /// COPILOT-23 (ревью F4): освободить звук фраз отменённого голосового вопроса.
+    func releaseQuestionAudio(utterances: [Int]) { transcriber?.questionRanges.release(utterances: utterances) }
+
     /// COPILOT-23 R-01: кнопка и хоткей голосового ввода (правило — `VoiceQuestionAvailability`).
     func voiceQuestionAvailability(sessionActive: Bool, type: SessionType, testCall: Bool) -> VoiceQuestionAvailability {
         VoiceQuestionAvailability.evaluate(sessionActive: sessionActive, type: type, testCall: testCall,
@@ -1008,6 +1014,7 @@ final class ListeningController {
             }
             transcriberBox.set(t)
             transcriber = t
+            onTranscriberReplaced?()
             var ownerConfig = StreamingTranscriber.Config()
             ownerConfig.partialInterval = 3600        // промежуточный текст владельца не нужен
             ownerConfig.vad = StreamingTranscriber.microphoneVAD

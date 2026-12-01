@@ -242,6 +242,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.onVoiceChange = { [weak self] in self?.voiceStateChanged() }
         turns.onVoiceOutcome = { [weak self] outcome in self?.voiceOutcome(outcome) }
         turns.onQuestionText = { [weak self] utterances, text in self?.listening.replaceQuestionLines(utterances: utterances, with: text) }
+        listening.onTranscriberReplaced = { [weak self] in self?.turns.transcriberReplaced() }
+        turns.voiceRelease = { [weak self] utterances in self?.listening.releaseQuestionAudio(utterances: utterances) }
         listening.onFiltered = { [weak self] text in self?.turns.filtered(text) }
         // R-07: Whisper по звуку вопроса уточняет только память, историю и отчёт; показанная подсказка не меняется.
         // COPILOT-22 R-12: результат относится к одной части хода (`utterances`); у склеенного хода части приходят в любом порядке.
@@ -259,7 +261,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onAnswerFiltered = { [weak self] text in self?.turns.answerFiltered(text) }
         // COPILOT-23 R-14: фраза — версия показанного вопроса; нет записи на экране — обычный новый вопрос (R-10). В тестовом звонке заблокировано.
         panelModel.onAnswerPhrase = { [weak self] text in
-            guard let self, !self.testCall.active, !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused else { return }
+            guard let self, !self.testCall.active, !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused,
+                  self.turns.voicePhase == .idle, !self.turns.voiceDecoding else { return }
             if !self.answers.answerPhrase(text) { self.turns.answerFiltered(text) }
         }
 
@@ -536,6 +539,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
             && listening.ownerMicSwitchAvailable
         panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
+            && turns.voicePhase == .idle && !turns.voiceDecoding   // F5: во время голосового вопроса клик по фразе не работает
         panelModel.quickProfiles = bank.profiles
         if panelModel.quickProfileID.isEmpty || !bank.profiles.contains(where: { $0.id == panelModel.quickProfileID }) {
             panelModel.quickProfileID = bank.activeID ?? bank.profiles.first?.id ?? ""
