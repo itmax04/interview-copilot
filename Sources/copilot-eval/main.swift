@@ -501,7 +501,10 @@ case "turn":
             print("\(r.id): expected=\(r.expected.map { String(Int($0)) } ?? "null") fired=\(r.firedAt.map { String(Int($0)) } ?? "none")\(r.forced ? " forced" : "") draft=\(r.draftAt.map { String(Int($0)) } ?? "none")")
         }
     }
-    for r in summary.results where r.premature || r.missed {
+    for r in summary.results where !r.problems.isEmpty {
+        print("FAIL \(r.id): " + r.problems.joined(separator: "; "))
+    }
+    for r in summary.results where (r.premature || r.missed) && r.problems.isEmpty {
         print("FAIL \(r.id): expected=\(r.expected.map { String(Int($0)) } ?? "null") fired=\(r.firedAt.map { String(Int($0)) } ?? "none")\(r.premature ? " premature" : "")\(r.missed ? " missed" : "")")
     }
     print(String(format: "turn: cases=%d T=%.0fms premature=%d (%.1f%%, порог ≤10%%) missed=%d/%d (%.1f%%, порог ≤5%%) mean_latency_ms=%.0f %@",
