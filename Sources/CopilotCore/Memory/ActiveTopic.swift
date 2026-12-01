@@ -107,16 +107,27 @@ public enum TicketRootUpdate {
                              topic: inout ActiveTopic?, history: inout AnswerHistory) -> Outcome? {
         let old = oldText.trimmingCharacters(in: .whitespacesAndNewlines)
         let new = newText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let t = topic, !t.rootRefined, let rootID = t.rootEntryID,
-              !new.isEmpty, new != old,
+        guard let t = topic, let rootID = t.rootEntryID,
+              !new.isEmpty, new != old, !old.isEmpty,
               !HallucinationFilter.isLikely(new, audioSeconds: audioSeconds),
-              let entry = history.entry(rootID), entry.turnID == turn,
-              t.rootQuestion.trimmingCharacters(in: .whitespacesAndNewlines) == old,
-              entry.question.trimmingCharacters(in: .whitespacesAndNewlines) == old else { return nil }
-        history.refineRoot(entry: rootID, question: new)
-        topic?.rootQuestion = new
-        topic?.rootTitle = AnswerHistory.title(for: new)
-        topic?.rootRefined = true
+              let entry = history.entry(rootID), entry.turnID == turn else { return nil }
+        let root = t.rootQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard entry.question.trimmingCharacters(in: .whitespacesAndNewlines) == root else { return nil }
+        // COPILOT-22 R-12: у склеенного хода проход Whisper идёт по частям — текст части заменяется внутри склеенного вопроса.
+        let updated: String
+        let partial: Bool
+        if root == old {
+            guard !t.rootRefined else { return nil }
+            updated = new; partial = false
+        } else if let r = InterviewMemory.lastWholeWordRange(of: old, in: root) {
+            var text = root
+            text.replaceSubrange(r, with: new)
+            updated = text; partial = true
+        } else { return nil }
+        history.refineRoot(entry: rootID, question: updated)
+        topic?.rootQuestion = updated
+        topic?.rootTitle = AnswerHistory.title(for: updated)
+        if !partial { topic?.rootRefined = true }
         return Outcome(charsOld: old.count, charsNew: new.count)
     }
 }

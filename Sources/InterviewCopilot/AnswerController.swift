@@ -12,7 +12,10 @@ final class AnswerController {
     private var generation: Task<Void, Never>?
     /// Монотонный идентификатор текущей генерации: старые потоки и отмененные коллбеки никогда не смешиваются с новым ответом.
     private var activeGenerationID: UInt64 = 0
-    private(set) var lastQuestion: Turn?
+    /// Для «Сильной модели» и «Уточнить» это обычный ход: признак продолжения нужен только пересборке в `handle`.
+    private(set) var lastQuestion: Turn? {
+        didSet { if lastQuestion?.isContinuation == true { lastQuestion?.isContinuation = false } }
+    }
     private var lastMatch: BankMatch?
     /// Фрагменты материалов последнего вопроса (COPILOT-08 R-06) — и для сильной модели.
     private var lastMaterials: [MaterialHit] = []
@@ -38,6 +41,11 @@ final class AnswerController {
     var onAnswer: ((AnswerRecord) -> Void)?
     /// Модель ответила «—» — реплика не вопрос (обмен без ответа убирается из памяти, COPILOT-07).
     var onNotAQuestion: ((Turn) -> Void)?
+    /// COPILOT-22 R-09: пересборка склеенного хода вернула «—», но у вопроса есть другая версия — её подсказка остаётся
+    /// в памяти (ход, текст прежней подсказки без строки «понял вопрос»).
+    var onGlueRestored: ((Turn, String) -> Void)?
+    /// COPILOT-22 R-13: действие владельца (уточнение, «Повторить», сильная модель, скриншот, голос) заканчивает склейку.
+    var onEndGlue: (() -> Void)?
     /// Настройки текущей сессии из мастера (COPILOT-09): тип звонка, вакансия, указания, первая модель.
     var session: () -> SessionConfig? = { nil }
 
@@ -152,32 +160,65 @@ final class AnswerController {
     }
 
     /// Новый ход: отменяет незавершённую генерацию прошлого (R-10), открывает новый вопрос в истории.
+    /// Продолжение хода (COPILOT-22 R-09) пересобирает подсказку того же вопроса: та же версия, новая версия или новая запись.
     func handle(_ turn: Turn) {
+        // Поток, начатый для прошлого хода, и его поздние события отрезаются сразу: новый `genID` — единственный, кто пишет дальше.
         let genID = bumpGeneration()
         lastQuestion = turn
         lastQuestionAt = Date()
-        panel.history.cancelUnfinished()
 
-        // E-02/E-04: определяем доп. вопрос или неразборчивый обрывок на экзамене при активной теме.
-        let unclear = TranscriptSanityCheck.looksUnclear(turn.text)
-        let detectedFollowUp = isExamCall ? FollowUpDetector.isExamFollowUp(turn.text) : FollowUpDetector.isFollowUp(turn.text)
-        let isFollowUp = activeTopic != nil && (detectedFollowUp || (isExamCall && unclear))
-        if isFollowUp { syncActiveTopicSpeech() }
+        // R-09: решение принимается ДО `cancelUnfinished` — иначе недоделанная подсказка уже помечена отменённой.
+        var rebuild = AnswerHistory.GlueRebuild.new
+        var inheritedFollowUp = false
+        if turn.isContinuation {
+            let decision = panel.history.glueDecision(turnID: turn.id)
+            let entryID: Int? = switch decision {
+            case .replace(let e, _): e
+            case .newVersion(let e): e
+            case .newEntry: nil
+            }
+            let entry = entryID.flatMap { panel.history.entry($0) }
+            inheritedFollowUp = entry?.rootEntryID != nil
+            rebuild = panel.history.applyGlue(turnID: turn.id, question: turn.text, label: L("Вопрос продолжен"))
+            // Корень билета получает полный текст; номер доп. вопроса не растёт (R-09).
+            if let entryID, !inheritedFollowUp, activeTopic?.rootEntryID == entryID {
+                activeTopic?.rootQuestion = turn.text
+                activeTopic?.rootTitle = AnswerHistory.title(for: turn.text)
+            }
+            Log.metrics.notice("turn_glued turn=\(turn.id) gap_ms=\(Int(turn.glueGapMs)) words_prev=\(TurnDetectorWords.count(turn.previousText)) words_added=\(TurnDetectorWords.count(turn.newPartText)) rebuild=\(rebuild.code, privacy: .public)")
+        }
 
-        let ids = panel.history.begin(question: turn.text, turnID: turn.id, kind: .hint,
-                                      rootEntryID: isFollowUp ? activeTopic?.rootEntryID : nil,
-                                      rootTitle: isFollowUp ? activeTopic?.rootTitle : nil)
-        let slot = Slot(entry: ids.entry, version: ids.version)
+        let slot: Slot
+        let isFollowUp: Bool
+        switch rebuild {
+        case .replaced(let entry, let version), .version(let entry, let version):
+            panel.history.cancelUnfinished(except: version)
+            slot = Slot(entry: entry, version: version)
+            isFollowUp = inheritedFollowUp
+        case .new:
+            panel.history.cancelUnfinished()
+            // E-02/E-04: определяем доп. вопрос или неразборчивый обрывок на экзамене при активной теме.
+            let unclear = TranscriptSanityCheck.looksUnclear(turn.text)
+            let detectedFollowUp = isExamCall ? FollowUpDetector.isExamFollowUp(turn.text) : FollowUpDetector.isFollowUp(turn.text)
+            isFollowUp = activeTopic != nil && (detectedFollowUp || (isExamCall && unclear))
+            if isFollowUp { syncActiveTopicSpeech() }
 
-        if isFollowUp {
-            activeTopic?.followUpDepth += 1
-        } else {
-            activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry,
-                                      rootQuestion: turn.text)
+            let ids = panel.history.begin(question: turn.text, turnID: turn.id, kind: .hint,
+                                          rootEntryID: isFollowUp ? activeTopic?.rootEntryID : nil,
+                                          rootTitle: isFollowUp ? activeTopic?.rootTitle : nil)
+            slot = Slot(entry: ids.entry, version: ids.version)
+            if isFollowUp {
+                activeTopic?.followUpDepth += 1
+            } else {
+                activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry,
+                                          rootQuestion: turn.text)
+            }
         }
 
         // COPILOT-04 R-01: опережающий запрос забираем только на обычном (не follow-up) вопросе.
-        if !isFollowUp, let d = draft, d.text == turn.text, !d.declined {
+        // COPILOT-22 R-04: черновик начат без ручной просьбы и может ответить «—» — ручной ход его не забирает.
+        // R-08: черновик продолжения построен по тому же склеенному тексту, поэтому текст совпадает и ход его забирает.
+        if !isFollowUp, !turn.forced, let d = draft, d.text == turn.text, !d.declined {
             adopt(d, turn: turn, slot: slot, genID: genID)
             return
         }
@@ -189,6 +230,7 @@ final class AnswerController {
     /// при повторе в пределах 25–30 с обновляет текущую карточку новой версией, иначе создаёт новую карточку.
     func handleOwnerQuestion(_ decision: OwnerQuestionDetector.Decision) {
         guard decision != .none else { return }
+        onEndGlue?()
         let genID = bumpGeneration()
         cancelDraft()
         panel.history.cancelUnfinished()
@@ -314,14 +356,14 @@ final class AnswerController {
 
     private func hintRequest(question: String, base: BankCard?, top: [CardScore], settings: AppSettings,
                              memory: MemoryContext = MemoryContext(), materials: [MaterialHit] = [],
-                             isFollowUp: Bool? = nil) -> LLMRequest {
+                             isFollowUp: Bool? = nil, forced: Bool = false) -> LLMRequest {
         PromptBuilder.hintRequest(question: question, transcript: transcript(), cards: top, baseCard: base,
                                   profile: promptProfile(settings), redactPII: settings.piiFilterEnabled,
                                   answerLanguage: PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: question),
                                   memory: memory, generalInstructions: bank.generalInstructions,
                                   materials: (settings.useProfile || isRegularCall || isExamCall) ? materials : [],
                                   session: sessionPrompt,
-                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp))
+                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced)
     }
 
     private func route(_ turn: Turn, match: BankMatch, settings: AppSettings, materials: [MaterialHit] = [],
@@ -343,7 +385,7 @@ final class AnswerController {
                 // История интервью (COPILOT-06) и ключи — не на главном потоке.
                 let memory = await self.memoryContext(for: turn.text, turnID: turn.id)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
-                                               materials: materials, isFollowUp: isFollowUp)
+                                               materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
                 let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
@@ -533,7 +575,19 @@ final class AnswerController {
             case .finished:
                 if PromptBuilder.isNoAnswer(text) {
                     // Не вопрос: вопрос из истории убирается, просмотр — к предыдущему (R-11, COPILOT-09 R-08).
-                    if self.panel.history.entry(slot.entry)?.versions.count == 1 { self.panel.history.remove(entry: slot.entry) }
+                    let versionCount = self.panel.history.entry(slot.entry)?.versions.count ?? 0
+                    if versionCount > 1, turn.isContinuation {
+                        // COPILOT-22 R-09 (F-2): пересобранная версия — «—», но у вопроса есть другая: она показывается снова,
+                        // её подсказка остаётся в памяти, плашка «Не вопрос» не появляется.
+                        self.panel.history.removeVersion(entry: slot.entry, version: slot.version)
+                        Log.metrics.notice("glue_not_a_question turn=\(turn.id)")
+                        if let previous = self.panel.history.entry(slot.entry)?.current?.text {
+                            let restored = UnderstoodLine.answer(previous)
+                            if !restored.isEmpty { self.onGlueRestored?(turn, restored) }
+                        }
+                        return
+                    }
+                    if versionCount == 1 { self.panel.history.remove(entry: slot.entry) }
                     Log.metrics.notice("not_a_question turn=\(turn.id)")
                     self.onNotAQuestion?(turn)
                 } else {
@@ -618,7 +672,9 @@ final class AnswerController {
     /// Начать отвечать на законченную реплику до истечения паузы T. Повтор с тем же текстом ничего не делает,
     /// новый текст (собеседник продолжил) отменяет прежний запрос. Короткие follow-up пропускают черновик,
     /// чтобы дождаться сброса прерванной речи владельца и контекстного RAG (E-02/E-03).
-    func prefetch(_ text: String) {
+    /// `turnID` — ход, для которого черновик (у продолжения — номер склеиваемого хода): память не подсовывает его обмен
+    /// как историю (COPILOT-22 R-08, F-3).
+    func prefetch(_ text: String, turnID: Int? = nil) {
         let settings = effectiveSettings
         guard settings.speculativeAnswers, draft?.text != text else { return }
         let detectedFollowUp = isExamCall ? FollowUpDetector.isExamFollowUp(text) : FollowUpDetector.isFollowUp(text)
@@ -649,7 +705,7 @@ final class AnswerController {
                 }
                 return
             }
-            let memory = await self.memoryContext(for: text)
+            let memory = await self.memoryContext(for: text, turnID: turnID)
             let expectedLang = PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: text)
             let request = self.hintRequest(question: text, base: base, top: top, settings: settings, memory: memory,
                                            materials: d.materials)
@@ -741,6 +797,7 @@ final class AnswerController {
     func askStrongModel() {
         let settings = effectiveSettings
         guard let turn = lastQuestion else { return }
+        onEndGlue?()
         let secrets = model.secrets
         let providers = self.providers
         Task { [weak self] in
@@ -789,6 +846,7 @@ final class AnswerController {
 
     /// Снимок: в течение 30 с после прошлого — та же задача (до 3 снимков, новая версия решения по всем), иначе новая.
     func screenshot(_ jpeg: Data, chain: ProviderChain, language: String?) {
+        onEndGlue?()
         let genID = bumpGeneration()
         let isNew = tasks.add(jpeg)
         guard let task = tasks.task else { return }
@@ -842,6 +900,7 @@ final class AnswerController {
     /// Новая версия показанного ответа по указанию владельца («короче», «без Kafka»). Прежняя версия остаётся.
     func refine(_ instruction: String, label: String? = nil) {
         guard let entry = panel.history.current, let previous = entry.current?.text, !previous.isEmpty else { return }
+        onEndGlue?()
         let settings = effectiveSettings
         let secrets = model.secrets
         let providers = self.providers
@@ -854,7 +913,7 @@ final class AnswerController {
             guard let self, self.activeGenerationID == genID else { return }
             let memory = await self.memoryContext(for: entry.question, turnID: entry.turnID)
             let request = PromptBuilder.refine(self.hintRequest(question: entry.question, base: nil, top: [], settings: settings,
-                                                                memory: memory, materials: self.lastMaterials),
+                                                                memory: memory, materials: self.lastMaterials, forced: turn.forced),
                                                previousAnswer: previous, instruction: instruction)
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
@@ -866,6 +925,7 @@ final class AnswerController {
     func retry(entry entryID: Int) {
         guard let entry = panel.history.entry(entryID),
               let version = panel.history.beginVersion(of: entryID, kind: .hint) else { return }
+        onEndGlue?()
         let genID = bumpGeneration()
         let turn = Turn(id: entry.turnID ?? -1, text: entry.question, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
         lastQuestion = turn

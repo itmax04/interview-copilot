@@ -3,7 +3,9 @@ import Foundation
 /// Eval `turn` (evals/README.md): прогон `TurnDetector` по синтетическим таймлайнам.
 /// Строка `evals/turn/cases.jsonl`:
 /// `{"id": "...", "segments": [[текст, начало_мс, конец_мс], …], "expected_turn_at": мс | null,
-///   "owner": [[с, по], …], "force_at": мс}`. Сегмент из двух элементов `[текст, t]` — начало = конец = t.
+///   "owner": [[с, по], …], "force_at": мс, "expected_turns": [{"at": мс, "text": "…", "glued": bool}, …]}`.
+/// `expected_turns` (COPILOT-22 R-15a) описывает ВСЕ ожидаемые ходы: самое раннее время, точный текст, склеен ли он с прошлым;
+/// лишний, пропущенный, ранний, поздний или с другим текстом ход — провал случая. Без него случай читается как раньше. Сегмент из двух элементов `[текст, t]` — начало = конец = t.
 /// Итоговый текст фразы приходит через `finalDelayMs` после конца речи (как у распознавания, P-04: ~0,5 с).
 public enum TurnEval {
     public struct Case: Decodable, Sendable {
@@ -12,6 +14,13 @@ public enum TurnEval {
         public var expected_turn_at: Double?
         public var owner: [[Double]]?
         public var force_at: Double?
+        public var expected_turns: [ExpectedTurn]?
+
+        public struct ExpectedTurn: Decodable, Sendable {
+            public var at: Double
+            public var text: String
+            public var glued: Bool
+        }
 
         public enum Segment: Decodable, Sendable {
             case text(String)
@@ -44,6 +53,9 @@ public enum TurnEval {
         public var forced: Bool
         /// Когда стартовал опережающий запрос с текстом этого хода (COPILOT-04 R-01), мс; nil — не стартовал.
         public var draftAt: Double? = nil
+        /// Только для случаев с `expected_turns`: что не совпало (пусто — случай пройден).
+        public var problems: [String] = []
+        public var firedTurns: Int = 0
     }
 
     public struct Summary: Sendable {
@@ -62,7 +74,11 @@ public enum TurnEval {
         public var prematureRate: Double { cases == 0 ? 0 : Double(premature) / Double(cases) }
         public var missedRate: Double { withExpected == 0 ? 0 : Double(missed) / Double(withExpected) }
         /// Пороги evals/README.md: преждевременные ≤ 10%, пропущенные ≤ 5%.
-        public var passed: Bool { cases > 0 && prematureRate <= 0.10 && missedRate <= 0.05 }
+        public var passed: Bool {
+            // Случаи с `expected_turns` детерминированы: проходить должен каждый (COPILOT-22 R-15a).
+            if results.contains(where: { !$0.problems.isEmpty }) { return false }
+            return cases > 0 && prematureRate <= 0.10 && missedRate <= 0.05
+        }
     }
 
     public static func load(_ url: URL) throws -> [Case] {
@@ -108,19 +124,29 @@ public enum TurnEval {
                     case .stop: d.interviewerStoppedSpeaking(at: t)
                     case .final(let text, let end):
                         d.phraseFinal(text, speechEnd: end)
-                        if let turn = d.takeRequestedForce(at: t) { fired.append(turn) }
+                        if let turn = d.takeRequestedForce(at: t) { fired.append(turn); d.setDeliveredText(turn.text, forTurn: turn.id) }
                     case .owner(let on): d.setOwnerSpeaking(on, at: t)
-                    case .force: if let turn = d.force(at: t) { fired.append(turn) }
+                    case .force: if let turn = d.force(at: t) { fired.append(turn); d.setDeliveredText(turn.text, forTurn: turn.id) }
                     }
                     i += 1
                 }
                 // Как TurnController: сначала ход; если его нет — новый текст опережающего запроса даёт новый запрос.
                 if let turn = d.tick(at: t) {
                     fired.append(turn)
+                    // Повторное распознавание в eval не меняет текст: доставленный текст = текст хода.
+                    d.setDeliveredText(turn.text, forTurn: turn.id)
                 } else if let text = d.draft(at: t), drafts.last?.text != text {
                     drafts.append((text, t))
                 }
                 t += 10
+            }
+            if let expectedTurns = c.expected_turns {
+                let problems = Self.check(fired, against: expectedTurns, config: config, finalDelayMs: finalDelayMs)
+                results.append(CaseResult(id: c.id, expected: expectedTurns.first?.at, firedAt: fired.first?.firedAt,
+                                          premature: problems.contains { $0.hasPrefix("early") || $0.hasPrefix("extra") },
+                                          missed: problems.contains { !$0.hasPrefix("early") && !$0.hasPrefix("extra") },
+                                          forced: fired.first?.forced ?? false, problems: problems, firedTurns: fired.count))
+                continue
             }
             let first = fired.first
             var premature = false
@@ -150,10 +176,26 @@ public enum TurnEval {
         }
         return Summary(cases: cases.count, premature: results.filter(\.premature).count,
                        missed: results.filter(\.missed).count,
-                       withExpected: cases.filter { $0.expected_turn_at != nil }.count,
+                       withExpected: cases.filter { $0.expected_turn_at != nil || $0.expected_turns != nil }.count,
                        meanLatencyMs: latencies.isEmpty ? 0 : latencies.reduce(0, +) / Double(latencies.count),
                        results: results,
                        meanDraftLatencyMs: draftLatencies.isEmpty ? 0 : draftLatencies.reduce(0, +) / Double(draftLatencies.count),
                        draftHits: draftLatencies.count, draftWasted: draftWasted)
+    }
+
+    static func check(_ fired: [Turn], against expected: [Case.ExpectedTurn], config: TurnDetector.Config,
+                      finalDelayMs: Double) -> [String] {
+        var problems: [String] = []
+        for (i, e) in expected.enumerated() {
+            guard i < fired.count else { problems.append("missing turn \(i + 1) (at \(Int(e.at)))"); continue }
+            let f = fired[i]
+            if f.firedAt < e.at { problems.append("early turn \(i + 1): fired \(Int(f.firedAt)) < \(Int(e.at))") }
+            let limit = e.at + config.thresholdMs + config.continuationExtraMs + finalDelayMs + 100
+            if f.firedAt > limit { problems.append("late turn \(i + 1): fired \(Int(f.firedAt)) > \(Int(limit))") }
+            if f.text != e.text { problems.append("text turn \(i + 1): got «\(f.text)»") }
+            if f.isContinuation != e.glued { problems.append("glue turn \(i + 1): glued=\(f.isContinuation), expected \(e.glued)") }
+        }
+        if fired.count > expected.count { problems.append("extra turns: \(fired.count) fired, \(expected.count) expected") }
+        return problems
     }
 }

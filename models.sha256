@@ -7,3 +7,5 @@ ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  ggml-small-q5_
 b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63  embeddinggemma-300M-Q8_0.gguf  333590944  https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/main/embeddinggemma-300M-Q8_0.gguf
 aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173  bge-m3-q8_0.gguf  634553760  https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/main/bge-m3-q8_0.gguf
 19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f  ggml-medium-q5_0.bin  539212467  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin
+# COPILOT-19 R-07 (opt-in for the STT bake-off, NOT fetched by default — the line is a comment so scripts/fetch-models.sh skips it; remove the leading "# " to fetch). Source — the same Hugging Face LFS oid, checked 2026-11-24.
+# d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1  ggml-large-v3-q5_0.bin  1081140203  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin

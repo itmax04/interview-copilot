@@ -229,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshUI()
         }
         turns.onTurn = { [weak self] turn in self?.turnCompleted(turn) }
-        turns.onDraft = { [weak self] text in self?.draftReady(text) }
+        turns.onDraft = { [weak self] text, turnID in self?.draftReady(text, turnID: turnID) }
         turns.onDraftCancel = { [weak self] in self?.answers.cancelDraft() }
         // COPILOT-15: вопрос хода — повторное распознавание звука целиком; текст фраз только предварительный.
         turns.redecode = { [weak self] utterances, turn, provisional in
@@ -241,11 +241,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.onQuestionText = { [weak self] utterances, text in self?.listening.replaceQuestionLines(utterances: utterances, with: text) }
         listening.onFiltered = { [weak self] text in self?.turns.filtered(text) }
         // R-07: Whisper по звуку вопроса уточняет только память, историю и отчёт; показанная подсказка не меняется.
-        listening.onHistoryText = { [weak self] turn, old, new, language, seconds in
+        // COPILOT-22 R-12: результат относится к одной части хода (`utterances`); у склеенного хода части приходят в любом порядке.
+        listening.onHistoryText = { [weak self] turn, utterances, old, new, language, seconds in
             guard let self else { return }
             self.answers.refineTicketRoot(turn: turn, old: old, new: new, audioSeconds: seconds)
             self.memory.reviseText(old, to: new, scope: .questions)
-            if let ids = self.historyUtterances.removeValue(forKey: turn) { self.sessions.reviseQuestion(utterances: ids, text: new, language: language) }
+            self.sessions.reviseQuestion(utterances: utterances, text: new, language: language)
             self.saveMemory()
         }
         // Образец голоса записан или удалён в настройках (COPILOT-05 R-03).
@@ -320,6 +321,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.sessions.addAnswer(record)
             // COPILOT-06: подсказка — в обмен этого хода (замена ответа, если он не записан, и разбор после звонка).
             if !record.text.isEmpty, record.turn.id >= 0 { self.memory.setHint(record.text, forTurn: record.turn.id); self.saveMemory() }
+        }
+        // COPILOT-22 R-13: действия владельца заканчивают склейку; R-09: «—» на новой версии возвращает прежнюю подсказку в память.
+        answers.onEndGlue = { [weak self] in self?.turns.endGlue() }
+        answers.onGlueRestored = { [weak self] turn, hint in
+            guard let self else { return }
+            self.memory.setHint(hint, forTurn: turn.id)
+            self.saveMemory()
         }
         answers.onNotAQuestion = { [weak self] turn in
             guard let self else { return }
@@ -606,13 +614,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Если владелец говорил и его прервали коротким вопросом — гарантируем сброс его речи в ПРЕДЫДУЩИЙ обмен
         // до добавления нового вопроса в память.
         listening.flushOwnerForInterruption()
-        memory.addQuestion(turn.text, turnID: turn.id)
+        if turn.isContinuation {
+            // COPILOT-22 R-11: один обмен на ход — тот же обмен получает полный текст (или добавляется заново, если его убрало «—»);
+            // записи хода в сессии переименовываются, пересобранная подсказка заменит их.
+            memory.extendQuestion(turn.text, turnID: turn.id)
+            sessions.retitleTurn(id: turn.id, question: turn.text)
+        } else {
+            memory.addQuestion(turn.text, turnID: turn.id)
+        }
         turns.setAllowShortFollowUps(true)
         saveMemory()
+        // Проход Whisper по звуку части хода (COPILOT-22 R-12): у продолжения `utterances` и `newPartText` — только новой части,
+        // поэтому проход правит свой кусок склеенного вопроса и свои строки, а не затирает первую часть.
         if !turn.utterances.isEmpty {
-            historyUtterances[turn.id] = turn.utterances
-            if historyUtterances.count > 10, let oldest = historyUtterances.keys.min() { historyUtterances.removeValue(forKey: oldest) }
-            listening.submitHistoryPass(utterances: turn.utterances, turn: turn.id, text: turn.text)
+            listening.submitHistoryPass(utterances: turn.utterances, turn: turn.id, text: turn.newPartText)
         }
         answers.handle(turn)
     }
@@ -620,8 +635,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Память интервью (COPILOT-06)
 
     let memory = InterviewMemory()
-    /// Номера фраз ходов, ждущих фонового прохода Whisper по истории (COPILOT-15 R-07).
-    private var historyUtterances: [Int: [Int]] = [:]
 
     private func saveMemory() {
         sessions.updateExchanges(memory.all)
@@ -675,8 +688,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetVoiceClarify()
         listening.setHintWaitsForWhisper(PreciseQuestionMode.waits(mode: model.settings.preciseQuestion, session: c.type, language: c.language))
         memory.reset()
+        turns.endGlue()
         turns.setAllowShortFollowUps(false)
-        historyUtterances = [:]
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         turns.autoEnabled = c.autoGenerate
@@ -727,10 +740,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Опережающий запрос (COPILOT-04 R-01): ответ готовится до истечения паузы, показывается при ходе с тем же текстом.
-    private func draftReady(_ text: String) {
+    private func draftReady(_ text: String, turnID: Int) {
         guard !testCall.active, !testCallOnly else { return }
         panelModel.detection = panelModel.detection.next(on: .draftReady)
-        answers.prefetch(text)
+        answers.prefetch(text, turnID: turnID)
     }
 
     private func handle(_ action: HotkeyAction) {

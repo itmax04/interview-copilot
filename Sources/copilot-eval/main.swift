@@ -44,7 +44,9 @@ case "stt", "stt-parakeet", "stt-hybrid":
     if flag("--no-lang-hint") { ParakeetEngine.useLanguageHint = false }   // COPILOT-17 P-05: сравнение с подсказкой языка и без
     guard let repeats = Int(option("--repeat") ?? "1"), repeats > 0 else { fail("--repeat must be a positive integer") }
     let fullContext = flag("--full-context")
-    guard args.count >= 2 else { fail("usage: copilot-eval stt <model.bin> <file.wav>... [--lang xx] [--full-context] [--repeat N]") }
+    // COPILOT-19 R-05: подсказка словаря из профиля (термины банка и вакансии) → Whisper initial_prompt. Текст подсказки не печатается.
+    let vocabPrompt: String? = option("--vocab-profile").map { VocabularyPrompt.build(directory: URL(fileURLWithPath: $0)) }.flatMap { $0.isEmpty ? nil : $0 }
+    guard args.count >= 2 else { fail("usage: copilot-eval stt <model.bin> <file.wav>... [--lang xx] [--full-context] [--repeat N] [--vocab-profile <dir>]") }
     let memBefore = ProcessMemory.footprintMB()
     let loadStart = Date()
     let engine: any SpeechRecognizer
@@ -61,12 +63,13 @@ case "stt", "stt-parakeet", "stt-hybrid":
                  (args[0] as NSString).lastPathComponent, Date().timeIntervalSince(loadStart) * 1000,
                  ProcessMemory.footprintMB(), memBefore))
     var peak = ProcessMemory.footprintMB()
+    if let vocabPrompt { print("vocab_prompt_chars=\(vocabPrompt.count)") }
     for path in args.dropFirst() {
         let samples: [Float]
         do { samples = try AudioFileReader.read16kMono(URL(fileURLWithPath: path)) } catch { fail("\(path): \(error)", code: 1) }
         for _ in 0..<repeats {
             do {
-                let r = try engine.transcribeFinal(samples, language: lang, prompt: nil, reducedContext: !fullContext)
+                let r = try engine.transcribeFinal(samples, language: lang, prompt: vocabPrompt, reducedContext: !fullContext)
                 peak = max(peak, ProcessMemory.footprintMB())
                 let probs = r.languageProbabilities.sorted { $0.key < $1.key }
                     .map { String(format: "%@=%.2f", $0.key, $0.value) }.joined(separator: " ")
@@ -498,7 +501,10 @@ case "turn":
             print("\(r.id): expected=\(r.expected.map { String(Int($0)) } ?? "null") fired=\(r.firedAt.map { String(Int($0)) } ?? "none")\(r.forced ? " forced" : "") draft=\(r.draftAt.map { String(Int($0)) } ?? "none")")
         }
     }
-    for r in summary.results where r.premature || r.missed {
+    for r in summary.results where !r.problems.isEmpty {
+        print("FAIL \(r.id): " + r.problems.joined(separator: "; "))
+    }
+    for r in summary.results where (r.premature || r.missed) && r.problems.isEmpty {
         print("FAIL \(r.id): expected=\(r.expected.map { String(Int($0)) } ?? "null") fired=\(r.firedAt.map { String(Int($0)) } ?? "none")\(r.premature ? " premature" : "")\(r.missed ? " missed" : "")")
     }
     print(String(format: "turn: cases=%d T=%.0fms premature=%d (%.1f%%, порог ≤10%%) missed=%d/%d (%.1f%%, порог ≤5%%) mean_latency_ms=%.0f %@",

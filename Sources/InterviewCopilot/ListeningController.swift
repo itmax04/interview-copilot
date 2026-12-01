@@ -97,22 +97,25 @@ final class ListeningController {
     }
     /// COPILOT-17 R-09: сохранение звука вопросов (по умолчанию выключено); запись — в фоне, после доставки хода.
     let questionAudioStore = QuestionAudioStore()
-    var sessionStartedAt = Date()
+    var sessionStartedAt = Date() { didSet { questionAudioParts.reset() } }
     private let questionAudioQueue = DispatchQueue(label: "com.itmax04.interviewcopilot.question-audio", qos: .utility)
+    /// COPILOT-22 R-12: у склеенного хода несколько частей с одним номером хода — вторая и следующие пишутся в другой файл.
+    private var questionAudioParts = QuestionAudioParts()
     private func saveQuestionAudio(_ audio: QuestionAudio, turn: Int, decodeMs: Int, language: String) {
         guard model.settings.saveQuestionAudio, testSource == nil else { return }
+        let part = audio.utterances.first.map { questionAudioParts.part(turn: turn, firstUtterance: $0) } ?? 0
         let store = questionAudioStore, start = sessionStartedAt
         let lang = language.isEmpty ? model.settings.language.rawValue : language
         questionAudioQueue.async {
             let side = QuestionAudioStore.Sidecar(durationSeconds: audio.seconds, language: lang, decodeMs: decodeMs)
-            if let bytes = store.save(samples: audio.samples, turn: turn, sessionStart: start, sidecar: side) {
+            if let bytes = store.save(samples: audio.samples, turn: turn, part: part, sessionStart: start, sidecar: side) {
                 Log.metrics.notice("question_audio_saved bytes=\(bytes) seconds=\(audio.seconds, format: .fixed(precision: 1))")
             } else {
                 Log.metrics.notice("question_audio_failed turn=\(turn)")
             }
         }
     }
-    var onHistoryText: ((Int, String, String, String, Double) -> Void)?
+    var onHistoryText: ((Int, [Int], String, String, String, Double) -> Void)?
 
     /// После хода: поставить проход Whisper по звуку вопроса (только история и память, не подсказка).
     func submitHistoryPass(utterances: [Int], turn: Int, text: String) {
@@ -978,10 +981,10 @@ final class ListeningController {
             let enhancerBox = self.enhancerBox
             t.setAudioEnhancer { samples in enhancerBox.enhance(samples) }
             t.setPaused(phase != .listening)
-            t.setHistoryHandler { [weak self] turn, old, result, seconds in
+            t.setHistoryHandler { [weak self] turn, utterances, old, result, seconds in
                 Task { @MainActor in
                     guard let self, self.recognizerGeneration == generation else { return }
-                    self.onHistoryText?(turn, old, result.text, result.language, seconds)
+                    self.onHistoryText?(turn, utterances, old, result.text, result.language, seconds)
                 }
             }
             t.setHintWaitsForWhisper(hintWaitsForWhisper)

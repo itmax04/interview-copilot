@@ -8,6 +8,9 @@ import Foundation
 public final class HistoryPassScheduler: @unchecked Sendable {
     public struct Job: Sendable {
         public var turn: Int
+        /// COPILOT-22 R-12: фразы именно этой части хода. У склеенного хода один `turn`, но несколько частей: результат
+        /// правит только строки своей части, в каком бы порядке ни пришли результаты.
+        public var utterances: [Int]
         public var audio: QuestionAudio
         public var language: String?
         /// Текст вопроса, который сейчас лежит в памяти и истории: именно его заменяет результат.
@@ -52,8 +55,8 @@ public final class HistoryPassScheduler: @unchecked Sendable {
         self.apply = apply
     }
 
-    public func submit(turn: Int, audio: QuestionAudio, language: String?, oldText: String) {
-        let job = Job(turn: turn, audio: audio, language: language, oldText: oldText, submittedAt: now())
+    public func submit(turn: Int, utterances: [Int]? = nil, audio: QuestionAudio, language: String?, oldText: String) {
+        let job = Job(turn: turn, utterances: utterances ?? audio.utterances, audio: audio, language: language, oldText: oldText, submittedAt: now())
         lock.withLock {
             if let old = waiting {
                 _stats.replaced += 1

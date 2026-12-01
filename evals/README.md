@@ -38,9 +38,18 @@ A run is mandatory when the embedding model, the Whisper model, thresholds or th
   500 ms after speech ends (as with recognition, P-04). `expected_turn_at` is the end of the question's last phrase.
   A premature turn fires earlier than `expected_turn_at`, without the question's last phrase, or where no turn should
   happen (`null`).
-- Content (34): finished questions, mid-phrase pauses (on a function word and on a "thinking" pause of 550–650 ms),
+- Content (36): finished questions, mid-phrase pauses (on a function word and on a "thinking" pause of 550–650 ms),
   short interjections, the owner speaking, speaker echo in the microphone, a forced turn; uk / ru / en.
 - Run: `scripts/run-evals.sh turn` (or `copilot-eval turn --threshold-ms N --verbose`).
+- `turn-glue` set (COPILOT-22 R-15a): `evals/turn/glue.jsonl` (42 synthetic cases, uk / ru / en), run by the same `copilot-eval turn`
+  (`scripts/run-evals.sh turn-glue`). Adds `"expected_turns": [{"at": ms, "text": "…", "glued": bool}, …]`: **every** turn the
+  detector must fire — the earliest time, the exact text, and whether it continues the previous turn. A missing, extra, early,
+  late, differently worded or wrongly glued turn fails the case, and **every case must pass** (no rates). The eval treats the
+  re-decoded text as equal to the turn text. Groups: cut-off questions (finished-looking first part after a 1.5–3 s pause, after
+  «?» with 1 s, unfinished phrase waits longer instead), long preambles, preamble + 2 s pause + question, a chain of three parts,
+  the 4000 ms window edges, owner answered in between, speaker echo during the continuation, backchannel with silence and
+  before a continuation, short (1–2 word) continuation, ⌃⌥↩ then a continuation, joined text over 150 words.
+  `reset`, `endGlue()`, filtered lines and discarded phrases are covered by `TurnGlueTests`.
 - Choosing T (P-05): 400 and 500 ms — 3 premature turns of 34 (8.8%), 600 ms — 1 (2.9%), **700 ms — 0**, 1000 ms — 0.
   The default was 700 ms (R-05): the smallest threshold without premature turns on the set. COPILOT-15 R-09 raises the defaults to
   T = 1000 ms and question pause 600 ms (whole-question re-decode needs the full audio): 0 premature, 0 missed, mean latency 791 ms.
@@ -116,6 +125,23 @@ live voice also varies more — so the threshold is personal and checked on the 
 ### Replay of a dense call (COPILOT-15 P-12, AC-02/AC-03) — live only
 Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a call, then `scripts/metrics.py --last 15m`:
 `redecode_ms` (median ≤ 2000, AC-05 budget) and `turn_end → first_token` (≤ 2500, includes the re-decode). NOT RUN without a live session.
+
+## `stt-bakeoff` set (COPILOT-19 R-01, R-06) — live-call STT comparison
+- Script: `evals/stt-bakeoff/script.json` — 45 synthetic questions (15 uk / 15 ru / 15 en), 8–30 words, `{id, language, text, terms[]}`;
+  9 of 15 per language carry two or more technical terms. No personal data. Recordings, references and results stay in
+  `~/Library/Application Support/InterviewCopilot/stt-bakeoff/` (outside Git, mode 700/600, excluded from backup).
+- How to read it (scripted reading through Meet):
+  1. Settings → Privacy: «Сохранять аудио вопросов на этом Mac» on, retention 90 days.
+  2. Start a call session (source «app» or «all system»), press ⇧⌘M so the microphone is off and only the call channel is heard.
+  3. From a second device in the same Meet read the questions of `script.json` aloud, **one question per turn, pause ≥ 3 s** after each.
+     Read the text as written; the Latin terms are pronounced as an interviewer would say them.
+  4. After the call: `scripts/stt-bakeoff.py collect` copies new clips to `stt-bakeoff/clips/` and writes `references.tsv`
+     (`file, language, source, verified, reference`) with the best matching script line as a draft.
+  5. Open `references.tsv`, check each reference against what was actually said, set `verified=yes`; delete rows that are not one whole question.
+- Run: `scripts/stt-bakeoff.py run` (verified clips + synthetic sets, every candidate whose model file exists) →
+  per-clip texts in `stt-bakeoff/results/` (private), numbers-only report in `evals/results/stt-bakeoff-<date>.md`.
+  `scripts/stt-bakeoff.py self-test` checks WER, bootstrap and the decision rule without models.
+- Real calls: save question audio (same setting), `collect`, correct the draft references, `run` again — same rule (spec R-09).
 
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —

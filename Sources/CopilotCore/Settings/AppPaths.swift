@@ -28,6 +28,8 @@ public enum AppPaths {
     public static var sessions: URL { root.appendingPathComponent("sessions", isDirectory: true) }
     /// COPILOT-17 R-09: звук вопросов, только если владелец включил сохранение.
     public static var questionAudio: URL { root.appendingPathComponent("question-audio", isDirectory: true) }
+    /// COPILOT-19 R-02: клипы, эталонные тексты и результаты сравнения STT (только на этом Mac, вне репозитория).
+    public static var sttBakeoff: URL { root.appendingPathComponent("stt-bakeoff", isDirectory: true) }
     public static var cache: URL { root.appendingPathComponent("cache", isDirectory: true) }
 
     public static func model(_ file: String) -> URL { models.appendingPathComponent(file) }

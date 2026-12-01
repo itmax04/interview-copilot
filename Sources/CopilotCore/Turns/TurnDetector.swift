@@ -15,9 +15,23 @@ public struct Turn: Sendable, Equatable {
     /// Склейка текстов фраз — предварительный текст (R-04): годится для эвристик конца хода и как запасной,
     /// если повторное распознавание не удалось. `text` после повторного распознавания — итоговый вопрос.
     public var provisionalText: String
+    /// COPILOT-22 R-06: продолжение предыдущего хода — тот же `id`, `text` = `previousText` + пробел + новая часть.
+    public var isContinuation: Bool
+    /// Итоговый (доставленный) текст предыдущего хода; пусто, если ход не продолжение.
+    public var previousText: String
+    /// Фразы только новой части (для продолжения); у обычного хода совпадает с `text`. `utterances` тоже относятся только к ней.
+    public var newPartText: String
+    /// Для продолжения: от срабатывания прошлого хода до начала первой фразы новой части (мс) — метрика `turn_glued`.
+    public var glueGapMs: Double
 
     public init(id: Int, text: String, speechEndedAt: Double, firedAt: Double, forced: Bool,
-                utterances: [Int] = [], provisionalText: String? = nil) {
+                utterances: [Int] = [], provisionalText: String? = nil,
+                isContinuation: Bool = false, previousText: String = "", newPartText: String? = nil,
+                glueGapMs: Double = 0) {
+        self.glueGapMs = glueGapMs
+        self.isContinuation = isContinuation
+        self.previousText = previousText
+        self.newPartText = newPartText ?? text
         self.id = id
         self.text = text
         self.utterances = utterances
@@ -59,6 +73,10 @@ public struct TurnDetector: Sendable {
         /// Разрешить короткие доп. вопросы (1–2 слова: «А статья?», «Почему?», «Исключения?»), когда уже есть активная тема,
         /// и отбрасывать пустой бэкченнел («ага», «хорошо», «дякую»), чтобы не копился в `pending`.
         public var allowShortFollowUps = false
+        /// COPILOT-22 R-05: окно склейки — собеседник начал новую фразу не позже этого времени после прошлого хода.
+        public var glueWindowMs: Double = 4000
+        /// COPILOT-22 R-05(e): склеенный текст не длиннее стольких слов.
+        public var glueMaxWords = 150
 
         public init(thresholdMs: Double = 1000) {
             self.thresholdMs = thresholdMs
@@ -82,6 +100,21 @@ public struct TurnDetector: Sendable {
     private var forceRequested = false
     private var lastFinalText: String?
     private var nextID = 1
+    // COPILOT-22 (склейка оборванных вопросов, R-05…R-08).
+    private var glueTurnID: Int?
+    private var glueText = ""
+    private var glueFiredAt: Double = 0
+    /// Прошлый ход возник из накопленной речи и склейка не завершена (`endGlue`, `reset`).
+    private var glueOpen = false
+    /// Итоговый текст прошлого хода уже доставлен (`setDeliveredText`) — только тогда черновик продолжения возможен.
+    private var glueDelivered = false
+    /// Владелец говорил (после фильтра эха) с момента прошлого хода.
+    private var ownerSpokeSinceFire = false
+    /// Накопленный `pending` — кандидат на продолжение (первая фраза началась в окне).
+    private var continuing = false
+    private var phraseStarts: [Double] = []
+    /// Начало первой фразы кандидата на продолжение — для `Turn.glueGapMs`.
+    private var continuationStartedAt: Double = 0
 
     public init(config: Config = Config()) {
         self.config = config
@@ -89,10 +122,40 @@ public struct TurnDetector: Sendable {
 
     public var pendingText: String { pending.joined(separator: " ") }
 
+    /// COPILOT-22 R-08: текст прошлого хода, к которому будет приклеен `pending` (если сейчас он продолжение). Иначе nil.
+    public var gluePrefix: String? { activeGluePrefix() }
+
+    /// Склейка закончена: следующая речь — новый ход (R-13). Накопленный `pending` остаётся, но продолжением не станет.
+    public mutating func endGlue() {
+        glueOpen = false
+        continuing = false
+    }
+
+    /// Итоговый (повторно распознанный) текст хода `id` доставлен: к нему клеится продолжение, его повторяет ⌃⌥↩.
+    public mutating func setDeliveredText(_ text: String, forTurn id: Int) {
+        guard id == glueTurnID else { return }
+        glueText = text
+        glueDelivered = true
+    }
+
+    /// Номер хода, для которого сейчас строится черновик: у продолжения — номер прошлого хода (тот же `id`), иначе следующий.
+    public var draftTurnID: Int {
+        if activeGluePrefix() != nil, let id = glueTurnID { return id }
+        return nextID
+    }
+
+    private func activeGluePrefix() -> String? {
+        guard glueOpen, continuing, !ownerSpokeSinceFire, glueTurnID != nil, !pending.isEmpty else { return nil }
+        guard Self.wordCount(glueText) + Self.wordCount(pendingText) <= config.glueMaxWords else { return nil }
+        return glueText
+    }
+
     /// Собеседник начал говорить: ожидание хода сбрасывается до конца новой фразы.
     public mutating func interviewerStartedSpeaking(at t: Double) {
         interviewerSpeaking = true
         interviewerStartedAt = t
+        phraseStarts.append(t)
+        if phraseStarts.count > 16 { phraseStarts.removeFirst(phraseStarts.count - 16) }
         suppressed = false
         // Микрофон услышал динамики раньше, чем захват системного звука, — это тоже эхо.
         if ownerSpeaking, let started = ownerStartedAt, t - started < config.echoLeadMs {
@@ -112,6 +175,14 @@ public struct TurnDetector: Sendable {
         interviewerSpeaking = false
         interviewerStoppedAt = max(interviewerStoppedAt ?? speechEnd, speechEnd)
         guard !trimmed.isEmpty else { return }
+        // COPILOT-22 R-05: первая фраза после хода внутри окна склейки — бэкченнел отбрасываем, иначе это кандидат на продолжение.
+        if pending.isEmpty {
+            let start = phraseStarts.last { $0 <= speechEnd } ?? speechEnd
+            let inWindow = glueOpen && !ownerSpokeSinceFire && start - glueFiredAt <= config.glueWindowMs
+            if inWindow, Self.isBackchannel(trimmed) { return }
+            continuing = inWindow
+            if inWindow { continuationStartedAt = start }
+        }
         // В активном диалоге пустой бэкченнел («ага», «хорошо», «дякую») не копим в `pending`,
         // чтобы он не склеивался потом со следующим вопросом в обрывочную кашу.
         if config.allowShortFollowUps, pending.isEmpty, Self.isBackchannel(trimmed) {
@@ -139,7 +210,7 @@ public struct TurnDetector: Sendable {
     public mutating func takeRequestedForce(at t: Double) -> Turn? {
         guard forceRequested, !pending.isEmpty else { return nil }
         forceRequested = false
-        return fire(text: pendingText, speechEnd: lastSpeechEnd ?? t, at: t, forced: true)
+        return fire(text: pendingText, speechEnd: lastSpeechEnd ?? t, at: t, forced: true, fromPending: true)
     }
 
     public mutating func setOwnerSpeaking(_ speaking: Bool, at t: Double) {
@@ -148,6 +219,7 @@ public struct TurnDetector: Sendable {
             guard !echo else { return }
             ownerSpeaking = true
             ownerStartedAt = t
+            ownerSpokeSinceFire = true
             if !pending.isEmpty { suppressed = true }
         } else {
             ownerSpeaking = false
@@ -179,12 +251,17 @@ public struct TurnDetector: Sendable {
         let words = Self.wordCount(text)
         if words >= config.minWords {
             guard t - end >= waitMs(for: text) else { return nil }
-            return fire(text: text, speechEnd: end, at: t, forced: false)
+            return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true)
+        }
+        // COPILOT-22 R-05: продолжение из 1–2 слов («в продакшене?») — склеивается и срабатывает после обычной паузы.
+        if words >= 1, activeGluePrefix() != nil {
+            guard t - end >= waitMs(for: text) else { return nil }
+            return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true)
         }
         // Короткий доп. вопрос (1–2 слова: «А статья?», «Почему?», «Исключения?») при активной теме — ждём полную паузу T.
         if config.allowShortFollowUps, words >= 1, Self.isShortFollowUp(text) {
             guard t - end >= config.thresholdMs else { return nil }
-            return fire(text: text, speechEnd: end, at: t, forced: false)
+            return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true)
         }
         return nil
     }
@@ -203,6 +280,11 @@ public struct TurnDetector: Sendable {
         guard !interviewerSpeaking, !suppressed, !ownerSpeaking, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
         if let stopped = interviewerStoppedAt, stopped > end { return nil }
         let text = pendingText
+        if let prefix = activeGluePrefix() {
+            // Черновик продолжения — тот же склеенный текст, что получит ход; пока прошлый ход не доставлен, черновика нет (R-08).
+            guard glueDelivered, !Self.looksUnfinished(text) else { return nil }
+            return prefix + " " + text
+        }
         guard Self.wordCount(text) >= config.minWords, !Self.looksUnfinished(text) else { return nil }
         return text
     }
@@ -211,6 +293,7 @@ public struct TurnDetector: Sendable {
     /// nil — как у `draft(at:)`, либо у накопленных фраз нет номеров (тогда звука для повторного распознавания нет).
     public func draftSnapshot(at t: Double) -> (text: String, utterances: [Int])? {
         guard let text = draft(at: t), !pendingUtterances.isEmpty else { return nil }
+        // У продолжения `utterances` — только новая часть: звук прошлых частей уже освобождён.
         return (text, pendingUtterances)
     }
 
@@ -222,15 +305,19 @@ public struct TurnDetector: Sendable {
             forceRequested = true
             return nil
         }
-        let text = pending.isEmpty ? (lastFinalText ?? lastTurnText ?? "") : pendingText
+        // Нечего ждать: повторяем ВЕСЬ последний ход (его итоговый текст), а не последнюю фразу (COPILOT-22 R-04).
+        let text = pending.isEmpty ? (glueTurnID != nil ? glueText : (lastFinalText ?? "")) : pendingText
         guard !text.isEmpty else { return nil }
+        // Повтор берёт готовый полный текст хода: без номеров фраз он не уходит на повторное распознавание, иначе у склеенного
+        // хода кэш вернул бы только последнюю часть и сузил бы вопрос (review P-06 №1).
+        let repeatIDs: [Int] = glueTurnID != nil ? [] : lastUtterances
         return fire(text: text, speechEnd: lastSpeechEnd ?? t, at: t, forced: true,
-                    utterances: pending.isEmpty ? lastUtterances : pendingUtterances)
+                    utterances: pending.isEmpty ? repeatIDs : pendingUtterances, fromPending: !pending.isEmpty)
     }
 
     /// Ход по тексту, который отбросил фильтр (COPILOT-05 S-08): владелец решил ответить на него сам.
     public mutating func forceText(_ text: String, at t: Double) -> Turn {
-        fire(text: text, speechEnd: t, at: t, forced: true, utterances: [])
+        fire(text: text, speechEnd: t, at: t, forced: true, utterances: [], fromPending: false)
     }
 
     /// Сброс (пауза S-08).
@@ -244,13 +331,30 @@ public struct TurnDetector: Sendable {
         ownerSpeaking = false
         ownerStartedAt = nil
         suppressed = false
+        endGlue()
     }
 
-    private mutating func fire(text: String, speechEnd: Double, at t: Double, forced: Bool, utterances: [Int]? = nil) -> Turn {
+    private mutating func fire(text: String, speechEnd: Double, at t: Double, forced: Bool, utterances: [Int]? = nil,
+                               fromPending: Bool) -> Turn {
         let used = utterances ?? pendingUtterances
-        let turn = Turn(id: nextID, text: text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used)
-        nextID += 1
-        lastTurnText = text
+        var turn: Turn
+        if fromPending, let prefix = activeGluePrefix(), let id = glueTurnID {
+            // Продолжение (R-06): тот же id, текст — доставленный текст прошлого хода + новая часть.
+            turn = Turn(id: id, text: prefix + " " + text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used,
+                        isContinuation: true, previousText: prefix, newPartText: text,
+                        glueGapMs: max(0, continuationStartedAt - glueFiredAt))
+        } else {
+            turn = Turn(id: nextID, text: text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used)
+            nextID += 1
+        }
+        lastTurnText = turn.text
+        glueTurnID = turn.id
+        glueText = turn.text
+        glueFiredAt = t
+        glueOpen = fromPending
+        glueDelivered = false
+        ownerSpokeSinceFire = false
+        continuing = false
         if !used.isEmpty { lastUtterances = used }
         pending.removeAll()
         pendingUtterances.removeAll()

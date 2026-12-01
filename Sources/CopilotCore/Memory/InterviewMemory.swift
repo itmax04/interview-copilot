@@ -117,6 +117,26 @@ public final class InterviewMemory: @unchecked Sendable {
         }
     }
 
+    /// COPILOT-22 R-11: продолжение хода — тот же обмен получает полный текст, прежняя подсказка и эмбеддинг сбрасываются.
+    /// Если обмен убрало «—» (`dropUnanswered`), он добавляется заново. Двух обменов на один ход не бывает.
+    /// Возвращает номер обмена и прежнюю подсказку (чтобы вернуть её, если пересборка ответит «—»).
+    @discardableResult
+    public func extendQuestion(_ text: String, turnID: Int, at date: Date = Date()) -> (id: Int, previousHint: String?) {
+        lock.withLock {
+            if let i = exchanges.lastIndex(where: { $0.turnID == turnID }) {
+                let old = exchanges[i].hint
+                exchanges[i].question = text
+                exchanges[i].hint = nil
+                embeddings[exchanges[i].id] = nil
+                return (exchanges[i].id, old)
+            }
+            let e = SessionExchange(id: nextID, question: text, askedAt: date, turnID: turnID)
+            nextID += 1
+            exchanges.append(e)
+            return (e.id, nil)
+        }
+    }
+
     /// Фраза владельца относится к указанному обмену (`toExchangeID`) или к последнему вопросу.
     /// При перебивании `toExchangeID` удерживает прерванный ответ на старом вопросе, даже если новый уже добавлен.
     public func addAnswer(_ text: String, toExchangeID exchangeID: Int? = nil) {
@@ -224,7 +244,7 @@ public final class InterviewMemory: @unchecked Sendable {
         let backReference = ReferenceDetector.isBackReference(question)
         func item(_ e: SessionExchange) -> MemoryContext.Item {
             .init(minutesAgo: max(0, Int(now.timeIntervalSince(e.askedAt) / 60)),
-                  question: String(e.question.prefix(Self.maxQuestionChars)),
+                  question: Self.historyQuestion(e.question),
                   answer: String(e.answerText.prefix(Self.maxAnswerChars)),
                   shownHint: e.answer.isEmpty ? Self.plainHint(e.hint) : "")
         }
@@ -242,6 +262,11 @@ public final class InterviewMemory: @unchecked Sendable {
         let top = scored.sorted { $0.1 > $1.1 }.prefix(Self.retrievedCount).map(\.0).sorted { $0.id < $1.id }
         context.earlier = top.map(item)
         return context
+    }
+
+    /// COPILOT-22 R-11: у длинного вопроса в истории остаётся конец — сам вопрос обычно идёт после преамбулы.
+    static func historyQuestion(_ question: String) -> String {
+        question.count <= maxQuestionChars ? question : "…" + question.suffix(maxQuestionChars - 1)
     }
 
     private func embedding(for e: SessionExchange, embed: (String) -> [Float]?) -> [Float]? {

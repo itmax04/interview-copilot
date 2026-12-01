@@ -37,7 +37,7 @@ TurnController → TurnDetector: pause T (1000 ms; 600 ms after "?"), owner spee
   provisional) → QuestionRedecoder: one Parakeet pass over the whole question audio (≤ 2 s, else phrase text) = Turn.text
   + speculative request (draft) only after the same re-decode of the audio so far (DraftGate), adopted when texts are equal
                                                                                           ▼
-AppDelegate.turnCompleted → InterviewMemory.addQuestion(turnID) → AnswerController.handle(turn)
+AppDelegate.turnCompleted → InterviewMemory.addQuestion(turnID) (a continuation: extendQuestion) → AnswerController.handle(turn)
   AnswerController: BankController.lookup (one bge-m3 embedding: bank cards + material chunks) →
   AnswerRouter (mode) → card | PromptBuilder (profile, instructions, <materials>, history) → ProviderChain
   (SSE streaming, key rotation, parallel request to another provider after `hedgeAfter`, fallback, last resort) →
@@ -47,6 +47,18 @@ AppDelegate.turnCompleted → InterviewMemory.addQuestion(turnID) → AnswerCont
 hint → InterviewMemory.setHint(turnID); everything → SessionController → SessionStore (JSON, retention) →
 ReviewController (post-call comments, summary, "Ask AI")
 ```
+
+**Turns, glued questions, side data (COPILOT-22).** The model answers only the actual question: `PromptBuilder` marks the
+question as the thing to answer and treats the story, preamble and examples around it as context. A question cut off by a pause
+is glued: when new speech of the other side starts within the glue window after a fired turn and the owner has not spoken,
+`TurnDetector` emits a **continuation** — the same `Turn.id`, `isContinuation`, `text` = delivered previous text + the re-decoded
+new part, `utterances` / `newPartText` of the new part only. `AnswerController` rebuilds the hint of that turn (`AnswerHistory.glueDecision`:
+the same version while it is still generating, otherwise a new version labelled «Вопрос продолжен»); `InterviewMemory.extendQuestion`
+and `SessionController.retitleTurn` keep one exchange and one title per turn id; every owner action in R-13 ends gluing (`endGlue`).
+The background Whisper pass runs **per part**: `HistoryPassScheduler.Job` carries the part's `utterances`, so the result revises only
+that part's text (`InterviewMemory.reviseText`, a part-wise `TicketRootUpdate`) and its session lines (`SessionController.reviseQuestion`),
+in whatever order the parts finish. Opt-in question audio names the second and later parts `<session start>-<turn>-<part>` (`QuestionAudioParts`,
+`QuestionAudioStore.baseName`) — numbers only, never overwritten; `scripts/stt-bakeoff.py collect` reads every `*.wav` with its `.json`.
 
 **Owner microphone switch (COPILOT-18).** «Микрофон выкл.» (overlay button, ⇧⌘M in a session, ⌃⌥M otherwise; call sessions only) makes the app ignore the owner microphone completely: the owner channel is deactivated (samples dropped, transcriber paused without cancelling the shared engine), pending owner phrases are discarded, "owner speaking" is reported false (the turn ends by pause only) and the silent-mic notice is suppressed. Meet and the macOS mute are untouched; `PanelModel.micHardwareMuted` is separate. Muted intervals (`MicMutedInterval`, times only) are stored in the session and marked in the history and the review. The automatic voice clarification (`OwnerQuestionDetector` → hint) runs only with the setting `ownerVoiceClarification` (off by default). A one-shot «Уточнить» (overlay button, ⇧⌘U in a session, ⌃⌥U otherwise; `VoiceClarifyArm`) treats only the next owner phrase as a clarification (`OwnerQuestionDetector.detectForced`), then disarms; it self-disarms after 15 s, on mute and at session start/end.
 
@@ -172,6 +184,7 @@ redacted (`SSE.redactIdentifiers`).
 | COPILOT-16 | source and language: `LanguageGate` drops whole English/foreign phrases on the call channel, `SessionLanguageLock` ("auto" settles on the interview language, «Разрешить английский»), `MicSilenceDetector` ("Микрофон не даёт звука"), "All system audio" notice with «Только звонок» (in progress) | `feat/copilot-16-source-language` |
 | COPILOT-17 | Ukrainian question accuracy: Parakeet language hint, exam new-ticket openers, Whisper text corrects the active ticket root (`TicketRootUpdate`), «Точный вопрос (+2 с)» setting (wait for Whisper, uk only, never for drafts/bank cards), opt-in local question audio (`QuestionAudioStore`) (in progress) | `feat/copilot-17-uk-question` |
 | COPILOT-18 | owner microphone toggle «Микрофон выкл.» (overlay button, ⇧⌘M in a session / ⌃⌥M; owner channel fully ignored, `MicMutedInterval` marks in history and review) and the voice clarification setting (`ownerVoiceClarification`, off by default), one-shot «Уточнить» ⇧⌘U (D9) (in progress) | `feat/copilot-18-mic-toggle` |
+| COPILOT-22 | answer the actual question and glue cut-off questions into one turn: prompt boundaries, `TurnDetector` continuation (`Turn.isContinuation`), hint rebuild («Вопрос продолжен»), per-part Whisper pass and question audio, `turn-glue` eval (in progress) | `feat/copilot-22-question-bounds` |
 
 Branches form a chain (each from the previous one). `main` is fast-forwarded to the latest reviewed task by the owner's decision.
 

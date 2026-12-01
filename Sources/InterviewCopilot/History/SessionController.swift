@@ -20,6 +20,7 @@ final class SessionController {
     func deleteAll() throws {
         persist = false
         QuestionAudioStore().deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
+        StoreDirectory.deleteAll(AppPaths.sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
         try store.deleteAll()
     }
     private(set) var current: SessionRecord?
@@ -85,9 +86,26 @@ final class SessionController {
         scheduleSave()
     }
 
+    /// COPILOT-22 R-11: ход продолжился — его прежние записи получают полный вопрос (до прихода пересобранной подсказки).
+    func retitleTurn(id: Int, question: String) {
+        guard current != nil, id >= 0 else { return }
+        var changed = false
+        for i in current!.turns.indices where current!.turns[i].id == id && current!.turns[i].question != question {
+            current!.turns[i].question = question
+            changed = true
+        }
+        if changed { scheduleSave() }
+    }
+
     func addAnswer(_ r: AnswerController.AnswerRecord) {
         guard current != nil, r.turn.id >= 0 || r.turn.text == "Скриншот задачи" else { return }
         touch()
+        if r.turn.isContinuation, r.turn.id >= 0 {
+            // Запись пересобранной подсказки заменяет прежние записи хода — под коротким вопросом их не остаётся.
+            // Пустая запись («нет в базе») прежнюю подсказку не стирает.
+            guard !r.text.isEmpty else { return }
+            current?.turns.removeAll { $0.id == r.turn.id }
+        }
         current?.turns.append(.init(id: r.turn.id, question: r.turn.text, answer: r.text, source: r.source, model: r.model,
                                     cardID: r.cardID, forced: r.turn.forced, cardShownMs: r.cardShownMs, firstTokenMs: r.firstTokenMs,
                                     inputTokens: r.usage?.input, outputTokens: r.usage?.output, at: Date()))
