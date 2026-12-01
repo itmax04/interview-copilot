@@ -1,0 +1,44 @@
+# COPILOT-23: Handoff
+
+Branch: `feat/copilot-23-manual-question-v2` (from `main` at 91b96f3, after COPILOT-22 PR 4) · Links: [intent.md](intent.md), [spec.md](spec.md), [plan.md](plan.md)
+The first attempt `feat/copilot-23-manual-question` (intent only, cut before COPILOT-22) is left untouched.
+
+## Status
+Intent (2026-11-30) copied unchanged from the old branch. Spec and plan written against current `main` (2026-12-01), status draft.
+No code changed. Not pushed. Waiting for H-0: the owner reviews spec and plan.
+
+## Steps
+| Step | What | Commit | Checks |
+|---|---|---|---|
+| Intent | `intent.md`, first handoff, copied from the old branch unchanged | see `git log` | Docs only: build/tests NOT RUN |
+| Spec | `spec.md`: facts F-1…F-13 checked in the code, R-01…R-16, AC-01…AC-15 | see `git log` | Docs only: build, tests, evals NOT RUN |
+| Plan | `plan.md`: checks, P-01…P-08, H-0, H-1, H-2 | see `git log` | Docs only: none of the plan's commands was run |
+| Pointer | `CLAUDE.md` names COPILOT-23 as the latest task | see `git log` | Docs only |
+
+## Executor decisions
+- Owner order (COPILOT-22 D4, COPILOT-23 D8): 22 → 23 → 21. COPILOT-22 is merged into `main`; this branch is cut from `main`, not from the
+  old task chain, because the old branch predates 22 and has intent documents only.
+- **Q1 hotkey:** ⌃⌥V, no ⌘ variant. The ⌃⌥ keys already used are ↩ S H P C A N Space ⌫ ← → M U (`HotkeyBinding.defaults`); V is free.
+  ⌘-scheme letters collide with browser shortcuts (⌘⇧D bookmark all tabs, ⌘⇧V paste and match style). Kept the intent's default.
+- **Q2 recognition:** kept the default (the `QuestionRedecoder` whole-segment pass). The code gives one reason to change a detail:
+  the pass has a 2 s budget (`QuestionRedecoder.Config.budget`) that fits a phrase, not up to 60 s, so the voice question passes a larger
+  per-call budget (8 s) and falls back to joined phrase texts. Turns keep 2 s. The 60 s decode time is measured in P-03.
+- **Q3:** kept (button hidden in a mock interview and test call). D2 adds a case found in the code: in the «Микрофон Mac» source the call
+  channel *is* the microphone, so the feature is hidden there too (R-01).
+- **Where the button lives (D1):** inside the chat field next to ↑, and the hotkey opens the field. No new button in the overlay's bottom
+  row and no menu-bar item (the row already has «Микрофон» and «Уточнить»; a third mic-like button would be confusing).
+- **Clickable unit (D7):** after a turn is delivered the transcript holds one merged line with the whole question (`replaceQuestionLines`,
+  COPILOT-15), so a "phrase" must be smaller than a line. Chosen: sentences, split by a pure function; clickable in the expanded strip only
+  (the collapsed strip keeps its two-line text). To be confirmed by the owner at H-0.
+- **Phrase answer memory (D7):** follows voice clarification (a new version of the shown entry, the exchange keeps its question, its hint is
+  replaced). No `InterviewMemory` change.
+- **Esc and Return while recording:** Esc cancels, Return = ↑ (chat-field conventions: Esc closes, Return sends).
+- **No Whisper pass and no question-audio saving for voice questions:** the text may be edited before sending, so stored audio or a later
+  Whisper correction would not match it.
+- **Gemini screenshots:** not stored in the repository; the intent describes the behaviour in words.
+- **Model note:** the spec and plan were written in a session on Sonnet 5.5 medium. The design has open trade-offs (clickable unit, hold of
+  automatic hints); the owner may switch to Opus 5.5 high by hand for the review at H-0 or for P-03.
+
+## Next step
+H-0: the owner reviews `spec.md` and `plan.md` and answers the five default points listed in the plan. Then P-01 (baseline, light tier).
+Next stage — baseline and Core logic, standard → Sonnet 5.5 medium, in a new session. Prompt: «Execute COPILOT-23 plan P-01 and P-02 from docs/changes/COPILOT-23/plan.md on branch feat/copilot-23-manual-question-v2».
