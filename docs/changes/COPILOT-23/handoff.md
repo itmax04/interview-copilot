@@ -5,7 +5,7 @@ The first attempt `feat/copilot-23-manual-question` (intent only, cut before COP
 
 ## Status
 Intent (2026-11-30) copied unchanged from the old branch. Spec and plan written against current `main` (2026-12-01), status draft.
-No code changed. Not pushed. Waiting for H-0: the owner reviews spec and plan.
+No code changed. Not pushed. H-0 accepted by the owner on 2026-12-01 («Принимаю дефолты, делай P-01»): the five spec defaults stand as written. P-01 DONE. Next: P-02 (not started).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -13,7 +13,13 @@ No code changed. Not pushed. Waiting for H-0: the owner reviews spec and plan.
 | Intent | `intent.md`, first handoff, copied from the old branch unchanged | see `git log` | Docs only: build/tests NOT RUN |
 | Spec | `spec.md`: facts F-1…F-13 checked in the code, R-01…R-16, AC-01…AC-15 | see `git log` | Docs only: build, tests, evals NOT RUN |
 | Plan | `plan.md`: checks, P-01…P-08, H-0, H-1, H-2 | see `git log` | Docs only: none of the plan's commands was run |
+| P-01 | Baseline on the branch start (tree = c10e1b3), no code change | this commit | `swift build` PASS; `swift test` PASS (619 tests, 104 suites); `scripts/run-evals.sh` PASS, no suite skipped (numbers below) |
 | Pointer | `CLAUDE.md` names COPILOT-23 as the latest task | see `git log` | Docs only |
+
+## P-01 baseline (reference for AC-12)
+`turn` (36 cases, T = 1000 ms): premature **0**, missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms, wasted **3**.
+`turn-glue` (42 cases): premature 0, missed 0/42. `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236;
+`exam-followup` 48/48; `memory` 8/8, 0/2; `materials` 23/24, 2/8. All PASS. Test count for later steps: 619.
 
 ## Executor decisions
 - Owner order (COPILOT-22 D4, COPILOT-23 D8): 22 → 23 → 21. COPILOT-22 is merged into `main`; this branch is cut from `main`, not from the
@@ -40,5 +46,5 @@ No code changed. Not pushed. Waiting for H-0: the owner reviews spec and plan.
   automatic hints); the owner may switch to Opus 5.5 high by hand for the review at H-0 or for P-03.
 
 ## Next step
-H-0: the owner reviews `spec.md` and `plan.md` and answers the five default points listed in the plan. Then P-01 (baseline, light tier).
+P-02 (Core logic, standard tier) per plan.md. H-0 is closed.
 Next stage — baseline and Core logic, standard → Sonnet 5.5 medium, in a new session. Prompt: «Execute COPILOT-23 plan P-01 and P-02 from docs/changes/COPILOT-23/plan.md on branch feat/copilot-23-manual-question-v2».
