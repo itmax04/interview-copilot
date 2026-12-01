@@ -970,3 +970,11 @@
 "Следующая ваша фраза уточнит вопрос. Нажмите ещё раз, чтобы отменить" = "Your next phrase will clarify the question. Press again to cancel";
 "Одна следующая ваша фраза уточнит текущий вопрос (подсказка «с вашего голоса»)" = "Your next phrase will clarify the current question (a “from your voice” hint)";
 "Речь собеседника не распознана" = "The interviewer's speech was not recognised";
+"Распознаю…" = "Recognising…";
+"Идёт запись, %@" = "Recording, %@";
+"Остановить запись" = "Stop recording";
+"↩ ответить · Esc отменить" = "↩ answer · Esc cancel";
+"Остановить и поправить текст" = "Stop and edit the text";
+"Остановить и ответить сразу" = "Stop and answer at once";
+"Голосовой ввод (%@)" = "Voice input (%@)";
+"Голосовой ввод недоступен: звонок сейчас не слушается" = "Voice input is unavailable: the call is not being listened to";

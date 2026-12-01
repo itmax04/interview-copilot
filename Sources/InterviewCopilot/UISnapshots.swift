@@ -438,6 +438,22 @@ enum UISnapshots {
                 session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
                 m.chatOpen = true; m.chatMode = .refine; m.chatText = "без Combine, только async/await"
             }),
+            ("voice-idle", { m in
+                session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .available
+            }),
+            ("voice-recording", { m in
+                session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.chatOpen = true; m.voiceAvailability = .available; m.voiceRecording = true
+                m.voiceStartedAt = Date().addingTimeInterval(-12); m.callLevel = -33
+            }),
+            ("voice-empty-result", { m in
+                session(m); m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .available
+                m.voiceNotice = L("Речь собеседника не распознана")
+            }),
+            ("voice-disabled", { m in
+                session(m); m.state = .paused; m.chatOpen = true; m.chatMode = .question; m.voiceAvailability = .disabled
+            }),
             ("session-notes", { m in
                 session(m); m.sessionNotes = ["Отвечай на английском", "Не упоминай прошлую зарплату"]
                 answer(m, "Tell me about a conflict in your team.", "**We disagreed on the API format.**\n- Aligned on a shared call", source: "Gemini · generated", latency: 1.5)

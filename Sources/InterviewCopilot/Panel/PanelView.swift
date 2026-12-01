@@ -374,6 +374,7 @@ private struct LevelWave: View {
     let icon: String
     let label: String
     let silent: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let heights: [CGFloat] = [6, 11, 16, 20, 14, 18, 10, 13, 7]
 
     var body: some View {
@@ -392,7 +393,7 @@ private struct LevelWave: View {
             }
             .frame(height: 20)
         }
-        .animation(.easeOut(duration: 0.12), value: lit)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: lit)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("%@: %@", L(label), silent ? L("нет сигнала") : lit > 0 ? L("есть сигнал") : L("тишина")))
     }
@@ -678,39 +679,80 @@ private struct TrailingIconLabel: LabelStyle {
 private struct ChatField: View {
     @Bindable var model: PanelModel
     @FocusState private var focused: Bool
+    @FocusState private var recordingFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker("Режим", selection: $model.chatMode) {
-                ForEach(PanelModel.ChatMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
-                        .disabled(mode == .refine && model.history.current == nil)
+            if !model.voiceRecording {
+                Picker("Режим", selection: $model.chatMode) {
+                    ForEach(PanelModel.ChatMode.allCases, id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                            .disabled(mode == .refine && model.history.current == nil)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             HStack(spacing: 8) {
-                Image(systemName: "text.bubble").foregroundStyle(ICDark.secondary)
-                TextField(placeholder, text: $model.chatText, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .onSubmit(submit)
-                Button(action: submit) {
-                    Image(systemName: "paperplane.fill").font(.system(size: 13)).frame(width: 34, height: 30)
-                        .background(IC.accent, in: RoundedRectangle(cornerRadius: 8))
+                if model.voiceRecording {
+                    VoiceRecordingBar(model: model)
+                        .focusable()
+                        .focused($recordingFocused)
+                        .focusEffectDisabled()
+                        // COPILOT-23 R-07: Return = ↑ (остановить и ответить); Esc — `onExitCommand` ниже (отмена).
+                        .onKeyPress(.return) { model.onVoiceSend?(); return .handled }
+                } else if model.voiceDecoding {
+                    ProgressView().controlSize(.small).tint(.white)
+                    Text("Распознаю…").foregroundStyle(ICDark.secondary)
+                    Spacer(minLength: 0)
+                } else {
+                    Image(systemName: "text.bubble").foregroundStyle(ICDark.secondary)
+                    TextField(placeholder, text: $model.chatText, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...4)
+                        .focused($focused)
+                        .onSubmit(submit)
+                    if model.voiceAvailability != .hidden { micButton }
+                    Button(action: submit) {
+                        Image(systemName: "paperplane.fill").font(.system(size: 13)).frame(width: 34, height: 30)
+                            .background(IC.accent, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.chatText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Отправить")
                 }
-                .buttonStyle(.plain)
-                .disabled(model.chatText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Отправить")
             }
             .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 5)
             .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(IC.accent, lineWidth: 1.5))
-            Text("↩ отправить · Esc закрыть").font(.system(size: max(9, model.fontSize - 4))).foregroundStyle(.white.opacity(0.5))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(model.voiceRecording ? IC.red : IC.accent, lineWidth: 1.5))
+            if let notice = model.voiceNotice, !model.voiceRecording {
+                Label(notice, systemImage: "info.circle").font(.system(size: max(9, model.fontSize - 3)))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            Text(model.voiceRecording ? "↩ ответить · Esc отменить" : "↩ отправить · Esc закрыть")
+                .font(.system(size: max(9, model.fontSize - 4))).foregroundStyle(.white.opacity(0.5))
         }
         .onAppear { focused = true }
+        .onChange(of: model.voiceRecording) { _, recording in
+            if recording { recordingFocused = true } else if !model.voiceDecoding { focused = true }
+        }
+        .onChange(of: model.voiceDecoding) { _, decoding in if !decoding, !model.voiceRecording { focused = true } }
+        .onChange(of: model.chatText) { _, _ in model.voiceNotice = nil }
         .onExitCommand { model.onToggleChat?() }
+    }
+
+    /// COPILOT-23 R-05: микрофон перед отправкой; недоступен — серый, с подсказкой.
+    private var micButton: some View {
+        let enabled = model.voiceAvailability == .available
+        return Button { model.onVoiceToggle?() } label: {
+            Image(systemName: "mic.fill").font(.system(size: 13)).frame(width: 34, height: 30)
+                .foregroundStyle(enabled ? Color.white : Color.white.opacity(0.35))
+                .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .help(enabled ? L("Голосовой ввод (%@)", model.hotkey(.voiceQuestion)) : L("Голосовой ввод недоступен: звонок сейчас не слушается"))
+        .accessibilityLabel(L("Голосовой ввод вопроса"))
     }
 
     private var placeholder: String {
@@ -726,5 +768,40 @@ private struct ChatField: View {
         guard !text.isEmpty else { return }
         model.onChatSubmit?(text, model.chatMode)
         model.chatText = ""
+    }
+}
+
+/// Состояние записи голосового вопроса (COPILOT-23 R-05): точка записи, уровень звонка, время, ■ и ↑.
+private struct VoiceRecordingBar: View {
+    @Bindable var model: PanelModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(IC.red)
+                .accessibilityHidden(true)
+            LevelWave(level: model.callLevel, icon: "speaker.wave.2.fill", label: "Звук звонка", silent: false)
+                .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let seconds = max(0, Int(context.date.timeIntervalSince(model.voiceStartedAt ?? context.date)))
+                let text = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                Text(text).monospacedDigit().foregroundStyle(.white.opacity(0.85))
+                    .accessibilityLabel(L("Идёт запись, %@", text))
+            }
+            Button { model.onVoiceStop?() } label: {
+                Image(systemName: "stop.fill").font(.system(size: 12)).frame(width: 34, height: 30)
+                    .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .help("Остановить и поправить текст")
+            .accessibilityLabel("Остановить запись")
+            Button { model.onVoiceSend?() } label: {
+                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 34, height: 30)
+                    .background(IC.accent, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .help("Остановить и ответить сразу")
+            .accessibilityLabel("Ответить сейчас")
+        }
     }
 }
