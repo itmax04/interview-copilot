@@ -104,7 +104,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
     /// Идущие повторные распознавания по списку фраз (не больше четырёх); очищается на паузе вместе с эпохой.
     private var redecodeInFlight: [(id: UUID, utterances: [Int], waits: Bool, task: Task<QuestionRedecode?, Never>)] = []
     private var historyPass: HistoryPassScheduler!
-    private var onHistoryText: (@Sendable (_ turn: Int, _ oldText: String, _ result: Transcription, _ audioSeconds: Double) -> Void)?
+    private var onHistoryText: (@Sendable (_ turn: Int, _ utterances: [Int], _ oldText: String, _ result: Transcription, _ audioSeconds: Double) -> Void)?
 
     // Состояние под lock.
     private var vad: EnergyVAD
@@ -147,13 +147,13 @@ public final class StreamingTranscriber: @unchecked Sendable {
             },
             apply: { [weak self] job, result in
                 guard let handler = self?.lock.withLock({ self?.onHistoryText }) else { return }
-                handler(job.turn, job.oldText, result, job.audio.seconds)
+                handler(job.turn, job.utterances, job.oldText, result, job.audio.seconds)
             })
     }
 
-    /// Результат фонового прохода по истории: (номер хода, текст вопроса в памяти, уточнённый текст). Только память,
+    /// Результат фонового прохода по истории: (номер хода, фразы части хода, текст части в памяти, уточнённый текст). Только память,
     /// история и отчёт; подсказку и ход он не меняет (COPILOT-15 R-07).
-    public func setHistoryHandler(_ handler: (@Sendable (_ turn: Int, _ oldText: String, _ result: Transcription, _ audioSeconds: Double) -> Void)?) {
+    public func setHistoryHandler(_ handler: (@Sendable (_ turn: Int, _ utterances: [Int], _ oldText: String, _ result: Transcription, _ audioSeconds: Double) -> Void)?) {
         lock.withLock { onHistoryText = handler }
     }
 
@@ -165,7 +165,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         let probe = Transcription(text: text, language: language ?? "", languageProbabilities: [:], audioSeconds: audio.seconds,
                                   elapsedMs: 0, noSpeechProbability: 0)
         guard recognizer.revisionNeeded(probe, language: language) else { return }
-        historyPass.submit(turn: turn, audio: audio, language: language, oldText: text)
+        historyPass.submit(turn: turn, utterances: utterances, audio: audio, language: language, oldText: text)
     }
 
     public var historyPassStats: HistoryPassScheduler.Stats { historyPass.stats }

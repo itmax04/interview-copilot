@@ -1,5 +1,20 @@
 import Foundation
 
+/// Какая по счёту это часть хода: по первой фразе. Повторный вызов для той же части даёт тот же номер.
+public struct QuestionAudioParts: Sendable {
+    private var firsts: [Int: [Int]] = [:]
+    public init() {}
+    public mutating func part(turn: Int, firstUtterance: Int) -> Int {
+        var list = firsts[turn] ?? []
+        if let i = list.firstIndex(of: firstUtterance) { return i }
+        list.append(firstUtterance)
+        firsts[turn] = list
+        if firsts.count > 20, let oldest = firsts.keys.min() { firsts.removeValue(forKey: oldest) }
+        return list.count - 1
+    }
+    public mutating func reset() { firsts = [:] }
+}
+
 /// COPILOT-17 R-09/R-10: необязательное локальное сохранение звука вопросов собеседника (по умолчанию выключено).
 /// Файлы: `<папка>/<начало сессии>-<ход>.wav` (16 кГц, 16 бит, моно) и `….json` только с числами —
 /// ни текста вопроса, ни имён в файлах нет. Папка 700, файлы 600, исключены из резервных копий.
@@ -39,13 +54,20 @@ public final class QuestionAudioStore: @unchecked Sendable {
         return f
     }()
 
+    /// Имя файла без расширения. Вторая и следующие части склеенного хода (COPILOT-22 R-12, F-4) получают номер части
+    /// (`…-<ход>-2`), поэтому не затирают звук первой; в имени только числа.
+    public static func baseName(sessionStart: Date, turn: Int, part: Int = 0) -> String {
+        let base = "\(nameFormatter.string(from: sessionStart))-\(turn)"
+        return part > 0 ? "\(base)-\(part + 1)" : base
+    }
+
     /// Записывает WAV и sidecar; возвращает размер в байтах или nil при ошибке (ошибка не пробрасывается).
     @discardableResult
-    public func save(samples: [Float], turn: Int, sessionStart: Date, sidecar: Sidecar) -> Int? {
+    public func save(samples: [Float], turn: Int, part: Int = 0, sessionStart: Date, sidecar: Sidecar) -> Int? {
         lock.withLock {
             do {
                 try ensureDirectory()
-                let base = "\(Self.nameFormatter.string(from: sessionStart))-\(turn)"
+                let base = Self.baseName(sessionStart: sessionStart, turn: turn, part: part)
                 let wav = Self.wav(from: samples, sampleRate: sidecar.sampleRate)
                 let wavURL = directory.appendingPathComponent(base + ".wav")
                 try write(wav, to: wavURL)

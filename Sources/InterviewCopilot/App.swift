@@ -241,11 +241,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.onQuestionText = { [weak self] utterances, text in self?.listening.replaceQuestionLines(utterances: utterances, with: text) }
         listening.onFiltered = { [weak self] text in self?.turns.filtered(text) }
         // R-07: Whisper по звуку вопроса уточняет только память, историю и отчёт; показанная подсказка не меняется.
-        listening.onHistoryText = { [weak self] turn, old, new, language, seconds in
+        // COPILOT-22 R-12: результат относится к одной части хода (`utterances`); у склеенного хода части приходят в любом порядке.
+        listening.onHistoryText = { [weak self] turn, utterances, old, new, language, seconds in
             guard let self else { return }
             self.answers.refineTicketRoot(turn: turn, old: old, new: new, audioSeconds: seconds)
             self.memory.reviseText(old, to: new, scope: .questions)
-            if let ids = self.historyUtterances.removeValue(forKey: turn) { self.sessions.reviseQuestion(utterances: ids, text: new, language: language) }
+            self.sessions.reviseQuestion(utterances: utterances, text: new, language: language)
             self.saveMemory()
         }
         // Образец голоса записан или удалён в настройках (COPILOT-05 R-03).
@@ -623,12 +624,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         turns.setAllowShortFollowUps(true)
         saveMemory()
-        // Проход Whisper по звуку идёт на ход целиком; у продолжения он по частям (P-05, R-12): пока не ставим,
-        // иначе номера фраз первой части затёрлись бы.
-        if !turn.utterances.isEmpty, !turn.isContinuation {
-            historyUtterances[turn.id] = turn.utterances
-            if historyUtterances.count > 10, let oldest = historyUtterances.keys.min() { historyUtterances.removeValue(forKey: oldest) }
-            listening.submitHistoryPass(utterances: turn.utterances, turn: turn.id, text: turn.text)
+        // Проход Whisper по звуку части хода (COPILOT-22 R-12): у продолжения `utterances` и `newPartText` — только новой части,
+        // поэтому проход правит свой кусок склеенного вопроса и свои строки, а не затирает первую часть.
+        if !turn.utterances.isEmpty {
+            listening.submitHistoryPass(utterances: turn.utterances, turn: turn.id, text: turn.newPartText)
         }
         answers.handle(turn)
     }
@@ -636,8 +635,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Память интервью (COPILOT-06)
 
     let memory = InterviewMemory()
-    /// Номера фраз ходов, ждущих фонового прохода Whisper по истории (COPILOT-15 R-07).
-    private var historyUtterances: [Int: [Int]] = [:]
 
     private func saveMemory() {
         sessions.updateExchanges(memory.all)
@@ -693,7 +690,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         memory.reset()
         turns.endGlue()
         turns.setAllowShortFollowUps(false)
-        historyUtterances = [:]
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         turns.autoEnabled = c.autoGenerate
