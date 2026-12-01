@@ -6,7 +6,7 @@ Branch: `feat/copilot-22-question-bounds` (from `feat/copilot-21-pause-all` at 4
 P-01 DONE. P-02 DONE with one open probabilistic item: «границы: преамбула uk» (the word «демо» from the preamble leaks into a
 bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two ×3 runs; it was already ~45 % on the previous sources today
 (4/9) and 2/3 in the earlier runs, so it is not caused by P-02's last change. The «другой участник» item is fixed by
-`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 not started. Not pushed. No independent review (planned in P-06).
+`nonQuestionGate` (17/17 live). P-03 DONE (Core only; app target untouched). P-04 DONE (Core + app target; app-target code has no unit tests, review pending in P-06). Not pushed. No independent review (planned in P-06).
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -19,6 +19,7 @@ bullet) passes ~60 % — it fails the plan's «each ≥ 2/3» bar in one of two 
 | P-02 fix | Kafka trap: the «❓» rule keeps a «you mentioned…» claim; for back references the «as if only the extracted question» sentence is skipped; the back-reference rule moves after the format reminder, names the answer line after «❓» and overrides the experience «Yes» rule; unit test `backReference` | 7524e74 | see «P-02 fix checks» |
 | P-02 fix 2 | `PromptBuilder.nonQuestionGate`: for unforced requests the task opens with the needs-a-reply decision, then «Otherwise, put no word or detail from the preamble before the question into your answer.», then the usual task; unit test `gateFirst` | this commit | see «P-02 fix 2 checks» |
 | P-03 | `TurnDetector` glue (`glueWindowMs` 4000, `glueMaxWords` 150, eligibility, backchannel/short continuation, `endGlue()`, `setDeliveredText`, `gluePrefix`, joined draft, `force()` repeats the whole last turn), `Turn` continuation fields, `TurnEval` `expected_turns`, `evals/turn/glue.jsonl` (42 cases), suite `turn-glue`, README, `TurnGlueTests` (18) | this commit and the two before it (see `git log`) | see «P-03 checks» |
+| P-04 | Core: `AnswerHistory.glueDecision/applyGlue/removeVersion`, `InterviewMemory.extendQuestion`, `TurnDetector.draftTurnID`, `Turn.glueGapMs`; app: `TurnController` (prefix join, utterance lines, `endGlue`), `AnswerController` (rebuild path, «—» on a new version, `onGlueRestored`, `onEndGlue`, `prefetch(turnID:)`), `SessionController.retitleTurn` + replace on rebuilt record, `App.swift` wiring, `turn_glued` log, string «Вопрос продолжен» | see `git log` (Core 40eb77b + app commit) | see «P-04 checks» |
 
 ## P-01 baseline (reference for AC-09 and AC-16)
 `turn` (36 cases, T = 1000 ms): premature **0** (0.0 %), missed **0/26**, mean latency **791 ms**; drafts: hits **23**, mean start 500 ms,
@@ -92,6 +93,26 @@ Other default suites: `bank` 51 cases top1 94.9 %, top3 100 %, false 0/12; `filt
 - Other default suites unchanged and PASS: `bank` top1 94.9 %, top3 100 %, false 0/12; `filter-text` 236/236; `exam-followup` 48/48;
   `memory` 8/8, 0/2; `materials` 23/24, 2/8. Localization PASS (855 keys, 0 missing). Secret scan PASS (0 findings).
 - Not run (not needed for P-03): `scripts/build-app.sh`, live smoke, UI snapshots.
+
+## P-04 checks (2026-12-01)
+- `swift build` PASS; `swift test` PASS (**613 tests**, 103 suites; +13 `GlueRebuildTests`: history decisions and `removeVersion`, memory extend / re-add / draft context / long question end, `draftTurnID`, `glueGapMs`).
+- `scripts/run-evals.sh turn` equals P-01: premature 0 (0.0 %), missed 0/26, mean latency 791 ms, draft hits 23, mean start 500 ms, wasted 3.
+- `scripts/run-evals.sh turn-glue`: **PASS**, 42/42. Localization PASS (856 keys, 0 missing, 0 format mismatches). Secret scan PASS (0 findings).
+- NOT RUN: `scripts/build-app.sh`, live smoke, UI snapshots, the other default eval suites (no code they cover was changed); H-1 is the owner's.
+- App-target logic (TurnController, AnswerController, SessionController, App.swift) has **no unit tests**; checked by reading against R-07…R-13 (not independent — P-06 does the independent review).
+
+### P-04 executor decisions
+- Rebuild decision is in Core (`AnswerHistory.glueDecision`): last version unfinished **and** `kind == .hint` → same version reset (`applyGlue` rebuilds it as a fresh `AnswerVersion`); otherwise a new version labelled «Вопрос продолжен» (`L(...)`, English line added now, P-05 only re-checks); no entry for the turn → `.new` (normal turn). The decision is taken **before** `cancelUnfinished`, otherwise the waiting hint would already read «cancelled».
+- Follow-up inheritance: an entry with `rootEntryID` stays a follow-up (no `followUpDepth` increment, no new classification); for a ticket root `activeTopic.rootQuestion/rootTitle` and the children's `rootTitle` (`refineRoot`) take the joined text.
+- «—» on a rebuilt version: only for `turn.isContinuation` and `versions.count > 1` the new version is removed, the previous shown, no pill, and `onGlueRestored` puts the previous hint back into memory (`extendQuestion` had cleared it per R-11). With one version — R-03 as before (entry removed, pill, exchange dropped). Other multi-version «—» (refine, strong, retry) stay "waiting" — F-2 outside the glued path is **not fixed** (follow-up).
+- Cancellation: a glued turn calls `bumpGeneration()` first; every consumer, route task and draft adoption checks `activeGenerationID`, so the old stream (also a draft-adopted one) writes nothing even though it shares the slot ids. A draft of a continuation is a separate `Draft`; it never touches the first hint until adopted.
+- `TurnController`: a continuation always goes through the serial `emitChain`; text = **delivered** previous text (`lastTurn.text` when it has the same id, else `Turn.previousText`) + re-decoded new part (fallback: new part's phrase text). `setDeliveredText` is called only for the most recent fired turn (`emitSeq`), so a late result of an older link never overwrites a newer provisional text. A chain of continuations delivers every link (each rebuilds the hint); skipping superseded links is a possible optimisation, not done.
+- Draft of a continuation: the gate captures `gluePrefix` and `draftTurnID` before awaiting the re-decode and returns prefix + new part; `onDraft`/`prefetch` carry the turn id into `memoryContext` (R-08, F-3). `Turn`'s `draftTurnID` for a non-continuation draft is the detector's next id (replaces the `lastTurn.id + 1` guess).
+- Transcript lines: `TurnController` keeps all utterance ids of the glued turn; `onQuestionText` gets them, so the joined question is one line.
+- Memory and session: `memory.extendQuestion` (turn id key) instead of `addQuestion` for a continuation; `SessionController.retitleTurn` at delivery, and the rebuilt record **replaces** all records of that turn id (an empty rebuilt record, e.g. «no match», is skipped so the earlier hint survives; a failed rebuild writes none).
+- Whisper pass: for a continuation `submitHistoryPass` / `historyUtterances` are **not** touched (the first part's pass keeps its own ids and revises its own text inside the joined question; the new part has no pass) — per-part bookkeeping is P-05 (R-12).
+- `endGlue()` callers (R-13): `TurnController.answerFiltered/forceTurn-on-filtered`, `reset()` (Clear, pause, session end, test call via `stop()`), `App.sessionStarted`, and `AnswerController.onEndGlue` (voice-owner question, strong model, screenshot, refine incl. chat and quick, «Повторить»).
+- Log: `turn_glued turn gap_ms words_prev words_added rebuild=replaced|version|new` (numbers/codes only); `turn_end` got `glued=0|1`; `glue_not_a_question turn=…` for the restore case.
 
 ### P-03 executor decisions
 - `Turn` gets `isContinuation`, `previousText`, `newPartText` (defaults keep every existing `Turn(...)` call compiling). For a
@@ -172,4 +193,5 @@ order; say in the «❓» rule that a claim «you said earlier…» stays part o
 2. Owner idea (2026-11-30, not a task yet): a smarter turn decision — give the model the candidate's name from the profile and the
    speaker, and a separate quick "what kind of utterance" step before the answer (question / other participant / small talk /
    translate). Candidate for its own COPILOT task.
-3. P-04 (strong tier, concurrency): app target — `TurnController` joining via `gluePrefix`/`setDeliveredText`, rebuild path, memory, session records, every `endGlue()` caller of R-13.
+3. P-05 (standard): per-part Whisper pass bookkeeping, non-overwriting question-audio names, docs. Then P-06 independent review (focus: cancellation/generation ids, duplicate records, draft adoption — see P-04 decisions).
+4. Follow-ups noted in P-04: F-2 for refine/strong/retry returning «—»; skipping superseded links of a continuation chain.
