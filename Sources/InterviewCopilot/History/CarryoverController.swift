@@ -16,6 +16,9 @@ final class CarryoverController {
     /// Сессии, у которых идёт генерация или пересчёт дублей.
     private(set) var running: Set<String> = []
 
+    /// Профили для выбора целевого.
+    var profiles: [ProfileInfo] { bank.profiles }
+
     /// Идущая сессия (живая) — разбор и перенос по ней не запускаются.
     var activeSessionID: () -> String? = { nil }
     /// Идёт ли какая-нибудь сессия: бесплатной квоты хватает на одну подсказку в минуту (F-15, R-12).

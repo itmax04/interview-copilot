@@ -32,6 +32,15 @@ struct QuestionsView: View {
                     HStack {
                         Text(card.questions.first ?? "").lineLimit(2)
                         Spacer()
+                        if let date = Self.mockDate(card) {
+                            // COPILOT-20 R-11: метка источника, по которой владелец находит перенесённое из ИИ-собеседования.
+                            Text(L("ИИ-собеседование %@", date))
+                                .font(.caption)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.purple.opacity(0.18)))
+                                .help("Карточка перенесена из ИИ-собеседования; метка mock:<дата> хранится в тегах карточки")
+                                .accessibilityLabel(L("Перенесено из ИИ-собеседования %@", date))
+                        }
                         Text(card.status.title)
                             .font(.caption)
                             .padding(.horizontal, 6).padding(.vertical, 1)
@@ -112,6 +121,11 @@ struct QuestionsView: View {
             }
             Text("\(bank.cards.count) вопросов").font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    /// Дата из тега `mock:<yyyy-MM-dd>`, который ставит перенос из ИИ-собеседования.
+    private static func mockDate(_ card: BankCard) -> String? {
+        card.tags.first { $0.hasPrefix("mock:") }.map { String($0.dropFirst(5)) }
     }
 
     private func color(_ s: AnswerStatus) -> Color {

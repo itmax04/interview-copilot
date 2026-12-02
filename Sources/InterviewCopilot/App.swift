@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Главное окно (COPILOT-09 этап 6, P12): «Сегодня», «Сессии», «Профили», «ИИ-собеседование», «Настройки».
     private let workspaceModel = WorkspaceModel()
     private lazy var workspace = WorkspaceWindowController(
-        workspace: workspaceModel, model: model, bank: bank, sessions: sessions, reviews: reviews,
+        workspace: workspaceModel, model: model, bank: bank, sessions: sessions, reviews: reviews, carryover: carryover,
         hotkeyFailures: { [weak self] in self?.hotkeys?.failures ?? [:] },
         stylePreviewContext: { [weak self] in
             guard let self else { return nil }
@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sessions = SessionController()
     private lazy var reviews = ReviewController(store: sessions.store, model: model, bank: bank)
     private lazy var carryover = CarryoverController(store: sessions.store, model: model, bank: bank)
-    private lazy var historyWindow = SessionHistoryWindowController(sessions: sessions, reviews: reviews)
+    private lazy var historyWindow = SessionHistoryWindowController(sessions: sessions, reviews: reviews, carryover: carryover)
     private lazy var profileWindow = ProfileWindowController(bank: bank, model: model)
     /// Живая сессия и мастер «Создать сессию» (COPILOT-09).
     private let liveSession = LiveSessionController()
