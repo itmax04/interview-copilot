@@ -61,6 +61,9 @@ public struct AnswerCapture: Sendable {
         return now - lastActivity >= silence
     }
 
+    /// After a pause the silence timer starts over: time spent paused is not silence in the answer.
+    public mutating func restartSilence(at now: Double) { lastActivity = now }
+
     public mutating func requestFinish(at now: Double) {
         if finishRequestedAt == nil { finishRequestedAt = now }
     }

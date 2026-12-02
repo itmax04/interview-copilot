@@ -341,6 +341,7 @@
 "Модель вернула пустой вопрос" = "The model returned an empty question";
 "Разрешите «Запись экрана и системного аудио» для Interview Copilot в настройках Mac и откройте собеседование снова." = "Allow “Screen & System Audio Recording” for Interview Copilot in Mac settings and open the interview again.";
 "Слушание на паузе. Возобновите его в меню приложения." = "Listening is paused. Resume it from the app menu.";
+"Слушание на паузе" = "Listening is paused";
 "Доступ только из локальной страницы" = "Access only from the local page";
 "Не найдено" = "Not found";
 "Вопрос не найден" = "Question not found";

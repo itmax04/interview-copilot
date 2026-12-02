@@ -90,3 +90,37 @@ struct PauseTests {
         #expect(keys == ["end", "start"])
     }
 }
+
+@Suite("Mock interviewer pause (COPILOT-21 R-04)")
+struct InterviewerPauseTests {
+    @Test func audioStopsWhilePaused() throws {
+        #expect(InterviewerPause.audioPlays(speaking: true, paused: false))
+        #expect(!InterviewerPause.audioPlays(speaking: true, paused: true))
+        #expect(!InterviewerPause.audioPlays(speaking: false, paused: false))
+    }
+
+    @Test func stateFlagsEncode() throws {
+        let paused = try JSONSerialization.jsonObject(with: JSONEncoder().encode(InterviewerPause.Flags(paused: true, speaking: true))) as? [String: Bool]
+        #expect(paused == ["paused": true, "audio": false])
+        let live = try JSONSerialization.jsonObject(with: JSONEncoder().encode(InterviewerPause.Flags(paused: false, speaking: true))) as? [String: Bool]
+        #expect(live == ["paused": false, "audio": true])
+    }
+
+    @Test func resumeActions() {
+        #expect(InterviewerPause.resumeAction(stage: "thinking", generationInterrupted: true) == .requestQuestion)
+        #expect(InterviewerPause.resumeAction(stage: "thinking", generationInterrupted: false) == .none)
+        #expect(InterviewerPause.resumeAction(stage: "speaking", generationInterrupted: false) == .replayQuestion)
+        #expect(InterviewerPause.resumeAction(stage: "answering", generationInterrupted: false) == .restartAnswerSilence)
+        #expect(InterviewerPause.resumeAction(stage: "failed", generationInterrupted: true) == .none)
+    }
+
+    @Test func pausedTimeIsNotAnswerSilence() {
+        var a = AnswerCapture(startedAt: 0)
+        a.handle(.speechStarted(utterance: 1), at: 1)
+        a.handle(.speechEnded(utterance: 1, at: 0), at: 2)
+        a.handle(.final(utterance: 1, text: "hello", language: "en", phraseEnd: 0, emittedAt: 0), at: 2)
+        #expect(a.shouldAutoFinish(at: 100, silence: 3))
+        a.restartSilence(at: 100)
+        #expect(!a.shouldAutoFinish(at: 101, silence: 3))
+    }
+}

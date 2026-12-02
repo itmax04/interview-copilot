@@ -82,13 +82,13 @@ if(performance.now()-stalledAt>=1500)playbackFailed(played)
 function buttons(){
 const r=running(snap),available=connected&&!closeRequested;
 ['language','count','auto'].forEach(id=>$(id).disabled=r||closeRequested);
-$('start').disabled=!available||!snap?.ready||r;
+$('start').disabled=!available||!snap?.ready||r||snap?.paused;
 $('stop').disabled=!available||!r||stopping||replaying;
-$('answered').disabled=!available||snap?.stage!=='answering';
+$('answered').disabled=!available||snap?.stage!=='answering'||snap?.paused;
 const replay=snap?.stage==='speaking'&&replayNeeded;
 $('retry').textContent=replay?T('Повторить вопрос'):T('Повторить запрос');
 $('retry').classList.toggle('hidden',!replay&&snap?.stage!=='failed');
-$('retry').disabled=!available||replaying||stopping;
+$('retry').disabled=!available||replaying||stopping||snap?.paused;
 }
 function renderTurns(s){
 const key=JSON.stringify(s.turns.map(t=>[t.id,t.heard,t.answer,t.corrected,t.answerWER]));
@@ -108,14 +108,17 @@ $('turns').querySelectorAll('button[data-save]').forEach(b=>b.onclick=async()=>{
 function update(s){if(closeRequested)return;snap=s;const r=running(s);
 $('dot').classList.toggle('ready',s.ready);$('backend').textContent=s.backend;$('source').textContent=s.source;$('models').textContent=s.models||T('модель из настроек');
 $('level').style.width=Math.max(0,Math.min(100,(s.levelDB+70)/60*100))+'%';
-$('status').textContent=s.error?s.error:r?phaseText[s.stage]:s.message;
-$('phase').textContent=phaseText[s.stage]||'—';
+$('status').textContent=s.error?s.error:s.paused?s.message:r?phaseText[s.stage]:s.message;
+$('phase').textContent=s.paused&&r?T('Пауза'):(phaseText[s.stage]||'—');
+// Пауза: голос замолкает сразу, вопрос после возобновления проигрывается с начала.
+if(s.paused){audio.pause();if(s.stage==='speaking'){try{audio.currentTime=0}catch{}played=null;endedSent=null;replayNeeded=false;interrupted=false;stalledAt=null}}
 $('progressText').textContent=s.stage==='setup'?'—':T('Вопрос {0} из {1}',Math.min(s.index,s.count),s.count);
 $('progress').style.width=(s.count?Math.min(1,(s.turns.length)/s.count)*100:0)+'%';
 if(s.current){$('question').textContent=s.current.text;$('question').classList.remove('placeholder');
 const heard=s.current.heard||s.current.partial;$('heard').innerHTML=heard?(s.stage==='speaking'?esc(heard):markedText(s.current.text,heard)):(s.stage==='speaking'?T('Слушаю…'):'—');$('heard').classList.toggle('placeholder',!heard)}
 else if(s.stage==='thinking'){$('question').textContent=T('Интервьюер готовит вопрос…');$('question').classList.add('placeholder');$('heard').textContent='—'}
-if(s.stage==='speaking'&&s.current?.audio&&!stopping){
+if(s.paused){/* уже остановлено выше */}
+else if(s.stage==='speaking'&&s.current?.audio&&!stopping){
 if(played!==s.current.id)playQuestion(s);
 else if(audio.ended)ended();
 else checkStall()

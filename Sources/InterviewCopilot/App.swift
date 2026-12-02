@@ -1106,6 +1106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pausing = listening.phase == .listening
         listening.togglePause()
         sessions.pauseChanged(paused: listening.phase == .paused)
+        interviewer.pauseChanged()   // R-04: страница собеседования замолкает, вопрос не запрашивается
         if pausing {
             // S-08: при паузе ничего не отправляется — текущая генерация отменяется.
             answers.cancel()
