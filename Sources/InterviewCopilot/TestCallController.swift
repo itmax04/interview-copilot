@@ -187,7 +187,7 @@ final class TestCallController {
         if opening { status = message }
         else if listening.phase == .noPermission { status = "Разрешите «Запись экрана и системного аудио» для Interview Copilot в настройках Mac и откройте тест снова." }
         else if case .error(let error) = listening.phase { status = L("Захват звука: %@", "\(error)") }
-        else if listening.phase == .paused { status = "Слушание на паузе. Возобновите его в меню приложения." }
+        else if listening.isPaused { status = "Слушание на паузе. Возобновите его в меню приложения." }
         else if !listening.recognitionReady { status = listening.sttStatus }
         else { status = message }
         let current = trial.map { Current(id: $0.id, clipID: $0.clip.id, phase: $0.phase, text: $0.text, partial: $0.partial) }

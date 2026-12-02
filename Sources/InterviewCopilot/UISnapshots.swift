@@ -485,6 +485,17 @@ enum UISnapshots {
             ("private", { m in session(m); m.hiddenFromCapture = true; m.visibilityResult = "Не видно в захвате экрана · 24.10.2026, macOS 15.6" }),
             ("error", { $0.state = .error("Захват звука остановлен macOS. Пауза → Продолжить, чтобы включить снова.") }),
             ("paused", { $0.state = .paused; $0.sourceName = "Google Chrome" }),
+            ("pause-button", { m in
+                session(m); m.pauseAvailable = true
+                answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+            }),
+            ("pause-active", { m in
+                session(m); m.state = .paused; m.pauseAvailable = true; m.ownerMicAvailable = true; m.strongModelAvailable = true
+                m.chatOpen = true; m.chatMode = .question; m.chatText = "Расскажи про тесты"; m.voiceAvailability = .disabled
+                m.lines = [.init(id: 1, text: "Расскажите про архитектуру приложения. Как вы делили модули?")]
+                answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+            }),
+            ("pause-collapsed", { m in session(m); m.state = .paused; m.pauseAvailable = true; m.collapsed = true }),
             ("self-test-answering", { m in
                 m.sourceName = "Микрофон Mac"; m.state = .listening; m.selfTest = true; m.ownerAnswering = true
                 m.lines = [.init(id: 1, text: "Над яким проєктом ви працювали останнім?")]

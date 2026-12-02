@@ -213,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         testCall.onEnd = { [weak self] in
             guard let self else { return }
-            if !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused { self.turns.start() }
+            if !self.testCallOnly, self.liveSession.isActive, !self.listening.isPaused { self.turns.start() }
             self.refreshUI()
         }
         testCall.onPermissions = { [weak self] in self?.permissionsWindow.show() }
@@ -258,10 +258,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: ListeningController.voicePrintChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.listening.voiceSettingsChanged() }
         }
-        panelModel.onAnswerFiltered = { [weak self] text in self?.turns.answerFiltered(text) }
+        panelModel.onAnswerFiltered = { [weak self] text in
+            guard let self, self.pauseAllows(.chatQuestion) else { return }
+            self.turns.answerFiltered(text)
+        }
         // COPILOT-23 R-14: фраза — версия показанного вопроса; нет записи на экране — обычный новый вопрос (R-10). В тестовом звонке заблокировано.
         panelModel.onAnswerPhrase = { [weak self] text in
-            guard let self, !self.testCall.active, !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused,
+            guard let self, !self.testCall.active, !self.testCallOnly, self.liveSession.isActive, self.pauseAllows(.phraseClick),
                   self.turns.voicePhase == .idle, !self.turns.voiceDecoding else { return }
             if !self.answers.answerPhrase(text) { self.turns.answerFiltered(text) }
         }
@@ -538,7 +541,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.voiceAvailability = voiceAvailability()
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
             && listening.ownerMicSwitchAvailable
-        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
+        panelModel.pauseAvailable = liveSession.isActive && !testCall.active && !testCallOnly
+        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && !listening.isPaused
             && turns.voicePhase == .idle && !turns.voiceDecoding   // F5: во время голосового вопроса клик по фразе не работает
         panelModel.quickProfiles = bank.profiles
         if panelModel.quickProfileID.isEmpty || !bank.profiles.contains(where: { $0.id == panelModel.quickProfileID }) {
@@ -762,6 +766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handle(_ action: HotkeyAction) {
         if (testCall.active || testCallOnly) && [.answerNow, .strongModel, .screenshot].contains(action) { return }
+        if let gated = PauseGate.action(for: action), !pauseAllows(gated, name: "\(action)") { return }
         switch action {
         case .answerNow: turns.forceTurn()
         case .togglePanel: togglePanel()
@@ -803,6 +808,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌃⌥V или кнопка микрофона в поле чата: начать запись; во время записи — ■.
     private func toggleVoiceQuestion() {
+        guard pauseAllows(.voiceQuestion, name: "voiceQuestion") else { return }
         guard voiceAvailability() == .available else {
             Log.app.info("voice_question_ignored reason=unavailable")
             return
@@ -859,6 +865,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Отправка из чата: вопрос — как голосовой ход; уточнение — новая версия ответа; указание — до конца сессии.
     private func chatSubmit(_ text: String, mode: PanelModel.ChatMode) {
+        // COPILOT-21 R-02: на паузе вопрос и уточнение не уходят (чат остаётся открытым, текст не теряется); заметка «Сессия» — без модели.
+        switch mode {
+        case .question: guard pauseAllows(.chatQuestion, name: "chatQuestion") else { return }
+        case .refine: guard pauseAllows(.chatRefine, name: "chatRefine") else { return }
+        case .session: break
+        }
         switch mode {
         case .question:
             turns.answerFiltered(text)
@@ -902,15 +914,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupOverlayActions() {
-        panelModel.onAnswerNow = { [weak self] in self?.turns.forceTurn() }
+        panelModel.onAnswerNow = { [weak self] in
+            guard let self, self.pauseAllows(.answerNow) else { return }
+            self.turns.forceTurn()
+        }
         panelModel.onScreenshot = { [weak self] in self?.takeScreenshot() }
         panelModel.onToggleChat = { [weak self] in self?.toggleChat() }
         panelModel.onChatSubmit = { [weak self] text, mode in self?.chatSubmit(text, mode: mode) }
         panelModel.onQuickRefine = { [weak self] chip in
-            self?.answers.refine(AnswerController.quickRefinements[chip] ?? chip, label: L(chip).lowercased())
+            guard let self, self.pauseAllows(.chatRefine) else { return }
+            self.answers.refine(AnswerController.quickRefinements[chip] ?? chip, label: L(chip).lowercased())
         }
         panelModel.onClearTranscript = { [weak self] in self?.clearTranscript() }
-        panelModel.onRetryAnswer = { [weak self] id in self?.answers.retry(entry: id) }
+        panelModel.onRetryAnswer = { [weak self] id in
+            guard let self, self.pauseAllows(.chatQuestion) else { return }
+            self.answers.retry(entry: id)
+        }
         panelModel.onRemoveSessionNote = { [weak self] i in
             self?.liveSession.removeNote(at: i)
             self?.refreshUI()
@@ -964,6 +983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onVoiceCancel = { [weak self] in self?.turns.cancelVoiceQuestion(reason: "cancel") }
         panelModel.onToggleOwnerMic = { [weak self] in self?.toggleOwnerMic() }
         panelModel.onVoiceClarify = { [weak self] in self?.toggleVoiceClarify() }
+        panelModel.onTogglePause = { [weak self] in self?.togglePause() }
     }
 
     /// ⇧⌘M (в сессии) / ⌃⌥M или кнопка «Микрофон» в оверлее: Copilot перестаёт слушать микрофон владельца и снова слушает (COPILOT-18).
@@ -983,6 +1003,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⇧⌘U (в сессии) / ⌃⌥U или кнопка: взвести («следующая моя фраза уточняет вопрос») или отменить. Выключенный микрофон не включается молча.
     private func toggleVoiceClarify() {
+        guard pauseAllows(.voiceClarify, name: "voiceClarify") else { return }
         guard liveSession.isActive, liveSession.config.type != .mock, !testCall.active, !testCallOnly,
               listening.ownerMicSwitchAvailable else {
             Log.app.info("voice clarify ignored: no call session")
@@ -1026,24 +1047,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌃⌥A или пункт меню «Сейчас отвечаю я» (самопроверка, COPILOT-06/07).
     private func toggleOwnerAnswering() {
+        guard pauseAllows(.ownerAnswer, name: "ownerAnswer") else { return }
         if !listening.toggleOwnerAnswering() { Log.app.info("owner answer ignored: not self-test source") }
         refreshUI()
     }
 
     /// ⌃⌥S — снимок задачи → сильная модель (без ключа Anthropic — Gemini), S-06.
     private func takeScreenshot() {
+        guard pauseAllows(.screenshot, name: "screenshot") else { return }
+        screenshotTask?.cancel()
         let settings = model.settings
         let secrets = model.secrets
         let language = listening.transcript.last?.language ?? settings.language.whisperCode
         panel.show()
-        Task {
+        screenshotTask = Task { [weak self] in
+            guard let self else { return }
             do {
                 let started = TurnController.now()
                 let jpeg = try await ScreenshotService.captureDisplayUnderCursor()
+                // COPILOT-21 R-03: пауза (или новый снимок) отменила задачу — ничего не уходит.
+                guard !Task.isCancelled, self.pauseAllows(.screenshot, name: "screenshot") else { return }
                 Log.metrics.notice("screenshot_captured bytes=\(jpeg.count) ms=\(Int(TurnController.now() - started))")
                 let chain = await Task.detached {
                     ChainFactory.strong(settings: settings, secrets: secrets, providers: ChainFactory.providers(), fallbackToGemini: true)
                 }.value
+                guard !Task.isCancelled, self.pauseAllows(.screenshot, name: "screenshot") else { return }
                 guard let chain else {
                     screenshotFailed("Нет ключа ни для сильной модели, ни для Gemini")
                     return
@@ -1053,6 +1081,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 screenshotFailed(L("Скриншот не получился: %@", "\(error)"))
             }
         }
+    }
+
+    private var screenshotTask: Task<Void, Never>?
+
+    /// COPILOT-21 R-02: можно ли действие сейчас; на паузе — запись `pause_blocked` без текста.
+    private func pauseAllows(_ action: PauseGate.Action, name: String? = nil) -> Bool {
+        if PauseGate.allows(action, paused: listening.isPaused) { return true }
+        Log.app.info("pause_blocked action=\(name ?? "\(action)", privacy: .public)")
+        return false
     }
 
     /// Ошибка скриншота — в истории ответов отдельным вопросом с причиной, слушание не прерывается.
@@ -1068,12 +1105,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func togglePause() {
         guard liveSession.isActive else { return }   // без сессии ставить на паузу нечего (COPILOT-09 R-02)
-        let pausing = listening.phase == .listening
+        guard listening.phase == .listening || listening.phase == .paused else { return }   // ошибка/нет доступа/ожидание: переключать нечего
+        let pausing = !listening.isPaused
         listening.togglePause()
+        sessions.pauseChanged(paused: pausing)
+        interviewer.pauseChanged()   // R-04: страница собеседования замолкает, вопрос не запрашивается
         if pausing {
             // S-08: при паузе ничего не отправляется — текущая генерация отменяется.
             answers.cancel()
-            turns.stop()
+            turns.stop()          // также отменяет запись голосового вопроса, распознавание и накопленное детектором (R-03)
+            screenshotTask?.cancel()
+            screenshotTask = nil
+            resetVoiceClarify()   // Q1: «Уточнение голосом» на паузе снимается
+            panelModel.voiceNotice = nil
+            voiceStateChanged()
         } else if !testCall.active && !testCallOnly {
             turns.start()
         }
@@ -1081,6 +1126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handle(_ action: MenuAction) {
         if (testCall.active || testCallOnly) && [.answerNow, .screenshot].contains(action) { return }
+        switch action {
+        case .answerNow: if !pauseAllows(.answerNow, name: "answerNow") { return }
+        case .screenshot: if !pauseAllows(.screenshot, name: "screenshot") { return }
+        case .ownerAnswer: if !pauseAllows(.ownerAnswer, name: "ownerAnswer") { return }
+        default: break
+        }
         switch action {
         case .practice:
             guard !interviewer.active, liveSession.phase != .ending,

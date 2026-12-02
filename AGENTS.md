@@ -193,6 +193,7 @@ Settings: UserDefaults domain `com.itmax04.interviewcopilot`, key `settings.v1`.
   The owner's global web-frontend rules (21st.dev, DESIGN.md, …) do **not** apply to this native app.
 - **Logging.** `Log.<category>` (`audio`, `stt`, `turns`, `llm`, `metrics`, `app`). Log events, numbers and model IDs only —
   never utterance text, answers or keys. Provider error messages are passed through `SSE.redactIdentifiers`.
+  Pause (COPILOT-21): `pause_blocked action=<action>` (`App`, `Log.app`) when a paused gate refuses a hotkey or menu action.
 - **Persistence compatibility.** New fields in stored JSON (`SessionRecord`, settings) must be optional or decoded with
   `decodeIfPresent` / defaults: old files must keep loading.
 - **Comments.** Source comments are mostly Russian (the owner's language) and reference requirement IDs such as
@@ -275,6 +276,7 @@ by the owner's decision. Task index: `docs/ARCHITECTURE.md` §9.
 | Turn | A completed question from the other side, produced by `TurnDetector`. A question cut off by a pause is **glued**: the continuation keeps the `Turn.id` (`isContinuation`), the hint is rebuilt, and Whisper pass / question audio work per part |
 | Voice question | A question collected from the call by hotkey ⌃⌥V (`VoiceQuestionCollector`): recognised as a whole, edited in the chat field or sent at once; no automatic hint while recording |
 | Phrase answer | A click on a sentence of the expanded transcript: a new «Фраза: …» version of the shown question answering only that sentence |
+| Pause | Overlay «Пауза» (⌃⌥P): nothing is captured, transcribed or sent to a model until «Продолжить». Hints already shown stay. Model paths are blocked by `PauseGate`; the time is kept as a `PausedInterval`. Mock interviewer is silent (`state.paused`) |
 | Hint | A generated answer shown in the overlay |
 | Bank / card | The owner's prepared questions with answers (`questions.yaml`) |
 | Profile | Résumé, facts, job, instructions, materials and questions for one job search |

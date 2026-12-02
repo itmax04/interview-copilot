@@ -830,11 +830,14 @@ final class AnswerController {
         onEndGlue?()
         let secrets = model.secrets
         let providers = self.providers
+        let requestID = activeGenerationID   // COPILOT-21: пауза/отмена (`bumpGeneration`) отменяет и этот ещё не начатый запрос
         Task { [weak self] in
             let chain = await Task.detached {
                 ChainFactory.strong(settings: settings, secrets: secrets, providers: providers, fallbackToGemini: false)
             }.value
+            guard self?.activeGenerationID == requestID else { return }
             let memory = await self?.memoryContext(for: turn.text, turnID: turn.id) ?? MemoryContext()
+            guard self?.activeGenerationID == requestID else { return }
             self?.askStrongModel(turn: turn, settings: settings, chain: chain, memory: memory)
         }
     }

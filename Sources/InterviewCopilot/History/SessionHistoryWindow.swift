@@ -504,7 +504,8 @@ struct SessionDetail: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     let q = search.trimmingCharacters(in: .whitespaces).lowercased()
                     let lines = session.timeline.filter { line in
-                        line.speaker == .micOff ? (speaker != .interviewer && q.isEmpty) : ((showHints || line.speaker != .hint)
+                        line.speaker == .paused ? q.isEmpty
+                        : line.speaker == .micOff ? (speaker != .interviewer && q.isEmpty) : ((showHints || line.speaker != .hint)
                             && (speaker == nil || line.speaker == speaker || (line.speaker == .hint && speaker == nil))
                             && (q.isEmpty || line.text.lowercased().contains(q)))
                     }
@@ -599,7 +600,14 @@ private struct TranscriptBubble: View {
     @State private var open = false
 
     var body: some View {
-        if line.speaker == .micOff {
+        if line.speaker == .paused {
+            // COPILOT-21 D5: отрезок паузы — звук не слушался, а не «молчание».
+            Label(L("Пауза · %@ — звук не слушался", line.mutedRange), systemImage: "pause.fill")
+                .font(.system(size: 12)).foregroundStyle(IC.amber)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(IC.amber.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityElement(children: .combine)
+        } else if line.speaker == .micOff {
             // COPILOT-18 D7: пауза в записи ваших слов — не «вы молчали».
             Label(L("Микрофон выключен в Copilot · %@ — ваши слова не записывались", line.mutedRange), systemImage: "mic.slash.fill")
                 .font(.system(size: 12)).foregroundStyle(IC.red)

@@ -588,7 +588,7 @@ final class ListeningController {
 
     func beginTestCallCapture(_ source: AudioSourceSetting) async {
         if testSource == nil {
-            pausedBeforeTest = phase == .paused
+            pausedBeforeTest = isPaused
             standbyBeforeTest = phase == .standby
             transcriptBeforeTest = transcript
             transcript = []
@@ -732,6 +732,10 @@ final class ListeningController {
         updateCapture(restart: true)
     }
 
+    /// COPILOT-21: пауза включена с момента нажатия до момента возобновления; между нажатием «Продолжить» и запуском захвата фаза ещё `.paused`.
+    private var resuming = false
+    var isPaused: Bool { phase == .paused && !resuming }
+
     func togglePause() {
         switch phase {
         case .listening:
@@ -742,8 +746,16 @@ final class ListeningController {
             setPhase(.paused)
             updateCapture(restart: false)
         case .paused:
-            captureWanted = true
-            updateCapture(restart: true)
+            // Фаза меняется только когда захват запустился; решение «пауза или нет» принимается сразу (`isPaused`).
+            if resuming {
+                resuming = false
+                captureWanted = false
+                updateCapture(restart: false)
+            } else {
+                resuming = true
+                captureWanted = true
+                updateCapture(restart: true)
+            }
         default:
             break
         }
@@ -1287,6 +1299,7 @@ final class ListeningController {
     private func setPhase(_ new: Phase) {
         guard phase != new else { return }
         phase = new
+        if new != .paused { resuming = false }
         transcriber?.setPaused(new != .listening)
         if new != .listening { resetOwnerAnswer() }
         // Гасим до `onChange`: он перерисовывает и скрытую панель, а отдельный кадр уровней скрытая панель пропускает —

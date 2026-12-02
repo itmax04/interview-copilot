@@ -198,7 +198,9 @@ private struct TaskChip: View {
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(ICDark.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                     }
                     .buttonStyle(.plain)
-                    .help("Снимок в течение 30 с — к этой же задаче")
+                    .disabled(!model.allows(.screenshot))
+                    .opacity(model.allows(.screenshot) ? 1 : 0.4)
+                    .help(model.help(.screenshot, L("Снимок в течение 30 с — к этой же задаче")))
                 }
                 Spacer(minLength: 0)
             }
@@ -230,6 +232,11 @@ private struct Toolbar: View {
             LevelWave(level: model.micLevel, icon: "mic.fill", label: "Микрофон", silent: false)
             LevelWave(level: model.callLevel, icon: "speaker.wave.2.fill", label: "Звук звонка", silent: model.callSilentSeconds != nil)
             Spacer(minLength: 2)
+            if model.pauseAvailable {
+                IconButton(symbol: model.paused ? "play.fill" : "pause.fill",
+                           label: "\(model.paused ? L("Продолжить") : L("Пауза")) \(model.hotkey(.togglePause))") { model.onTogglePause?() }
+                    .foregroundStyle(model.paused ? AnyShapeStyle(IC.amber) : AnyShapeStyle(.foreground))
+            }
             ForEach([("doc", "Ответ", HotkeyAction.answerNow), ("crop", "Скриншот", .screenshot), ("bubble.left", "Чат", .chat)], id: \.1) { icon, title, action in
                 if action == .chat, model.ownerMicAvailable {
                     IconButton(symbol: model.ownerMicOff ? "mic.slash.fill" : "mic.fill",
@@ -238,16 +245,18 @@ private struct Toolbar: View {
                 }
                 if action == .chat, model.ownerMicAvailable, !model.ownerMicOff {
                     IconButton(symbol: model.voiceClarifyArmed ? "waveform" : "mic.badge.plus",
-                               label: "\(model.voiceClarifyArmed ? "Говорите…" : "Уточнить голосом") \(model.hotkey(.voiceClarify))") { model.onVoiceClarify?() }
+                               label: "\(model.voiceClarifyArmed ? "Говорите…" : "Уточнить голосом") \(model.hotkey(.voiceClarify))", blockedHelp: L("На паузе")) { model.onVoiceClarify?() }
+                        .disabled(!model.allows(.voiceClarify))
                         .foregroundStyle(model.voiceClarifyArmed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
                 }
-                IconButton(symbol: icon, label: "\(title) \(model.hotkey(action))") {
+                IconButton(symbol: icon, label: "\(title) \(model.hotkey(action))", blockedHelp: L("На паузе")) {
                     switch action {
                     case .answerNow: model.onAnswerNow?()
                     case .screenshot: model.onScreenshot?()
                     default: model.onToggleChat?()
                     }
                 }
+                .disabled(action == .answerNow ? !model.allows(.answerNow) : action == .screenshot ? !model.allows(.screenshot) : false)
             }
             if let timer = model.sessionTimer {
                 Text(timer).font(.system(size: model.fontSize - 2, weight: .medium).monospacedDigit()).lineLimit(1).fixedSize()
@@ -301,34 +310,57 @@ private struct Toolbar: View {
                     .accessibilityHint("Приложение перестанет слушать")
                 }
             }
+            if model.sessionActive && model.paused && !model.collapsed {
+                // COPILOT-21 R-01: строка статуса «Пауза» (в сессии пилюли статуса нет). Цвет не единственный признак — текст и кнопка «Продолжить».
+                HStack { ICStatusPill(text: "Пауза", color: IC.amber, size: max(10, model.fontSize - 3)); Spacer(minLength: 0) }
+                    .accessibilityElement(children: .combine)
+            }
             if model.sessionActive && !model.collapsed {
-                HStack(spacing: 6) {
-                    ICOverlayButton(title: "Ответ", icon: "doc", keys: model.hotkey(.answerNow), size: model.fontSize) { model.onAnswerNow?() }
-                        .help("Ответить на последнюю реплику сейчас")
-                    ICOverlayButton(title: "Скриншот", icon: "crop", keys: model.hotkey(.screenshot), size: model.fontSize) { model.onScreenshot?() }
-                        .help("Снимок экрана с задачей → решение")
-                    if model.ownerMicAvailable {
-                        ICOverlayButton(title: model.ownerMicOff ? "Микрофон выкл." : "Микрофон", icon: model.ownerMicOff ? "mic.slash.fill" : "mic.fill",
-                                        keys: model.hotkey(.toggleMic), size: model.fontSize, alert: model.ownerMicOff) { model.onToggleOwnerMic?() }
-                            .help(model.ownerMicOff ? "Микрофон выключен только для Copilot. Нажмите, чтобы включить снова"
-                                  : "Выключить микрофон для Copilot: он не будет слушать вас. Встреча вас по-прежнему слышит")
-                    }
-                    // D9: при выключенном микрофоне кнопки нет — уточнять нечем, а пять кнопок не помещаются в узкий оверлей.
-                    if model.ownerMicAvailable, !model.ownerMicOff {
-                        ICOverlayButton(title: model.voiceClarifyArmed ? "Говорите…" : "Уточнить", icon: model.voiceClarifyArmed ? "waveform" : "mic.badge.plus",
-                                        keys: model.hotkey(.voiceClarify), size: model.fontSize, armed: model.voiceClarifyArmed) { model.onVoiceClarify?() }
-                            .help(model.voiceClarifyArmed ? "Следующая ваша фраза уточнит вопрос. Нажмите ещё раз, чтобы отменить"
-                                  : "Одна следующая ваша фраза уточнит текущий вопрос (подсказка «с вашего голоса»)")
-                    }
-                    ICOverlayButton(title: "Чат", icon: "bubble.left", keys: model.hotkey(.chat), size: model.fontSize) { model.onToggleChat?() }
-                        .help("Вопрос текстом или уточнение ответа")
-                    if model.selfTest {
-                        ICOverlayButton(title: model.ownerAnswering ? "Конец" : "Я отвечаю", icon: "person.wave.2",
-                                        keys: model.hotkey(.ownerAnswer), size: model.fontSize) { model.onOwnerAnswer?() }
-                    }
-                }
+                actionRow
             }
         }
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 6) {
+            ICOverlayButton(title: "Ответ", icon: "doc", keys: model.hotkey(.answerNow), size: model.fontSize) { model.onAnswerNow?() }
+                .disabled(!model.allows(.answerNow))
+                .help(model.help(.answerNow, L("Ответить на последнюю реплику сейчас")))
+            ICOverlayButton(title: "Скриншот", icon: "crop", keys: model.hotkey(.screenshot), size: model.fontSize) { model.onScreenshot?() }
+                .disabled(!model.allows(.screenshot))
+                .help(model.help(.screenshot, L("Снимок экрана с задачей → решение")))
+            if model.pauseAvailable {
+                ICOverlayButton(title: model.paused ? "Продолжить" : "Пауза", icon: model.paused ? "play.fill" : "pause.fill",
+                                keys: nil, size: model.fontSize, amber: model.paused) { model.onTogglePause?() }
+                    .help(L("%@ (%@)", model.paused ? L("Продолжить слушать") : L("Пауза: ничего не слушать и не отправлять"), model.hotkey(.togglePause)))
+                    .accessibilityLabel(L("%@, %@", model.paused ? L("Продолжить") : L("Пауза"), model.hotkey(.togglePause)))
+                    .accessibilityHint(model.paused ? L("Приложение снова начнёт слушать звонок") : L("Приложение перестанет слушать звонок и отправлять запросы модели"))
+                    .accessibilityAddTraits(model.paused ? .isSelected : [])
+            }
+            if model.ownerMicAvailable {
+                ICOverlayButton(title: model.ownerMicOff ? "Микрофон выкл." : "Микрофон", icon: model.ownerMicOff ? "mic.slash.fill" : "mic.fill",
+                                keys: model.hotkey(.toggleMic), size: model.fontSize, alert: model.ownerMicOff) { model.onToggleOwnerMic?() }
+                    .help(model.ownerMicOff ? "Микрофон выключен только для Copilot. Нажмите, чтобы включить снова"
+                          : "Выключить микрофон для Copilot: он не будет слушать вас. Встреча вас по-прежнему слышит")
+            }
+            // D9: при выключенном микрофоне кнопки нет — уточнять нечем, а пять кнопок не помещаются в узкий оверлей.
+            if model.ownerMicAvailable, !model.ownerMicOff {
+                ICOverlayButton(title: model.voiceClarifyArmed ? "Говорите…" : "Уточнить", icon: model.voiceClarifyArmed ? "waveform" : "mic.badge.plus",
+                                keys: model.hotkey(.voiceClarify), size: model.fontSize, armed: model.voiceClarifyArmed) { model.onVoiceClarify?() }
+                    .disabled(!model.allows(.voiceClarify))
+                    .help(!model.allows(.voiceClarify) ? L("На паузе") : model.voiceClarifyArmed ? "Следующая ваша фраза уточнит вопрос. Нажмите ещё раз, чтобы отменить"
+                          : "Одна следующая ваша фраза уточнит текущий вопрос (подсказка «с вашего голоса»)")
+            }
+            ICOverlayButton(title: "Чат", icon: "bubble.left", keys: model.hotkey(.chat), size: model.fontSize) { model.onToggleChat?() }
+                .help("Вопрос текстом или уточнение ответа")
+            if model.selfTest {
+                ICOverlayButton(title: model.ownerAnswering ? "Конец" : "Я отвечаю", icon: "person.wave.2",
+                                keys: model.hotkey(.ownerAnswer), size: model.fontSize) { model.onOwnerAnswer?() }
+                    .disabled(!model.allows(.ownerAnswer) && !model.ownerAnswering)
+                    .help(model.help(.ownerAnswer, L("Я отвечаю")))
+            }
+        }
+
     }
 
     private var statusText: String {
@@ -356,14 +388,18 @@ private struct Toolbar: View {
 private struct IconButton: View {
     let symbol: String
     let label: String
+    /// Подсказка, пока кнопка выключена (COPILOT-21: «На паузе»).
+    var blockedHelp: String? = nil
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 26, height: 26)
                 .background(ICDark.raised, in: Circle())
+                .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
-        .help(label)
+        .help(isEnabled ? label : blockedHelp ?? label)
         .accessibilityLabel(label)
     }
 }
@@ -605,6 +641,9 @@ private struct TranscriptLineView: View {
                 }
             }
             .buttonStyle(.plain)
+            .disabled(!model.allows(.phraseClick))
+            .opacity(model.allows(.phraseClick) ? 1 : 0.6)
+            .help(model.allows(.phraseClick) ? L("Ответить на эту фразу") : L("На паузе"))
             .accessibilityLabel("Игнорировано, \(reason): \(line.text). Ответить")
         } else {
             // Предварительный текст (COPILOT-15 R-04) — приглушённо; без анимации, Reduce Motion не затрагивается.
@@ -638,7 +677,7 @@ private struct PhraseRow: View {
         .buttonStyle(.plain)
         .disabled(!model.phraseClickEnabled)
         .onHover { hover = $0 }
-        .help("Ответить на эту фразу")
+        .help(model.paused ? L("На паузе") : L("Ответить на эту фразу"))
         .accessibilityLabel(L("Ответить на фразу: %@", text))
     }
 }
@@ -756,7 +795,9 @@ private struct ChatField: View {
                             .background(IC.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
-                    .disabled(model.chatText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(model.chatText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chatAllowed)
+                    .opacity(chatAllowed ? 1 : 0.4)
+                    .help(chatAllowed ? L("Отправить") : L("На паузе"))
                     .accessibilityLabel("Отправить")
                 }
             }
@@ -789,21 +830,31 @@ private struct ChatField: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(enabled ? L("Голосовой ввод (%@)", model.hotkey(.voiceQuestion)) : L("Голосовой ввод недоступен: звонок сейчас не слушается"))
+        .help(model.paused ? L("На паузе") : enabled ? L("Голосовой ввод (%@)", model.hotkey(.voiceQuestion)) : L("Голосовой ввод недоступен: звонок сейчас не слушается"))
         .accessibilityLabel(L("Голосовой ввод вопроса"))
     }
 
-    private var placeholder: String {
+    /// COPILOT-21 R-02: на паузе вопрос и уточнение заблокированы, заметка «На всю сессию» — нет.
+    private var chatAllowed: Bool {
         switch model.chatMode {
-        case .question: "Вопрос текстом — ответ как на голосовой"
-        case .refine: "Как поправить ответ: «короче», «без Kafka», «пример кода»"
-        case .session: "Указание до конца сессии: «отвечай по-английски»"
+        case .question: model.allows(.chatQuestion)
+        case .refine: model.allows(.chatRefine)
+        case .session: model.allows(.chatNote)
+        }
+    }
+
+    private var placeholder: String {
+        if !chatAllowed { return L("На паузе: вопрос и уточнение недоступны, указание «На всю сессию» можно") }
+        switch model.chatMode {
+        case .question: return "Вопрос текстом — ответ как на голосовой"
+        case .refine: return "Как поправить ответ: «короче», «без Kafka», «пример кода»"
+        case .session: return "Указание до конца сессии: «отвечай по-английски»"
         }
     }
 
     private func submit() {
         let text = model.chatText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, chatAllowed else { return }
         model.onChatSubmit?(text, model.chatMode)
         model.chatText = ""
     }

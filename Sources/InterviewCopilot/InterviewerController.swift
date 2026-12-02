@@ -42,6 +42,9 @@ final class InterviewerController {
     private var playbackStarted = false
     private var answer: AnswerCapture?
     private var errorText: String?
+    /// COPILOT-21: a question request was cancelled by the pause and must be repeated on resume.
+    private var generationInterrupted = false
+    private var paused: Bool { listening.isPaused }
 
     var onBegin: (() -> Void)?
     var onEnd: (() -> Void)?
@@ -109,7 +112,7 @@ final class InterviewerController {
     }
 
     private func resetSession() {
-        generation?.cancel(); generation = nil
+        generation?.cancel(); generation = nil; generationInterrupted = false
         stage = .setup; history = []; records = []; question = nil; trial = nil; answer = nil
         playbackStarted = false; errorText = nil
     }
@@ -193,6 +196,9 @@ final class InterviewerController {
 
     private func tick() {
         let now = Self.now()
+        if Date().timeIntervalSince(lastContact) > 90 { close(); return }
+        // COPILOT-21: на паузе сессия стоит — ни таймауты вопроса, ни автозавершение ответа не идут.
+        if paused { return }
         switch stage {
         case .speaking:
             trial?.tick(at: Date().timeIntervalSinceReferenceDate)
@@ -207,7 +213,36 @@ final class InterviewerController {
         default:
             break
         }
-        if Date().timeIntervalSince(lastContact) > 90 { close() }
+    }
+
+    /// COPILOT-21 R-04: вызывается из `App.togglePause` после смены фазы слушания.
+    func pauseChanged() {
+        guard active else { return }
+        if paused {
+            // Запрос следующего вопроса отменяется; синтез речи тоже (он часть той же задачи).
+            if stage == .thinking, generation != nil { generationInterrupted = true }
+            generation?.cancel(); generation = nil
+            Log.app.info("interviewer paused stage=\(self.stage.rawValue, privacy: .public)")
+            return
+        }
+        let action = InterviewerPause.resumeAction(stage: stage.rawValue, generationInterrupted: generationInterrupted)
+        generationInterrupted = false
+        switch action {
+        case .none:
+            break
+        case .requestQuestion:
+            nextQuestion()
+        case .replayQuestion:
+            // Прерванный вопрос повторяется с начала: страница проиграет его заново, проверка слов — с нуля.
+            if let q = question {
+                let clip = TestCallClip(id: q.id, language: language, title: L("Вопрос %@", "\(history.count + 1)"), text: q.text, file: "")
+                listening.resetTestCallPhrase()
+                trial = TestCallTrial(clip: clip)
+            }
+        case .restartAnswerSilence:
+            answer?.restartSilence(at: Self.now())
+        }
+        Log.app.info("interviewer resumed action=\(String(describing: action), privacy: .public)")
     }
 
     private func begin(language: String, count: Int, autoFinish: Double) {
@@ -221,6 +256,7 @@ final class InterviewerController {
     private func nextQuestion() {
         stage = .thinking
         question = nil; trial = nil; answer = nil; playbackStarted = false; errorText = nil
+        if paused { generationInterrupted = true; return }   // COPILOT-21: на паузе вопрос не запрашивается
         listening.setInterviewRoute(.call)
         var settings = model.settings
         // Вопрос интервьюера не срочный, в отличие от подсказки: перегруженной модели даём больше времени на первый токен.
@@ -303,6 +339,7 @@ final class InterviewerController {
     }
 
     private func fail(_ text: String) {
+        generationInterrupted = false
         errorText = text
         stage = .failed
         Log.app.error("interviewer failed: \(text, privacy: .public)")
@@ -348,6 +385,7 @@ final class InterviewerController {
         let stage: Stage; let language: String; let count: Int; let autoFinish: Double; let index: Int
         let current: Current?; let answer: Answering?; let error: String?; let turns: [InterviewTurnRecord]
         let models: String
+        let paused: Bool
     }
 
     private func state() -> LocalHTTPResponse {
@@ -355,11 +393,11 @@ final class InterviewerController {
         if opening { status = message }
         else if listening.phase == .noPermission { status = "Разрешите «Запись экрана и системного аудио» для Interview Copilot в настройках Mac и откройте собеседование снова." }
         else if case .error(let error) = listening.phase { status = L("Захват звука: %@", "\(error)") }
-        else if listening.phase == .paused { status = "Слушание на паузе. Возобновите его в меню приложения." }
+        else if paused { status = "Слушание на паузе. Возобновите его в меню приложения." }
         else if !listening.recognitionReady { status = listening.sttStatus }
         else { status = message }
         let current = question.map { q in
-            Current(id: q.id, index: history.count + 1, text: q.text, audio: stage == .speaking,
+            Current(id: q.id, index: history.count + 1, text: q.text, audio: InterviewerPause.audioPlays(speaking: stage == .speaking, paused: paused),
                     heard: trial?.text ?? records.first(where: { $0.id == q.id })?.heard ?? "", partial: trial?.partial ?? "")
         }
         let answering = answer.map { Answering(text: $0.text, partial: $0.partial, speech: $0.hasSpeech, finishing: stage == .finishing) }
@@ -368,7 +406,7 @@ final class InterviewerController {
                                 levelDB: listening.levelDB, stage: stage, language: language, count: questionCount,
                                 autoFinish: autoFinishSeconds, index: history.count + (stage == .finished ? 0 : 1),
                                 current: current, answer: answering, error: errorText, turns: records,
-                                models: model.settings.chain.map(\.displayName).joined(separator: " → "))
+                                models: model.settings.chain.map(\.displayName).joined(separator: " → "), paused: paused)
         return LocalHTTPResponse(body: (try? JSONEncoder().encode(snapshot)) ?? Data())
     }
 
@@ -393,12 +431,14 @@ final class InterviewerController {
         } else {
             switch path {
             case "start":
+                guard !paused else { return .error(409, "Слушание на паузе") }
                 guard !opening, listening.recognitionReady else { return .error(409, "Дождитесь готовности распознавания") }
                 if stage == .setup, let problem = errorText { return .error(409, problem) }
                 begin(language: query["lang"] ?? "ru", count: Int(query["count"] ?? "") ?? 6,
                       autoFinish: Double(query["auto"] ?? "") ?? 3)
                 return state()
             case "replay":
+                guard !paused else { return .error(409, "Слушание на паузе") }
                 guard stage == .speaking, query["id"] == question?.id, let trial, !trial.playbackEnded else {
                     return .error(409, "Вопрос уже изменился")
                 }
@@ -406,16 +446,19 @@ final class InterviewerController {
                 self.trial = TestCallTrial(clip: trial.clip)
                 return state()
             case "ended":
+                guard !paused else { return .error(409, "Слушание на паузе") }
                 guard stage == .speaking, query["id"] == question?.id else { return .error(409, "Вопрос уже изменился") }
                 trial?.endPlayback(at: Date().timeIntervalSinceReferenceDate)
                 return state()
             case "answered":
+                guard !paused else { return .error(409, "Слушание на паузе") }
                 guard stage == .answering else { return .error(409, "Сейчас не время ответа") }
                 answer?.requestFinish(at: Self.now())
                 stage = .finishing
                 return state()
             case "retry":
                 // После ошибки модели или синтеза — запросить вопрос заново.
+                guard !paused else { return .error(409, "Слушание на паузе") }
                 guard stage == .failed, history.count < questionCount else { return .error(409, "Нечего повторять") }
                 nextQuestion()
                 return state()
@@ -425,7 +468,7 @@ final class InterviewerController {
                 records[i].correct(text)
                 return state()
             case "stop":
-                generation?.cancel(); generation = nil
+                generation?.cancel(); generation = nil; generationInterrupted = false
                 listening.setInterviewRoute(.call)
                 question = nil; trial = nil; answer = nil
                 stage = records.isEmpty ? .setup : .finished
