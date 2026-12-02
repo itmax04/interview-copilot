@@ -1000,3 +1000,7 @@
 "Нечего записывать: заполните текст" = "Nothing to write: fill in the text";
 "Это действие недоступно для предложения" = "This action is not available for the proposal";
 "Не удалось записать файл: %@" = "Could not write the file: %@";
+"Идёт сессия — повторите после её окончания" = "A session is running — retry after it ends";
+"Модель ответила не в формате переноса — повторите" = "The model replied in the wrong format — retry";
+"Это предложение сейчас нельзя принять" = "This proposal cannot be accepted right now";
+"Профиль, в который переносим, не найден" = "The target profile was not found";

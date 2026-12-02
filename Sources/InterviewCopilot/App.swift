@@ -38,6 +38,10 @@ enum InterviewCopilotMain {
             setvbuf(stdout, nil, _IOLBF, 0)
             exit(SmokeTest.review())
         }
+        if args.contains("--smoke-carryover") {
+            setvbuf(stdout, nil, _IOLBF, 0)
+            exit(SmokeTest.carryover())
+        }
         if args.contains("--smoke-session") {
             setvbuf(stdout, nil, _IOLBF, 0)
             exit(SmokeTest.session())
@@ -127,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var answers = AnswerController(model: model, bank: bank, panel: panelModel)
     private let sessions = SessionController()
     private lazy var reviews = ReviewController(store: sessions.store, model: model, bank: bank)
+    private lazy var carryover = CarryoverController(store: sessions.store, model: model, bank: bank)
     private lazy var historyWindow = SessionHistoryWindowController(sessions: sessions, reviews: reviews)
     private lazy var profileWindow = ProfileWindowController(bank: bank, model: model)
     /// Живая сессия и мастер «Создать сессию» (COPILOT-09).
@@ -421,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             permissionsWindow.show()
         }
         reviews.activeSessionID = { [weak self] in self?.sessions.current?.id }
+        carryover.activeSessionID = { [weak self] in self?.sessions.current?.id }
+        carryover.sessionLive = { [weak self] in self?.liveSession.isActive ?? false }
         setupWorkspace()
         if openInterviewer { handle(MenuAction.aiInterview) }
         if openSettings { workspace.show(.settings) }
