@@ -12,8 +12,8 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 | P-04 bake-off script | DONE | see git log | `scripts/stt-bakeoff.py self-test` PASS (29 checks, below) |
 | P-05 large-v3 model | DONE | see git log | SHA256 verified (below) |
 | P-06 synthetic run | DONE | see git log | `run --synthetic-only` exit 0, 7 candidates ok; two clips cross-checked (below) |
-| H-1 owner scripted reading | WAITING for the owner | — | `collect` NOT RUN (no question audio yet) |
-| P-07 live run, decision | TODO | — | — |
+| H-1 owner scripted reading | Owner reported done 2026-12-02, but NO recordings found on this Mac (see Continuation v2) | — | `collect` NOT RUN (`question-audio/` does not exist) |
+| P-07 live run, decision | BLOCKED — 0 live clips | — | NOT RUN |
 | P-08 apply win (if any) | TODO | — | — |
 | P-09 docs, review, full check | TODO | — | — |
 | H-2 owner decision / live check | TODO | — | — |
@@ -93,3 +93,15 @@ Cross-check with direct `copilot-eval` calls (clip `dense/uk1`, turbo, `--lang u
 
 ## Next
 P-01…P-06 done (tip: P-06 commit). Waiting for H-1: the owner reads `evals/stt-bakeoff/script.json` through Meet (question audio on, retention 90, mic off with ⇧⌘M), then the executor runs `scripts/stt-bakeoff.py collect`, the owner verifies `references.tsv`. After that P-07: `python3 -I scripts/stt-bakeoff.py run --profile <owner profile dir>` and the R-09 decision per language. Expect large-v3 to fail the latency/memory conditions. No push.
+
+## Continuation v2 (2026-12-02)
+Work continued on `feat/copilot-19-stt-bakeoff-v2`, cut from `main` at f3c3c1e (P-01…P-06 are already in `main`). The owner reported H-1 done on 2026-12-02.
+
+### collect check (numbers only)
+- `python3 -I scripts/stt-bakeoff.py collect` → `collect: NOT RUN — question-audio/ does not exist (nothing saved yet)`.
+- `~/Library/Application Support/InterviewCopilot/` has no `question-audio/` and no `stt-bakeoff/`; 0 WAV files in `sessions/` or anywhere in the home folder outside synthetic repo/app-bundle test sets (the 15-file `test-call/audio` sets are synthetic, not live). The newest session file is dated 2026-11-30 12:36, i.e. before the reading.
+- Live clips: 0 of 45 expected (0/15 for ru, uk, en). P-07 NOT RUN; no R-09 decision. No audio was generated or substituted.
+- Likely causes (not verified): the setting «Сохранять аудио вопросов на этом Mac» was off or the build that ran was not one that saves; no call session was running while reading; the owner's voice was treated as echo (spec risk 1); or the session was not ended/saved.
+
+### Next step
+Owner: confirm the setting is on (retention 90), start a call session, read 3 questions from a second device, and check that `question_audio_saved` appears in the log / that `question-audio/` gets files. Then executor runs `collect`, owner verifies `references.tsv` (`verified=yes`), then P-07 `run`.
