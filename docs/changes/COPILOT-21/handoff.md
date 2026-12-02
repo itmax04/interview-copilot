@@ -1,20 +1,21 @@
 # COPILOT-21: Handoff
 
-Branch: `feat/copilot-21-pause-all` (from `feat/copilot-20-mock-carryover` at 07853e6) · Links: [intent.md](intent.md)
+Branch: `feat/copilot-21-pause-all-v2` (from `main` at 0dfced1, after COPILOT-22 and COPILOT-23) · Links: [intent.md](intent.md), [spec.md](spec.md), [plan.md](plan.md)
+The first attempt `feat/copilot-21-pause-all` (intent only, cut before 22 and 23) is left untouched.
 
 ## Status
-Intent drafted (2026-11-30) from the owner brainstorm; decisions D1–D9 recorded; Q1–Q3 open with executor defaults.
+Intent (2026-11-30) copied unchanged. Spec and plan written against current `main` (2026-12-02), status draft. No code changed. Not pushed.
 
 ## Steps
 | Step | What | Commit | Checks |
 |---|---|---|---|
-| Intent | `intent.md` written; CLAUDE.md points to COPILOT-21 | see `git log` | Docs only: build/tests NOT RUN |
+| Intent | `intent.md` copied from the old branch unchanged | see `git log` | Docs only |
+| Spec + plan | `spec.md` (F-1…F-8, R-01…R-10, AC-01…AC-11), `plan.md` (P-01…P-08, H-0, H-1, H-2) | see `git log` | Docs only: build, tests, evals NOT RUN |
 
 ## Executor decisions
-- Branch name `feat/copilot-21-pause-all`.
-- Branched from COPILOT-20 (intent only, Q1–Q4 still open there); COPILOT-19 still waits at H-1. COPILOT-21 does not depend on
-  either.
+- Cut from `main`, not from the old COPILOT-20 chain (same reasoning as COPILOT-23 v2).
+- Q1–Q3 intent defaults kept; extra defaults for H-0: resume re-asks the interrupted mock question; chat mode «Сессия» stays allowed.
+- Paused intervals follow the `MicMutedInterval` pattern (F-6); mock interviewer is silenced through its `state` poll, since the app does not control Chrome's playback (F-5).
 
 ## Next step
-The owner reviews the intent and accepts the Q1–Q3 defaults or changes them; then write `spec.md` with acceptance criteria
-(including a test that no provider request leaves while paused) and `plan.md` with H-checkpoints.
+H-0 — the owner reads spec and plan and answers only what should change (the five defaults in plan.md). Then P-01.
