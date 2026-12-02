@@ -4,7 +4,7 @@ Branch: `feat/copilot-24-exam-answers` (from `main` at 3285200) · Links: [inten
 
 ## Status
 Intent, spec and plan drafted (2026-12-02) from the analysis of the owner's exam session of 2026-12-02 and the owner decisions
-D1 (material is a guide, the model adds its own knowledge) and D2 (every exam answer ends with an example). H-0 accepted (see below); P-01/P-02 done, work continues P-03 → P-04.
+D1 (material is a guide, the model adds its own knowledge) and D2 (every exam answer ends with an example). H-0 accepted (see below); P-01…P-03 done; P-04 scenarios coded, live runs NOT RUN.
 
 ## Steps
 | Step | What | Commit | Checks |
@@ -13,6 +13,18 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 | P-01 | Baseline (see "P-01 baseline" below) | see `git log` | see below |
 | P-02 | `OutputSanityGuard.config(for:)` + `GenerationKind` (`requireUnderstoodLine` off for `refine`); `RefineKind` (`short/detail/example/custom`, `forChip`); `AnswerController.refine(kind:)` → log `refine turn=… quick=… kind=…`, guard config, `AnswerRecord.refine` → `TurnRecord.refine` (optional); chip handler passes `RefineKind.forChip`, chat «Уточнить» → `custom`. Tests: `OutputSanityGuardKindTests` (4), `TurnRecordRefineTests` (1) | see `git log` | `swift build` OK; `swift test` 718 tests PASS; `scripts/run-evals.sh` equal to P-01 (all 7 suites PASS, same numbers) |
 | P-03 | Prompts: exam guide rule (R-01) and example line with labels/exceptions (R-03, follow-ups keep it); interview card/material guide wording (R-02); exam hint `maxTokens ≥ 600` (R-04); `PromptBuilder.quickRefinement(_:exam:)` + `examQuickRefinements` (Короче/Подробнее/Пример exam variants), interview «Пример» leads with the example (R-05); chip handler uses `AnswerController.quickRefinement` (session type). Tests: `ExamAnswerPromptTests` (4) | see `git log` | `swift test` 720 tests PASS (with P-04 tests); evals: see P-01 table, rerun after P-03 below |
+| P-04 (code) | `PromptScenarios.examScenarios` (a)–(f) (synthetic: «позовна давність», «презумпція невинуватості»; `Scenario.followUp` added; `all = base + examScenarios`); `refineGuardIssue` applies the refine guard config to refine scenarios in `--smoke-memory` (AC-07). Tests: `ExamScenarioChecksTests`, counts in `InterviewMemoryTests` (43 scenarios, 7 refine) | see `git log` | `swift test` 720 PASS. **Live exam runs: NOT RUN yet** (next session) |
+
+## P-01 baseline (before any change, `main`-equivalent code, signed app, 2026-12-02)
+- Quick: `swift build` OK; `swift test` — 709 tests in 111 suites PASS.
+- `scripts/run-evals.sh`: turn 36 cases premature 0 / missed 0 PASS; turn-glue 42 cases PASS; bank top1 94.9 % top3 100 % false 0/12 PASS;
+  filter-text 236/236; exam-followup 48/48; memory 8/8 + 0/2; materials found_in_top4 23/24, unrelated_with_fragments 2/8 PASS.
+  After P-02 and after P-03 the same numbers (all PASS).
+- `--smoke-memory 3` (full, 37 scenarios): **104/111**. FAIL (7, model variance, all existing scenarios): «инструкция: язык ответа» #2 (groq),
+  «подстройка ответа владельца: другой язык» #1 (gemini), «указание на сессию важнее профиля» #2 (groq), «стиль: только пункты» #1 #2 #3
+  (gemini, gemini, groq), «стиль: подробный, факты те же» #1 (groq, 69 words < 70). AC-08 comparison: the same scenarios may fail again;
+  anything else failing in P-04's full run is a regression to check. The baseline run did **not** apply the refine guard config.
+  Full per-run log (synthetic data): scratchpad `p01.txt` of the session, not kept in the repo.
 
 ## Evidence from the analysis (numbers only)
 - Session 2026-12-02 21:36–21:45, type `exam`, uk, source «Микрофон Mac»; binary
@@ -39,4 +51,6 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 - **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
 
 ## Next step
-P-01 (baseline), then P-02…P-04 in a new session (standard tier, Sonnet 5.5 medium).
+P-04 live runs: `scripts/build-app.sh`, then `INTERVIEWCOPILOT_SMOKE_ONLY="экзамен" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
+(use `INTERVIEWCOPILOT_SMOKE_FULL=1` to see failing outputs), then the full set ×3 and compare with the P-01 numbers; adjust wording in
+P-03's places (at most two rounds). Then P-05 docs.

@@ -256,10 +256,10 @@ struct PromptScenarioCheckTests {
     }
 
     @Test func scenariosUseNoProfileAndBackReference() {
-        #expect(PromptScenarios.all.count == 37)
+        #expect(PromptScenarios.all.count == 43)  // 37 + 6 экзаменных (COPILOT-24)
         // Сценарии уточнения (COPILOT-09 R-10) — поверх обычного запроса, прежний ответ — данными.
         let refine = PromptScenarios.all.filter { $0.refine != nil }
-        #expect(refine.count == 5)
+        #expect(refine.count == 7)
         #expect(refine.allSatisfy { PromptScenarios.request($0).messages[0].text.contains("<previous_answer>") })
         #expect(PromptScenarios.numbers("з тижня до 2 днів, 1.2 млн, 70 %") == ["2", "1,2", "70"])
         #expect(PromptScenarios.numbers("7 років, `timeout: 30`\n```swift\nlet x = 0\n```") == ["7"])
