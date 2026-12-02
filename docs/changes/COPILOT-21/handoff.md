@@ -76,4 +76,4 @@ Evidence = checks run on this branch HEAD at P-08 plus the earlier step records 
 - Test flake to know: `QuestionRedecoder` «a speculative draft does not wait for Whisper» is load-sensitive; it failed on some earlier runs (P-01, P-02, P-05) and passed on rerun; it did not fail in the P-08 run.
 
 ## Next step
-**P-08 DONE; H-1 skipped by the owner (2026-12-02).** Next: H-2 — owner acceptance with the NOT RUN items above listed as accepted risk. Not pushed; push only with the owner's permission, no merge into `main` without the owner's separate decision. H-1 can still be run later with `dist/InterviewCopilot.app` (plan.md items 1–7).
+H-2 DONE: the owner accepted the result on 2026-12-02 («Принимаю») with the NOT RUN items of the AC table (H-1 skipped). Branch pushed on the owner's request; no PR and no merge into `main` without the owner's separate decision. H-1 can still be run later on a call (plan.md items 1–7).
