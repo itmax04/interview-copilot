@@ -12,6 +12,7 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 | Docs | `intent.md`, `spec.md`, `plan.md`, this handoff | see `git log` | Docs only: build/tests NOT RUN |
 | P-01 | Baseline (see "P-01 baseline" below) | see `git log` | see below |
 | P-02 | `OutputSanityGuard.config(for:)` + `GenerationKind` (`requireUnderstoodLine` off for `refine`); `RefineKind` (`short/detail/example/custom`, `forChip`); `AnswerController.refine(kind:)` → log `refine turn=… quick=… kind=…`, guard config, `AnswerRecord.refine` → `TurnRecord.refine` (optional); chip handler passes `RefineKind.forChip`, chat «Уточнить» → `custom`. Tests: `OutputSanityGuardKindTests` (4), `TurnRecordRefineTests` (1) | see `git log` | `swift build` OK; `swift test` 718 tests PASS; `scripts/run-evals.sh` equal to P-01 (all 7 suites PASS, same numbers) |
+| P-03 | Prompts: exam guide rule (R-01) and example line with labels/exceptions (R-03, follow-ups keep it); interview card/material guide wording (R-02); exam hint `maxTokens ≥ 600` (R-04); `PromptBuilder.quickRefinement(_:exam:)` + `examQuickRefinements` (Короче/Подробнее/Пример exam variants), interview «Пример» leads with the example (R-05); chip handler uses `AnswerController.quickRefinement` (session type). Tests: `ExamAnswerPromptTests` (4) | see `git log` | `swift test` 720 tests PASS (with P-04 tests); evals: see P-01 table, rerun after P-03 below |
 
 ## Evidence from the analysis (numbers only)
 - Session 2026-12-02 21:36–21:45, type `exam`, uk, source «Микрофон Mac»; binary

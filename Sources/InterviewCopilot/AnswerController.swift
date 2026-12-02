@@ -932,6 +932,8 @@ final class AnswerController {
     /// Быстрые уточнения под ответом: подпись → указание модели.
     static var quickRefinements: [String: String] { PromptBuilder.quickRefinements }
 
+    /// Указание для чипа с учётом типа сессии (COPILOT-24 R-05): в экзамене свои варианты; неизвестная подпись — nil.
+    func quickRefinement(_ chip: String) -> String? { PromptBuilder.quickRefinement(chip, exam: isExamCall) }
 
     /// Новая версия показанного ответа по указанию владельца («короче», «без Kafka»). Прежняя версия остаётся.
     func refine(_ instruction: String, label: String? = nil, kind: RefineKind = .custom) {

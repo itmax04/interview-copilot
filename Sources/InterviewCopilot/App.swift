@@ -930,7 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onChatSubmit = { [weak self] text, mode in self?.chatSubmit(text, mode: mode) }
         panelModel.onQuickRefine = { [weak self] chip in
             guard let self, self.pauseAllows(.chatRefine) else { return }
-            self.answers.refine(AnswerController.quickRefinements[chip] ?? chip, label: L(chip).lowercased(), kind: RefineKind.forChip(chip))
+            self.answers.refine(self.answers.quickRefinement(chip) ?? chip, label: L(chip).lowercased(), kind: RefineKind.forChip(chip))
         }
         panelModel.onClearTranscript = { [weak self] in self?.clearTranscript() }
         panelModel.onRetryAnswer = { [weak self] id in
