@@ -30,9 +30,12 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         public var inputTokens: Int?
         public var outputTokens: Int?
         public var at: Date
+        /// Код уточнения (`short`/`detail`/`example`/`custom`) для записей-уточнений; у подсказок и старых файлов — nil (COPILOT-24 R-07).
+        public var refine: String?
 
         public init(id: Int, question: String, answer: String, source: String, model: String?, cardID: String?, forced: Bool,
-                    cardShownMs: Double?, firstTokenMs: Double?, inputTokens: Int?, outputTokens: Int?, at: Date) {
+                    cardShownMs: Double?, firstTokenMs: Double?, inputTokens: Int?, outputTokens: Int?, at: Date, refine: String? = nil) {
+            self.refine = refine
             self.id = id; self.question = question; self.answer = answer; self.source = source; self.model = model
             self.cardID = cardID; self.forced = forced; self.cardShownMs = cardShownMs; self.firstTokenMs = firstTokenMs
             self.inputTokens = inputTokens; self.outputTokens = outputTokens; self.at = at

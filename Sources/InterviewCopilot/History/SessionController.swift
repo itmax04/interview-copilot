@@ -115,7 +115,7 @@ final class SessionController {
         }
         current?.turns.append(.init(id: r.turn.id, question: r.turn.text, answer: r.text, source: r.source, model: r.model,
                                     cardID: r.cardID, forced: r.turn.forced, cardShownMs: r.cardShownMs, firstTokenMs: r.firstTokenMs,
-                                    inputTokens: r.usage?.input, outputTokens: r.usage?.output, at: Date()))
+                                    inputTokens: r.usage?.input, outputTokens: r.usage?.output, at: Date(), refine: r.refine?.rawValue))
         scheduleSave()
     }
 

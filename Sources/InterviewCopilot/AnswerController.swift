@@ -96,6 +96,7 @@ final class AnswerController {
         var firstTokenMs: Double?
         var cardShownMs: Double?
         var usage: TokenUsage?
+        var refine: RefineKind? = nil   // COPILOT-24 R-07
     }
 
     init(model: AppModel, bank: BankController, panel: PanelModel,
@@ -473,10 +474,11 @@ final class AnswerController {
 
     private func generate(turn: Turn, chain: ProviderChain, request: LLMRequest, fallbackTop: [CardScore], slot: Slot,
                           label: String = "generated", genID: UInt64? = nil, expectedLanguage: String? = nil,
-                          retryDepth: Int = 0, onComplete: ((String) -> Void)? = nil) {
+                          retryDepth: Int = 0, refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) {
         let effectiveGenID = genID ?? activeGenerationID
+        // COPILOT-24 R-06: для уточнения строка «❓» не требуется; остальные проверки те же.
         let guardCfg: OutputSanityGuard.Config? = (request.purpose == .hint && retryDepth == 0)
-            ? OutputSanityGuard.Config(expectedLanguage: expectedLanguage, requireUnderstoodLine: true, earlyBufferChars: 90)
+            ? OutputSanityGuard.config(for: refine == nil ? .hint : .refine, expectedLanguage: expectedLanguage)
             : nil
         let onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)?
         if guardCfg != nil {
@@ -498,14 +500,14 @@ final class AnswerController {
                 }
                 self.generate(turn: turn, chain: nextChain, request: retryRequest, fallbackTop: fallbackTop, slot: slot,
                               label: label, genID: effectiveGenID, expectedLanguage: expectedLanguage,
-                              retryDepth: retryDepth + 1, onComplete: onComplete)
+                              retryDepth: retryDepth + 1, refine: refine, onComplete: onComplete)
             }
         } else {
             onReject = nil
         }
         let consume = makeConsumer(turn: turn, purpose: request.purpose, fallbackTop: fallbackTop, slot: slot, label: label,
                                    genID: effectiveGenID, sanityGuard: guardCfg.map { OutputSanityGuard(config: $0) },
-                                   onReject: onReject, onComplete: onComplete)
+                                   onReject: onReject, refine: refine, onComplete: onComplete)
         generation = Task { [weak self] in
             for await event in chain.run(request) {
                 if Task.isCancelled { return }
@@ -537,7 +539,7 @@ final class AnswerController {
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
                               speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
-                              onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
+                              refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
         var text = ""
         var provider: ProviderID?
         var actualModel: String?
@@ -640,7 +642,7 @@ final class AnswerController {
                     Log.metrics.notice("understood_line turn=\(turn.id) state=\(UnderstoodLine.state(text), privacy: .public)")
                     onComplete?(answer)
                     self.onAnswer?(AnswerRecord(turn: turn, source: provider?.rawValue ?? "?", model: actualModel, cardID: nil,
-                                                text: answer, firstTokenMs: firstMs, cardShownMs: nil, usage: usage))
+                                                text: answer, firstTokenMs: firstMs, cardShownMs: nil, usage: usage, refine: refine))
                 }
             case .exhausted(let reason):
                 // S-04: понятная ошибка и «Повторить»; ближайшие карточки — в «нет в базе».
@@ -930,8 +932,9 @@ final class AnswerController {
     /// Быстрые уточнения под ответом: подпись → указание модели.
     static var quickRefinements: [String: String] { PromptBuilder.quickRefinements }
 
+
     /// Новая версия показанного ответа по указанию владельца («короче», «без Kafka»). Прежняя версия остаётся.
-    func refine(_ instruction: String, label: String? = nil) {
+    func refine(_ instruction: String, label: String? = nil, kind: RefineKind = .custom) {
         guard let entry = panel.history.current, let previous = entry.current?.text, !previous.isEmpty else { return }
         onEndGlue?()
         let settings = effectiveSettings
@@ -941,7 +944,7 @@ final class AnswerController {
         guard let version = panel.history.beginVersion(of: entry.id, kind: .refine, instruction: label ?? instruction) else { return }
         let slot = Slot(entry: entry.id, version: version)
         let turn = Turn(id: entry.turnID ?? -1, text: entry.question, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
-        Log.metrics.notice("refine turn=\(turn.id) quick=\(label != nil)")
+        Log.metrics.notice("refine turn=\(turn.id) quick=\(label != nil) kind=\(kind.rawValue, privacy: .public)")
         generation = Task { [weak self] in
             guard let self, self.activeGenerationID == genID else { return }
             let memory = await self.memoryContext(for: entry.question, turnID: entry.turnID)
@@ -950,7 +953,7 @@ final class AnswerController {
                                                previousAnswer: previous, instruction: instruction)
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
-            self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID)
+            self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind)
         }
     }
 

@@ -4,13 +4,14 @@ Branch: `feat/copilot-24-exam-answers` (from `main` at 3285200) · Links: [inten
 
 ## Status
 Intent, spec and plan drafted (2026-12-02) from the analysis of the owner's exam session of 2026-12-02 and the owner decisions
-D1 (material is a guide, the model adds its own knowledge) and D2 (every exam answer ends with an example). Waiting on **H-0**
-(owner review of the executor defaults listed in plan.md). No code changed.
+D1 (material is a guide, the model adds its own knowledge) and D2 (every exam answer ends with an example). H-0 accepted (see below); P-01/P-02 done, work continues P-03 → P-04.
 
 ## Steps
 | Step | What | Commit | Checks |
 |---|---|---|---|
 | Docs | `intent.md`, `spec.md`, `plan.md`, this handoff | see `git log` | Docs only: build/tests NOT RUN |
+| P-01 | Baseline (see "P-01 baseline" below) | see `git log` | see below |
+| P-02 | `OutputSanityGuard.config(for:)` + `GenerationKind` (`requireUnderstoodLine` off for `refine`); `RefineKind` (`short/detail/example/custom`, `forChip`); `AnswerController.refine(kind:)` → log `refine turn=… quick=… kind=…`, guard config, `AnswerRecord.refine` → `TurnRecord.refine` (optional); chip handler passes `RefineKind.forChip`, chat «Уточнить» → `custom`. Tests: `OutputSanityGuardKindTests` (4), `TurnRecordRefineTests` (1) | see `git log` | `swift build` OK; `swift test` 718 tests PASS; `scripts/run-evals.sh` equal to P-01 (all 7 suites PASS, same numbers) |
 
 ## Evidence from the analysis (numbers only)
 - Session 2026-12-02 21:36–21:45, type `exam`, uk, source «Микрофон Mac»; binary
