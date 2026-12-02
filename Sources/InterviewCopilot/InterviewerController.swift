@@ -44,7 +44,7 @@ final class InterviewerController {
     private var errorText: String?
     /// COPILOT-21: a question request was cancelled by the pause and must be repeated on resume.
     private var generationInterrupted = false
-    private var paused: Bool { listening.phase == .paused }
+    private var paused: Bool { listening.isPaused }
 
     var onBegin: (() -> Void)?
     var onEnd: (() -> Void)?

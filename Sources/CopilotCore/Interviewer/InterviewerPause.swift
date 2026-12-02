@@ -13,7 +13,7 @@ public enum InterviewerPause {
         switch stage {
         case "thinking": return generationInterrupted ? .requestQuestion : .none
         case "speaking": return .replayQuestion
-        case "answering": return .restartAnswerSilence
+        case "answering", "finishing": return .restartAnswerSilence
         default: return .none
         }
     }

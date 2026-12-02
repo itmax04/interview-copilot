@@ -111,6 +111,7 @@ struct InterviewerPauseTests {
         #expect(InterviewerPause.resumeAction(stage: "thinking", generationInterrupted: false) == .none)
         #expect(InterviewerPause.resumeAction(stage: "speaking", generationInterrupted: false) == .replayQuestion)
         #expect(InterviewerPause.resumeAction(stage: "answering", generationInterrupted: false) == .restartAnswerSilence)
+        #expect(InterviewerPause.resumeAction(stage: "finishing", generationInterrupted: false) == .restartAnswerSilence)
         #expect(InterviewerPause.resumeAction(stage: "failed", generationInterrupted: true) == .none)
     }
 
@@ -122,5 +123,13 @@ struct InterviewerPauseTests {
         #expect(a.shouldAutoFinish(at: 100, silence: 3))
         a.restartSilence(at: 100)
         #expect(!a.shouldAutoFinish(at: 101, silence: 3))
+    }
+
+    @Test func pausedTimeIsNotFinishWait() {
+        var a = AnswerCapture(startedAt: 0)
+        a.handle(.speechStarted(utterance: 1), at: 1)
+        a.requestFinish(at: 2)
+        a.restartSilence(at: 100)
+        #expect(!a.isComplete(at: 105))
     }
 }

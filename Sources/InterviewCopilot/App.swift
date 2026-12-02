@@ -542,7 +542,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
             && listening.ownerMicSwitchAvailable
         panelModel.pauseAvailable = liveSession.isActive && !testCall.active && !testCallOnly
-        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
+        panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && !listening.isPaused
             && turns.voicePhase == .idle && !turns.voiceDecoding   // F5: во время голосового вопроса клик по фразе не работает
         panelModel.quickProfiles = bank.profiles
         if panelModel.quickProfileID.isEmpty || !bank.profiles.contains(where: { $0.id == panelModel.quickProfileID }) {
@@ -1087,7 +1087,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// COPILOT-21 R-02: можно ли действие сейчас; на паузе — запись `pause_blocked` без текста.
     private func pauseAllows(_ action: PauseGate.Action, name: String? = nil) -> Bool {
-        if PauseGate.allows(action, paused: listening.phase == .paused) { return true }
+        if PauseGate.allows(action, paused: listening.isPaused) { return true }
         Log.app.info("pause_blocked action=\(name ?? "\(action)", privacy: .public)")
         return false
     }
@@ -1105,9 +1105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func togglePause() {
         guard liveSession.isActive else { return }   // без сессии ставить на паузу нечего (COPILOT-09 R-02)
-        let pausing = listening.phase == .listening
+        guard listening.phase == .listening || listening.phase == .paused else { return }   // ошибка/нет доступа/ожидание: переключать нечего
+        let pausing = !listening.isPaused
         listening.togglePause()
-        sessions.pauseChanged(paused: listening.phase == .paused)
+        sessions.pauseChanged(paused: pausing)
         interviewer.pauseChanged()   // R-04: страница собеседования замолкает, вопрос не запрашивается
         if pausing {
             // S-08: при паузе ничего не отправляется — текущая генерация отменяется.
