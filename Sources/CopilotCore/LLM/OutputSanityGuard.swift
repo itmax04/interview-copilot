@@ -40,6 +40,17 @@ public struct OutputSanityGuard: Sendable {
         }
     }
 
+    /// Вид генерации для выбора проверок (COPILOT-24 R-06).
+    public enum GenerationKind: String, Sendable, Equatable {
+        case hint, draft, clarify, refine
+    }
+
+    /// Настройка защиты по виду генерации: уточнение («Подробнее», «Пример», чат) не просит строку «❓» — промпт уточнения
+    /// требует «только новый ответ», и отказ после всего потока давал ~20 с (COPILOT-24 R-06). Остальные проверки те же.
+    public static func config(for kind: GenerationKind, expectedLanguage: String?, earlyBufferChars: Int = 90) -> Config {
+        Config(expectedLanguage: expectedLanguage, requireUnderstoodLine: kind != .refine, earlyBufferChars: earlyBufferChars)
+    }
+
     public var config: Config
 
     public init(config: Config = Config()) {

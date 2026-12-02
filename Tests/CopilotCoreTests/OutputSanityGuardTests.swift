@@ -93,3 +93,35 @@ struct OutputSanityGuardTests {
         #expect(guarder.check(noLine, isFinal: true) == .missingUnderstoodLine)
     }
 }
+
+@Suite("OutputSanityGuard — настройка по виду генерации (COPILOT-24)")
+struct OutputSanityGuardKindTests {
+    private let noUnderstood = "**Приклад:** позов подає позивач.\n- Це нове формулювання відповіді без службової рядка, достатньої довжини."
+
+    @Test func refineDoesNotRequireUnderstoodLineOthersDo() {
+        #expect(OutputSanityGuard.config(for: .refine, expectedLanguage: "uk").requireUnderstoodLine == false)
+        for kind in [OutputSanityGuard.GenerationKind.hint, .draft, .clarify] {
+            #expect(OutputSanityGuard.config(for: kind, expectedLanguage: "uk").requireUnderstoodLine)
+        }
+        #expect(OutputSanityGuard.config(for: .refine, expectedLanguage: "uk").expectedLanguage == "uk")
+    }
+
+    @Test func answerWithoutUnderstoodLinePassesRefineButNotHint() {
+        let refine = OutputSanityGuard(config: OutputSanityGuard.config(for: .refine, expectedLanguage: "uk"))
+        let hint = OutputSanityGuard(config: OutputSanityGuard.config(for: .hint, expectedLanguage: "uk"))
+        #expect(refine.check(noUnderstood, isFinal: true) == nil)
+        #expect(hint.check(noUnderstood, isFinal: true) == .missingUnderstoodLine)
+    }
+
+    @Test func refineStillRejectsBrokenOutput() {
+        let refine = OutputSanityGuard(config: OutputSanityGuard.config(for: .refine, expectedLanguage: "uk"))
+        #expect(refine.check("Це відповідь 你好世界 з ієрогліфами та іншим текстом для перевірки.", isFinal: true) == .foreignScript)
+    }
+
+    @Test func refineKindFromChip() {
+        #expect(RefineKind.forChip("Короче") == .short)
+        #expect(RefineKind.forChip("Подробнее") == .detail)
+        #expect(RefineKind.forChip("Пример") == .example)
+        #expect(RefineKind.forChip("без Kafka") == .custom)
+    }
+}

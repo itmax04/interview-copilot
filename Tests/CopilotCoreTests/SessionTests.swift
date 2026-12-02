@@ -146,3 +146,17 @@ struct SessionTests {
         #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(#"{"id":"y","startedAt":0}"#.utf8)).config == nil)
     }
 }
+
+@Suite("Сессия — код уточнения (COPILOT-24 R-07)")
+struct TurnRecordRefineTests {
+    @Test func refineCodeRoundTripsAndOldFilesDecode() throws {
+        let r = SessionRecord.TurnRecord(id: 1, question: "q", answer: "a", source: "groq", model: nil, cardID: nil, forced: true,
+                                         cardShownMs: nil, firstTokenMs: 900, inputTokens: nil, outputTokens: nil, at: Date(timeIntervalSince1970: 0),
+                                         refine: "example")
+        let back = try JSONDecoder().decode(SessionRecord.TurnRecord.self, from: JSONEncoder().encode(r))
+        #expect(back == r && back.refine == "example")
+        let old = #"{"id":2,"question":"q","answer":"a","source":"bank","forced":false,"at":0}"#
+        let decoded = try JSONDecoder().decode(SessionRecord.TurnRecord.self, from: Data(old.utf8))
+        #expect(decoded.refine == nil)
+    }
+}

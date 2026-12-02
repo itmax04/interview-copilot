@@ -94,3 +94,48 @@ struct UnderstoodLineTests {
         #expect(!PromptScenarios.confirmsPremise("❓ Так, ви працювали з Kafka?\nНі, не працював"))
     }
 }
+
+@Suite("PromptBuilder — материал как ориентир и пример в экзамене (COPILOT-24)")
+struct ExamAnswerPromptTests {
+    private func system(_ type: SessionType) -> String {
+        PromptBuilder.system(profile: PromptScenarios.sampleProfile, redactPII: true, session: SessionPrompt(type: type))
+    }
+
+    @Test func guideRuleReplacesStrictGroundingAC01() {
+        let exam = system(.exam)
+        #expect(!exam.contains("Ground every answer FIRST"))
+        #expect(exam.contains("are a guide") && exam.contains("from your own knowledge"))
+        #expect(exam.contains("NEVER fabricate or guess specific article numbers"))
+        let interview = system(.mock)
+        #expect(!interview.contains("keep its facts and its meaning"))
+        #expect(interview.contains("used as a guide") && interview.contains("expand"))
+    }
+
+    @Test func exampleRuleOnlyInExamAC02() {
+        let exam = system(.exam)
+        #expect(exam.contains("«**Приклад:**»") && exam.contains("«**Пример:**»") && exam.contains("«**Example:**»"))
+        #expect(exam.contains("⚠️") && exam.contains(PromptBuilder.noAnswerMarker))
+        #expect(!system(.mock).contains("**Приклад:**"))
+        #expect(!system(.regular).contains("**Приклад:**"))
+    }
+
+    @Test func examHintHasRoomForTheExampleAC02() {
+        func tokens(_ t: SessionType) -> Int {
+            PromptBuilder.hintRequest(question: "Що таке позовна давність?", transcript: [], cards: [], baseCard: nil, profile: nil,
+                                      redactPII: true, session: SessionPrompt(type: t)).maxTokens
+        }
+        #expect(tokens(.exam) >= 600)
+        #expect(tokens(.mock) == AnswerStyle.standard.maxTokens)
+    }
+
+    @Test func quickRefinementByTypeAC04() {
+        for chip in ["Короче", "Подробнее", "Пример"] {
+            #expect(PromptBuilder.quickRefinement(chip, exam: true) == PromptBuilder.examQuickRefinements[chip])
+            #expect(PromptBuilder.quickRefinement(chip, exam: false) == PromptBuilder.quickRefinements[chip])
+            #expect(PromptBuilder.quickRefinement(chip, exam: true) != PromptBuilder.quickRefinement(chip, exam: false))
+        }
+        #expect(PromptBuilder.quickRefinement("без Kafka", exam: true) == nil)
+        #expect(PromptBuilder.quickRefinement("без Kafka", exam: false) == nil)
+        #expect(PromptBuilder.quickRefinements["Пример"]!.contains("bold first line"))
+    }
+}

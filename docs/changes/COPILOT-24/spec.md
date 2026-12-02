@@ -1,0 +1,50 @@
+# COPILOT-24: Spec
+
+ID: COPILOT-24-spec · Status: **draft** · Version: 1 · Date: 2026-12-02
+Links: [intent.md](intent.md), [plan.md](plan.md), [handoff.md](handoff.md)
+
+## Starting point
+Branch `feat/copilot-24-exam-answers` from `main` at 3285200 (COPILOT-19…23 merged; the build that ran the analysed session was
+`feat/copilot-19-stt-bakeoff-v2` at the same commit). Every fact below was checked in the code of this commit.
+
+| # | Fact | Where | Effect on this task |
+|---|---|---|---|
+| F-1 | `generate` enables `OutputSanityGuard` with `requireUnderstoodLine: true` for every request with `purpose == .hint` and `retryDepth == 0`; the «❓» check runs only on the final text (`isFinal`), so a rejection comes after the whole stream. On rejection: text cleared, «Уточняю ответ…», retry on a chain without the failed provider, guard off | `AnswerController.generate` (≈ 470–505), `OutputSanityGuard.check` | Root cause of the 20 s refinements (D3) |
+| F-2 | `refine` builds `PromptBuilder.refine(hintRequest(…))` — `purpose` stays `.hint`; the refine text ends with "Output only the new answer"; `maxTokens ≥ 800` | `AnswerController.refine` (934), `PromptBuilder.refine` (495) | Refinements go through the F-1 guard |
+| F-3 | Chips call `answers.refine(AnswerController.quickRefinements[chip] ?? chip, label: L(chip).lowercased())`; the chat «Уточнить» mode calls `refine` with free text. `quickRefinements` is one static dictionary, not aware of the session type | `App.swift` (931), `PromptBuilder.quickRefinements` (486) | D4 needs an exam variant; D5 needs the chip code |
+| F-4 | Log: `refine turn=… quick=…`; `SessionStore.TurnRecord` has `forced` but nothing about refinement; `SessionRecord` decodes optional fields with `decodeIfPresent` | `AnswerController.refine` (944), `SessionStore.swift` (19–83) | D5: new optional field |
+| F-5 | Exam system prompt: "Ground every answer FIRST in <materials>, <cards> and <active_topic>. If a prepared card or material excerpt covers the topic, keep its exact norms, terms, definitions, numbers and exceptions accurately"; format from `AnswerStyle.formatRule(subject: "the exact answer")` (standard: bold line + 2–5 bullets, ≤ 80 words); follow-ups: "2–4 bullet points … ONLY"; no-fabrication rule for article numbers | `PromptBuilder.examSystem` (274) | D1, D2 |
+| F-6 | Interview system prompt: a basis card is "the candidate's own prepared answer to a similar question: keep its facts and its meaning, and adapt the wording"; materials: "use their facts, terminology and examples"; technical questions are already answered "from your own expert knowledge" | `PromptBuilder.system` (139–245) | D1 for interview |
+| F-7 | Hint token limit: `AnswerStyle.maxTokens` = 400 (800 for «Подробный»), 800 with owner instructions or an active task | `PromptBuilder.hintRequest` (462), `AnswerStyle` (120) | D2 adds ≈ 40 words; 400 tokens of Ukrainian may cut the example |
+| F-8 | `PromptScenarios` (live `--smoke-memory`) have no exam scenario; `Scenario` already supports `session`, `materials`, `base`, `refine` | `PromptScenarios.swift` | New exam scenarios are cheap to add |
+| F-9 | Panel, memory and copy take the answer through `UnderstoodLine.answer(text)` (drops only the «❓» line) | `UnderstoodLine`, `AnswerController` | A final example line survives into history and memory unchanged |
+
+## Requirements
+| ID | Requirement |
+|---|---|
+| R-01 | **Material is a guide (D1), exam.** Replace the F-5 grounding rule: <materials>, <cards> and <active_topic> set the direction and the key facts of the answer; use their norms, terms, numbers and exceptions accurately and never contradict them, but do not just restate them — add from your own knowledge what makes the answer complete (the reason behind the rule, context, distinctions, typical exceptions). When nothing relevant is given, answer fully from your own knowledge. The no-fabrication rule for article numbers, citations and dates stays unchanged |
+| R-02 | **Material is a guide (D1), interview.** A basis card is the owner's prepared answer used as a guide: keep its facts about the candidate and its main point, and expand it with own knowledge where the question asks more (how, why, trade-offs); never contradict the card's facts and never invent new personal facts beyond what the existing improvisation rules already allow. Materials: same guide wording. The regular-call prompt already says "answer from your own knowledge" and is not changed |
+| R-03 | **Exam example (D2).** Every exam answer ends with one example line: a separate last line that starts with a bold label in the answer language — «**Приклад:**» (uk), «**Пример:**» (ru), «**Example:**» (en) — followed by one or two sentences with a concrete, realistic case that applies the rule just stated. A hypothetical case is phrased as such; the example invents no article numbers, case law or statistics. It is not counted in the format's word limit (limit for it: 40 words). It applies to every exam answer, follow-ups included, except the «—» reply and the «⚠️ Не розчув/Не расслышал» fallback. Label words are produced by the model (prompt text), not added by code |
+| R-04 | **Token limit.** For `session.type == .exam` the hint `maxTokens` is at least 600 (other limits unchanged) |
+| R-05 | **Chips in an exam (D4).** `PromptBuilder` gets a function `quickRefinement(_ chip: String, exam: Bool) -> String?`; `AnswerController.quickRefinements` / the chip handler use it with the current session type. Exam variants: «Короче» — the core in at most two short sentences plus the example line shortened to one sentence; «Подробнее» — up to 150 words of detail and the example line stays last; «Пример» — a **new** example different from the one in the previous answer, as the lead: the bold first line is the case in one sentence, then 2–3 bullets showing how the rule applies to it, no example line at the end. Interview variants are unchanged except «Пример»: the example becomes the bold first line (the owner wants the example first, not as a later bullet) |
+| R-06 | **No rejection of refinements (D3).** A generation started by `refine` (chips and chat «Уточнить») does not require the «❓» line: the guard still runs every other check (scripts, language mix, repetition, gibberish, prompt leak, too short). Implement as a Core function choosing the guard config from the generation kind (testable), used by `generate`. Ordinary hints, drafts and voice clarification keep `requireUnderstoodLine: true` |
+| R-07 | **Chip code (D5).** `refine` gets a `RefineKind` code: `short`, `detail`, `example`, `custom` (chat text). Log line becomes `refine turn=… kind=<code>`; `TurnRecord` gets optional `refine: String?` (the code; nil for non-refinements), written for refinement records and decoded with `decodeIfPresent`; old session files load unchanged. No instruction text is logged or stored |
+| R-08 | **Strings and comments.** No new UI strings are expected; if any appear they follow the localization rule. Source comments reference `COPILOT-24 R-nn` |
+
+## Acceptance criteria
+| ID | Decision | Criterion | How to check |
+|---|---|---|---|
+| AC-01 | D1 | The exam and interview system prompts contain the guide rule (R-01, R-02) and no longer contain "Ground every answer FIRST" / "keep its facts and its meaning"; the no-fabrication rule is still present | `PromptBuilderTests` (new cases) |
+| AC-02 | D2 | The exam system prompt contains the example rule with the three labels and the exceptions; exam `hintRequest.maxTokens ≥ 600`; interview and regular prompts have no example rule | `PromptBuilderTests` |
+| AC-03 | D3 | The guard config for a refinement has `requireUnderstoodLine == false`; for hint, draft and clarification it is `true`; an answer without «❓» passes the refinement guard and is rejected by the hint guard | `OutputSanityGuardTests` (new cases) |
+| AC-04 | D4 | `quickRefinement` returns the exam variants for `exam: true`, the interview variants otherwise; unknown chip → nil (chat text used as is) | `PromptBuilderTests` |
+| AC-05 | D5 | `TurnRecord.refine` round-trips; an old session file without it decodes; the log line has `kind=` and no text | `SessionTests`, review |
+| AC-06 | D2 | **Live exam scenarios** (new in `PromptScenarios`, run with `--smoke-memory 3` filtered by «экзамен»), each passing ≥ 2 of 3 runs on the default chain: (a) uk exam question without material → last line starts with «**Приклад:**»; (b) ru exam question → «**Пример:**» last; (c) exam follow-up («А винятки?») with an active topic → example last; (d) exam with a matching material excerpt → the excerpt's key number/term is present **and** the answer has at least one bullet whose content words are not in the excerpt (own addition, D1) and the example; (e) refine «Пример» in exam → first line contains no definition marker and differs from the previous example; (f) refine «Короче» in exam → ≤ 3 sentences including the example | signed app, `INTERVIEWCOPILOT_SMOKE_ONLY="экзамен" …/InterviewCopilot --smoke-memory 3` |
+| AC-07 | D3 | Live: the refine scenarios' outputs (e, f, and the existing «уточнение: …» ones) pass `OutputSanityGuard` with the refinement config (checked inside the scenario; `--smoke-memory` runs the chain without the app's guard, so the scenario applies it), including runs served by Groq; in H-1 the log has no `output_guard_rejected` for a `refine` turn | smoke run (provider column), H-1 log grep |
+| AC-08 | all | Existing behaviour unchanged: `scripts/run-evals.sh` suites equal the P-01 baseline; existing `--smoke-memory` scenarios not worse than P-01 | eval run, smoke run |
+| AC-09 | all | Full check passes | `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh` |
+| AC-10 | all | **Owner live check H-1** (see plan) | owner |
+
+## Out of scope
+Groq rate limits (429), `gemini-3.8-flash` failures and chain order, the Whisper wait before hints, repeated generations on a glued
+turn, STT errors on terms, the bank-only mode, the strong-model button, prompts of the regular call and the mock interviewer, any push.

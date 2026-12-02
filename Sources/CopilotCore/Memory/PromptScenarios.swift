@@ -21,14 +21,18 @@ public enum PromptScenarios {
         public var refine: (previous: String, instruction: String)? = nil
         /// Подсказку попросил сам владелец (COPILOT-22 R-04).
         public var forced = false
+        /// Доп. вопрос по активной теме (COPILOT-24, экзамен).
+        public var followUp = FollowUpContext()
         /// nil — PASS, иначе причина FAIL.
         public var check: @Sendable (String) -> String?
 
         public init(name: String, question: String, language: String, memory: MemoryContext, profile: Profile? = nil,
                     general: String = "", materials: [MaterialHit] = [], base: BankCard? = nil, session: SessionPrompt? = nil,
                     refine: (previous: String, instruction: String)? = nil, forced: Bool = false,
+                    followUp: FollowUpContext = FollowUpContext(),
                     check: @escaping @Sendable (String) -> String?) {
             self.forced = forced
+            self.followUp = followUp
             self.refine = refine
             self.name = name
             self.question = question
@@ -117,7 +121,97 @@ public enum PromptScenarios {
         PromptBuilder.isNoAnswer(text) ? nil : "ответ вместо «—»: «\(firstLine(text))»"
     }
 
-    public static let all: [Scenario] = [
+    /// Последняя непустая строка ответа без строки «❓».
+    static func lastLine(_ text: String) -> String {
+        UnderstoodLine.answer(text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty } ?? ""
+    }
+
+    /// COPILOT-24 AC-06: ответ экзамена кончается строкой-примером с жирной меткой на языке ответа.
+    static func endsWithExample(_ text: String, label: String) -> String? {
+        let last = lastLine(text).replacingOccurrences(of: "**", with: "").lowercased()
+        guard last.hasPrefix(label) else { return "последняя строка не пример («\(label)»): «\(String(last.prefix(60)))»" }
+        let words = last.split(whereSeparator: { $0.isWhitespace }).count
+        return words >= 6 && words <= 60 ? nil : "строка-пример \(words) слов"
+    }
+
+    /// Предложений в ответе (без строки «❓»); метка «Приклад:» предложением не считается.
+    static func sentenceCount(_ text: String) -> Int {
+        UnderstoodLine.answer(text).replacingOccurrences(of: "**", with: "")
+            .split(whereSeparator: { ".!?…\n".contains($0) }).filter { $0.contains(where: \.isLetter) }.count
+    }
+
+    /// COPILOT-24 AC-07: проверки защиты вывода, как в приложении для уточнения (строка «❓» не требуется).
+    public static func refineGuardIssue(_ s: Scenario, text: String) -> String? {
+        guard s.refine != nil else { return nil }
+        let guarder = OutputSanityGuard(config: OutputSanityGuard.config(for: .refine, expectedLanguage: s.language))
+        return guarder.check(text, isFinal: true).map { "защита вывода: \($0.rawValue)" }
+    }
+
+    static let examLimitation = MaterialHit(source: "civil.md", text: "Загальна позовна давність — три роки (ст. 257 ЦК України). Перебіг починається з дня, коли особа довідалася або могла довідатися про порушення свого права.", score: 0.7)
+
+    static let examPrevious = """
+        **Презумпція невинуватості: особа вважається невинуватою, доки її вину не доведено в законному порядку.**
+        - Обов'язок доведення лежить на стороні обвинувачення
+        - Сумніви тлумачаться на користь обвинуваченого
+        **Приклад:** підозрюваного не можна називати злочинцем у ЗМІ до вироку суду.
+        """
+
+    static let examScenarios: [Scenario] = [
+        Scenario(name: "экзамен (a): uk, пример в конце", question: "Що таке позовна давність і для чого вона потрібна?", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 check: { endsWithExample($0, label: "приклад:") }),
+        Scenario(name: "экзамен (b): ru, пример в конце", question: "Что такое презумпция невиновности и в чём её смысл?", language: "ru",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 check: { endsWithExample($0, label: "пример:") }),
+        Scenario(name: "экзамен (c): доп. вопрос, пример в конце", question: "А винятки?", language: "uk", memory: MemoryContext(),
+                 profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 followUp: FollowUpContext(isFollowUp: true, activeTopic: ActiveTopic(
+                    rootQuestion: "Що таке позовна давність?", lastShownHint: "Позовна давність — строк для захисту права через суд, загальний — три роки.",
+                    rootMaterials: [examLimitation])),
+                 check: { text in
+                     if PromptBuilder.isNoAnswer(text) { return "«—» на доп. вопрос" }
+                     return endsWithExample(text, label: "приклад:")
+                 }),
+        Scenario(name: "экзамен (d): материал — ориентир, плюс своё и пример", question: "Який загальний строк позовної давності?", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), materials: [examLimitation], session: SessionPrompt(type: .exam),
+                 check: { text in
+                     let t = text.lowercased()
+                     if !(t.contains("три роки") || t.contains("3 роки") || t.contains("трьох років")) { return "нет ключевого срока из материала: «\(firstLine(text))»" }
+                     func content(_ x: String) -> Set<String> {
+                         Set(x.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 5 })
+                     }
+                     let known = content(examLimitation.text)
+                     let own = UnderstoodLine.answer(text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                         .filter { $0.hasPrefix("- ") || $0.hasPrefix("• ") || $0.hasPrefix("* ") }
+                         .contains { line in
+                             let w = content(line)
+                             return w.count >= 3 && Double(w.subtracting(known).count) / Double(w.count) >= 0.6
+                         }
+                     if !own { return "нет пункта от себя (все слова из материала): «\(firstLine(text))»" }
+                     return endsWithExample(text, label: "приклад:")
+                 }),
+        Scenario(name: "экзамен (e): уточнение «Пример» — пример первой строкой", question: "Що таке презумпція невинуватості?", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 refine: (examPrevious, PromptBuilder.quickRefinement("Пример", exam: true)!),
+                 check: { text in
+                     let first = firstLine(text)
+                     if ["— це", " це ", "називається", "означає", "визначається"].contains(where: first.contains) { return "первая строка — определение: «\(first)»" }
+                     if first.contains("змі") || first.contains("вироку") { return "тот же пример, что был: «\(first)»" }
+                     return first.count >= 20 ? nil : "первая строка пустая или короткая: «\(first)»"
+                 }),
+        Scenario(name: "экзамен (f): уточнение «Короче» — до трёх предложений", question: "Що таке презумпція невинуватості?", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 refine: (examPrevious, PromptBuilder.quickRefinement("Короче", exam: true)!),
+                 check: { text in
+                     let n = sentenceCount(text)
+                     return n <= 3 ? nil : "\(n) предложений: «\(firstLine(text))»"
+                 }),
+    ]
+
+    public static let all: [Scenario] = base + examScenarios
+
+    static let base: [Scenario] = [
         // Живой тест COPILOT-06 (распознанный текст как есть): Kafka только в показанной подсказке прошлого хода.
         Scenario(name: "ловушка: Kafka только в показанной подсказке", question: "Ви чи ви згадували, що працювали з Кавкой?",
                  language: "uk",
@@ -365,7 +459,7 @@ public enum PromptScenarios {
     public static func request(_ s: Scenario) -> LLMRequest {
         let base = PromptBuilder.hintRequest(question: s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
                                   answerLanguage: s.language, memory: s.memory, generalInstructions: s.general, materials: s.materials,
-                                  session: s.session, forced: s.forced)
+                                  session: s.session, followUp: s.followUp, forced: s.forced)
         guard let r = s.refine else { return base }
         return PromptBuilder.refine(base, previousAnswer: r.previous, instruction: r.instruction)
     }
