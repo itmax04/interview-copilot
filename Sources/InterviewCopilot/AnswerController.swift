@@ -781,7 +781,7 @@ final class AnswerController {
         Log.metrics.notice("draft_used turn=\(turn.id) started_ms_from_speech_end=\(Int(d.startedAt - turn.speechEndedAt)) lead_ms=\(Int(turn.firedAt - d.startedAt)) generating=\(d.generating)")
         generation = d.task
         let expectedLang = d.expectedLanguage ?? PromptBuilder.answerLanguage(setting: effectiveSettings.language.whisperCode, question: turn.text)
-        let sanityGuard = OutputSanityGuard(config: .init(expectedLanguage: expectedLang, requireUnderstoodLine: true, earlyBufferChars: 90))
+        let sanityGuard = OutputSanityGuard(config: OutputSanityGuard.config(for: .draft, expectedLanguage: expectedLang))
         let onReject: @MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void = { [weak self] issue, failedProvider in
             guard let self, self.activeGenerationID == genID else { return }
             Log.metrics.notice("output_guard_rejected turn=\(turn.id) reason=\(issue.rawValue, privacy: .public) provider=\(failedProvider?.rawValue ?? "?", privacy: .public) retry=0")

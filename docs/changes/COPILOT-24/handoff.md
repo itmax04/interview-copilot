@@ -15,6 +15,7 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 | P-03 | Prompts: exam guide rule (R-01) and example line with labels/exceptions (R-03, follow-ups keep it); interview card/material guide wording (R-02); exam hint `maxTokens ≥ 600` (R-04); `PromptBuilder.quickRefinement(_:exam:)` + `examQuickRefinements` (Короче/Подробнее/Пример exam variants), interview «Пример» leads with the example (R-05); chip handler uses `AnswerController.quickRefinement` (session type). Tests: `ExamAnswerPromptTests` (4) | see `git log` | `swift test` 720 tests PASS (with P-04 tests); evals: see P-01 table, rerun after P-03 below |
 | P-04 (code) | `PromptScenarios.examScenarios` (a)–(f) (synthetic: «позовна давність», «презумпція невинуватості»; `Scenario.followUp` added; `all = base + examScenarios`); `refineGuardIssue` applies the refine guard config to refine scenarios in `--smoke-memory` (AC-07). Tests: `ExamScenarioChecksTests`, counts in `InterviewMemoryTests` (43 scenarios, 7 refine) | see `git log` | `swift test` 720 PASS. live runs: see "P-04 live results" |
 | P-05 | Docs: `docs/ARCHITECTURE.md` (paragraph «Exam answers and refinements» + task row), `AGENTS.md` (`refine … kind=` log event, `TurnRecord.refine`), `CLAUDE.md` latest task → COPILOT-24 | see `git log` | `swift build` OK; `swift test` 720 PASS; `scripts/check-localization.sh` 955 keys, 0 missing |
+| P-06 | Independent review (fresh `sdlc:reviewer`, Sonnet 5.5 medium, standard tier: no security/data-loss/concurrency reason; 4 tool calls). Verdict **approve**, no P0/P1. N-1 (draft guard built inline) fixed: now `OutputSanityGuard.config(for: .draft, …)`, same values. N-2 (interview «Пример» now leads with the example) is intended per R-05. Not covered by the reviewer: live smoke, model obedience | see `git log` | Full check: `swift test` 720 PASS; `run-evals.sh` no FAIL (same numbers); `secret-scan.sh` 0 findings; `check-localization.sh` 0 missing; `build-app.sh` OK |
 
 ## P-01 baseline (before any change, `main`-equivalent code, signed app, 2026-12-02)
 - Quick: `swift build` OK; `swift test` — 709 tests in 111 suites PASS.
@@ -64,4 +65,4 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 - **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
 
 ## Next step
-P-06: independent review of the whole diff (fresh subagent, brief per `relay-review`; standard tier), fix findings, full check; then H-1 (owner live check, plan.md).
+**H-1** — owner live check (plan.md, items 1–7; log grep for `refine … kind=` and no `output_guard_rejected` on refinements), then P-07 with the findings.
