@@ -173,6 +173,8 @@ struct AnswerCard: View {
                 AlertBox(icon: "exclamationmark.circle.fill", text: reason, size: model.fontSize)
                 HStack(spacing: 6) {
                     ICOverlayButton(title: "Повторить", icon: "arrow.clockwise", size: model.fontSize) { model.onRetryAnswer?(entry.id) }
+                        .disabled(!model.allows(.answerNow))
+                        .help(model.help(.answerNow, L("Повторить")))
                     ICOverlayButton(title: "Сменить модель", icon: "arrow.left.arrow.right", size: model.fontSize) { model.onOpenSettings?() }
                 }
             }
@@ -226,6 +228,9 @@ struct AnswerCard: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
             }
             .buttonStyle(.plain)
+            .disabled(!model.allows(.chatRefine))
+            .opacity(model.allows(.chatRefine) ? 1 : 0.4)
+            .help(model.help(.chatRefine, chip))
             .accessibilityHint("Новая версия ответа: \(chip.lowercased())")
         }
     }
@@ -233,8 +238,8 @@ struct AnswerCard: View {
     private var strongButton: some View {
         Button { model.onStrongModel?() } label: { Label("↑ \(model.strongModelName)", systemImage: "sparkles").lineLimit(1) }
             .fixedSize()
-            .disabled(!model.strongModelAvailable)
-            .help(model.strongModelHint)
+            .disabled(!model.strongModelAvailable || !model.allows(.strongModel))
+            .help(model.help(.strongModel, model.strongModelHint))
             .controlSize(.small)
             .buttonStyle(.bordered)
     }

@@ -166,6 +166,9 @@ final class PanelModel {
     /// COPILOT-23 R-13: фразы кликабельны только в живой сессии без паузы и не в тестовом звонке.
     var phraseClickEnabled = false
     var onToggleOwnerMic: (() -> Void)?
+    /// COPILOT-21 R-01: кнопка «Пауза» видна в живой сессии, но не в тестовом звонке. Состояние паузы — `state == .paused`.
+    var pauseAvailable = false
+    var onTogglePause: (() -> Void)?
     /// «Уточнение голосом» взведено: следующая фраза владельца уточняет вопрос (COPILOT-18 D9).
     var voiceClarifyArmed = false
     var onVoiceClarify: (() -> Void)?
@@ -180,6 +183,12 @@ final class PanelModel {
     var onVoiceStop: (() -> Void)?
     var onVoiceSend: (() -> Void)?
     var onVoiceCancel: (() -> Void)?
+
+    /// COPILOT-21 R-02: действие доступно (на паузе — только заметка «Сессия»).
+    var paused: Bool { state == .paused }
+    func allows(_ action: PauseGate.Action) -> Bool { PauseGate.allows(action, paused: paused) }
+    /// Подсказка кнопки: на паузе у заблокированной — «На паузе», иначе обычная.
+    func help(_ action: PauseGate.Action, _ normal: String) -> String { allows(action) ? normal : L("На паузе") }
 
     func selectPrevious() { history.selectPrevious() }
     func selectNext() { history.selectNext() }

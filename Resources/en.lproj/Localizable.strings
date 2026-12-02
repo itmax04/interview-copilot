@@ -982,3 +982,14 @@
 "Ответить на эту фразу" = "Answer this phrase";
 "Ответить на фразу: %@" = "Answer phrase: %@";
 "Фраза: %@" = "Phrase: %@";
+
+/* COPILOT-21 P-05: pause button, blocked states, history label */
+"Продолжить" = "Resume";
+"На паузе" = "Paused";
+"Пауза: ничего не слушать и не отправлять" = "Pause: listen to nothing and send nothing";
+"Приложение снова начнёт слушать звонок" = "The app will start listening to the call again";
+"Приложение перестанет слушать звонок и отправлять запросы модели" = "The app will stop listening to the call and sending requests to the model";
+"На паузе: вопрос и уточнение недоступны, указание «На всю сессию» можно" = "Paused: questions and refinements are unavailable; a “For the whole session” note is allowed";
+"Пауза · %@ — звук не слушался" = "Paused · %@ — audio was not listened to";
+"%@, %@" = "%@, %@";
+"%@ (%@)" = "%@ (%@)";

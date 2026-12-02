@@ -541,6 +541,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.voiceAvailability = voiceAvailability()
         panelModel.ownerMicAvailable = liveSession.isActive && liveSession.config.type != .mock && !testCall.active && !testCallOnly
             && listening.ownerMicSwitchAvailable
+        panelModel.pauseAvailable = liveSession.isActive && !testCall.active && !testCallOnly
         panelModel.phraseClickEnabled = liveSession.isActive && !testCall.active && !testCallOnly && listening.phase != .paused
             && turns.voicePhase == .idle && !turns.voiceDecoding   // F5: во время голосового вопроса клик по фразе не работает
         panelModel.quickProfiles = bank.profiles
@@ -982,6 +983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onVoiceCancel = { [weak self] in self?.turns.cancelVoiceQuestion(reason: "cancel") }
         panelModel.onToggleOwnerMic = { [weak self] in self?.toggleOwnerMic() }
         panelModel.onVoiceClarify = { [weak self] in self?.toggleVoiceClarify() }
+        panelModel.onTogglePause = { [weak self] in self?.togglePause() }
     }
 
     /// ⇧⌘M (в сессии) / ⌃⌥M или кнопка «Микрофон» в оверлее: Copilot перестаёт слушать микрофон владельца и снова слушает (COPILOT-18).

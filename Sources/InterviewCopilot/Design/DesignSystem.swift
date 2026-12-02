@@ -278,7 +278,10 @@ struct ICOverlayButton: View {
     var alert = false
     /// Состояние «взведено» (акцент + рамка 2 pt, подпись и иконка тоже меняются): «Уточнение голосом» (COPILOT-18 D9). Без анимации — Reduce Motion не затронут.
     var armed = false
+    /// Состояние «на паузе» (янтарный, COPILOT-21 R-01): тоже меняются иконка и подпись.
+    var amber = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     var body: some View {
         Button(action: action) {
             // Узкий оверлей: сначала без иконки, затем без подсказки клавиши — подпись не обрезается.
@@ -287,13 +290,16 @@ struct ICOverlayButton: View {
                 label(icon: false, keys: true)
                 label(icon: true, keys: false)
                 label(icon: false, keys: false)
+                // Совсем узко (шесть кнопок на паузе): только иконка; подпись остаётся у VoiceOver и в подсказке.
+                Image(systemName: icon).font(.system(size: size - 1))
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(alert ? AnyShapeStyle(ICDark.red) : armed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
-            .background(alert ? ICDark.red.opacity(0.18) : armed ? ICDark.accent.opacity(0.22) : ICDark.surface, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(alert ? ICDark.red : armed ? ICDark.accent : ICDark.stroke, lineWidth: armed ? 2 : 1))
+            .foregroundStyle(alert ? AnyShapeStyle(ICDark.red) : amber ? AnyShapeStyle(IC.amber) : armed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
+            .background(alert ? ICDark.red.opacity(0.18) : amber ? IC.amber.opacity(0.18) : armed ? ICDark.accent.opacity(0.22) : ICDark.surface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(alert ? ICDark.red : amber ? IC.amber : armed ? ICDark.accent : ICDark.stroke, lineWidth: armed ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 9))
+            .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(keys.map { "\(title), \($0)" } ?? title)
