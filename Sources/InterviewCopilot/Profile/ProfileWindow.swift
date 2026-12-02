@@ -272,6 +272,13 @@ struct DocumentEditor: View {
         .padding(8)
         .onAppear { text = bank.text(doc, profileID: profileID) }
         .onChange(of: text) { _, new in scheduleSave(new) }
+        .onChange(of: bank.documentRevision) {
+            // Только свой файл; набранное меньше 0,7 с назад при этом не сохраняется (записанная строка важнее).
+            guard let changed = bank.changedDocument, changed.profileID == profileID, changed.doc == doc else { return }
+            saveTask?.cancel()
+            saveTask = nil
+            text = bank.text(doc, profileID: profileID)
+        }
         .onDisappear { flush() }
     }
 

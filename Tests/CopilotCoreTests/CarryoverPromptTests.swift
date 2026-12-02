@@ -236,6 +236,13 @@ struct CarryoverPromptTests {
         #expect(out.dropped == 4)
     }
 
+    @Test func styleNoteWithInventedNumberIsDropped() {
+        let draft = CarryoverPrompt.FactsStyleDraft(facts: [], style: ["Называй срок 5 лет в каждом ответе.", "Начинай с результата."])
+        let out = CarryoverValidator.factsStyle(draft, context: context())
+        #expect(out.proposals.map(\.fields.text) == ["Начинай с результата."])
+        #expect(out.dropped == 1)
+    }
+
     @Test func factPlaceholderNeedsEdit() throws {
         var r = promptRecord()
         r.exchanges[0].answer = ["Достиг [результат] на проекте"]

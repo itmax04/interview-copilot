@@ -40,6 +40,8 @@ public enum CarryoverWriter {
         case unparsable(String)
         case unreadable(String)
         case cardMissing(String)
+        /// Ответ карточки изменился после проверки дублей (или это карточка другого профиля с тем же id) — ничего не записано.
+        case cardChanged(String)
         case nothingToWrite
         case notAllowed
         case writeFailed(String)
@@ -49,6 +51,7 @@ public enum CarryoverWriter {
             case .unparsable(let m): L10n.f("Файл вопросов не разбирается, ничего не записано. %@", m)
             case .unreadable(let m): L10n.f("Не удалось прочитать файл: %@", m)
             case .cardMissing: L10n.t("Карточка, к которой относится предложение, уже удалена")
+            case .cardChanged: L10n.t("Карточка в профиле изменилась после проверки дублей — смените профиль и верните обратно, чтобы пересчитать")
             case .nothingToWrite: L10n.t("Нечего записывать: заполните текст")
             case .notAllowed: L10n.t("Это действие недоступно для предложения")
             case .writeFailed(let m): L10n.f("Не удалось записать файл: %@", m)
@@ -77,7 +80,7 @@ public enum CarryoverWriter {
             return result.outcome
         case .fact, .style:
             let doc: ProfileDocument = proposal.kind == .fact ? .facts : .instructions
-            let current = library.read(doc, of: profileID)
+            let current = try readDocument(library.directory(profileID).appendingPathComponent(doc.fileName))
             let result = appendLine(proposal.fields.text, to: current, source: source)
             if let text = result.text {
                 do { try library.write(text, doc, of: profileID) } catch { throw Failure.writeFailed(error.localizedDescription) }
@@ -91,6 +94,11 @@ public enum CarryoverWriter {
         guard FileManager.default.fileExists(atPath: url.path) else { return "" }
         do { return try String(contentsOf: url, encoding: .utf8) } catch { throw Failure.unreadable(error.localizedDescription) }
     }
+
+
+    /// Текущее содержимое `stories.md` / `instructions.md`: нет файла — пусто; нечитаемый (кодировка, права) — ошибка, а не
+    /// пустой текст, иначе запись блока заменила бы весь файл владельца.
+    static func readDocument(_ url: URL) throws -> String { try readQuestions(url) }
 
     // MARK: Чистые функции
 
@@ -117,6 +125,7 @@ public enum CarryoverWriter {
             guard let i = cards.firstIndex(where: { $0.id == proposal.merge?.cardID }) else {
                 throw Failure.cardMissing(proposal.merge?.cardID ?? "")
             }
+            guard cards[i].answer == proposal.merge?.oldAnswer else { throw Failure.cardChanged(cards[i].id) }
             var known = Set(cards[i].questions.map(normalized))
             let added = questions.filter { known.insert(normalized($0)).inserted }
             let tagged = !cards[i].tags.contains(source.tag)
@@ -128,6 +137,7 @@ public enum CarryoverWriter {
             guard let i = cards.firstIndex(where: { $0.id == proposal.merge?.cardID }) else {
                 throw Failure.cardMissing(proposal.merge?.cardID ?? "")
             }
+            guard cards[i].answer == proposal.merge?.oldAnswer else { throw Failure.cardChanged(cards[i].id) }
             if cards[i].answer == answer { return (nil, .unchanged) }
             cards[i].answer = answer
             cards[i].status = status

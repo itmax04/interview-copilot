@@ -69,6 +69,11 @@ final class BankController {
         didSet { if oldValue != activeID { profileRevision += 1 } }
     }
     private(set) var profileRevision = 0
+    /// Растёт, когда перенос из ИИ-собеседования дописал текстовый документ профиля: открытый редактор перечитывает файл,
+    /// иначе его следующее сохранение затёрло бы дописанную строку.
+    private(set) var documentRevision = 0
+    /// Какой документ какого профиля дописан в последний раз — редактор перечитывает только свой файл.
+    private(set) var changedDocument: (profileID: String, doc: ProfileDocument)?
     /// Общие инструкции владельца — для всех профилей и «Без профиля» (R-04).
     private(set) var generalInstructions = ""
     /// Активный профиль сменился (сохранить в настройки).
@@ -533,7 +538,11 @@ final class BankController {
 
     /// Файлы профиля `id` изменила запись переноса: загруженный профиль перечитывается только у активного, при другом
     /// профиле загруженные база и индексы не трогаются (R-10).
-    func profileFilesChanged(_ id: String, questions: Bool) {
+    func profileFilesChanged(_ id: String, questions: Bool, doc: ProfileDocument? = nil) {
+        if let doc, !questions {
+            changedDocument = (id, doc)
+            documentRevision += 1
+        }
         guard id == activeID else { return }
         if questions {
             reload()

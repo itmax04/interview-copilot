@@ -113,6 +113,7 @@ public enum CarryoverValidator {
         for note in draft.style {
             let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard styleCount < CarryoverRules.maxStyle, !text.isEmpty, text.count <= CarryoverRules.maxStyleLength,
+                  isGrounded(text, in: instructions + context.exchanges.flatMap { [$0.answerText, $0.question] }),
                   !occurs(text, in: instructions), seenStyle.insert(normalize(text)).inserted else { dropped += 1; continue }
             styleCount += 1
             out.append(CarryoverProposal(id: "s\(styleCount)", kind: .style, exchangeID: 0, fields: .init(text: text)))

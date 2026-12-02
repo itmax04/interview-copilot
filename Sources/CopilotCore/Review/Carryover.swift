@@ -252,7 +252,8 @@ public struct SessionCarryover: Codable, Equatable, Sendable {
     public mutating func retarget(to profileID: String?, resolution: CarryoverMerge.Resolution) {
         targetProfileID = profileID
         dedupeUnavailable = resolution.unavailable
-        for i in proposals.indices where proposals[i].kind == .bank && proposals[i].state == .pending {
+        // Отклонённые тоже: «Вернуть» после смены профиля не должен оживить решение для прежнего профиля.
+        for i in proposals.indices where proposals[i].kind == .bank && proposals[i].state != .accepted {
             proposals[i].merge = resolution.merges[proposals[i].id]
             proposals[i].error = nil
         }
@@ -328,7 +329,7 @@ public enum CarryoverMerge {
     /// ответом, как у поиска на созвоне. Без `builder` (нет модели эмбеддингов) — всё новое и `unavailable`.
     public static func resolve(_ proposals: [CarryoverProposal], cards: [BankCard], builder: BankIndexBuilder?,
                                threshold: Double) -> Resolution {
-        let bank = proposals.filter { $0.kind == .bank && $0.state == .pending }
+        let bank = proposals.filter { $0.kind == .bank && $0.state != .accepted }
         guard let builder else { return Resolution(unavailable: true) }
         do {
             let index = try builder.build(cards.filter(\.hasAnswer))

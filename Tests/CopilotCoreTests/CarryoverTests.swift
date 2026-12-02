@@ -266,6 +266,20 @@ struct CarryoverTests {
         #expect(c.proposal("f1")?.merge == nil)
     }
 
+    @Test func retargetAlsoRecomputesRejectedSoRestoreIsNotStale() {
+        var c = carryover()
+        c.targetProfileID = "old"
+        let info = CarryoverMergeInfo(cardID: "q-3", score: 0.9, oldAnswer: "a", oldStatus: .own)
+        c.proposals[1].merge = info
+        let rejected = c.reject("b1")
+        #expect(rejected)
+        c.retarget(to: "new", resolution: .init())
+        #expect(c.proposal("b1")?.merge == nil)                   // rejected: recomputed for the new profile
+        let restored = c.restore("b1")
+        #expect(restored)
+        #expect(c.proposal("b1")?.merge == nil && c.proposal("b1")?.state == .pending)
+    }
+
     @Test func interruptedRunReadsAsFailed() {
         var c = SessionCarryover()
         c.status = .running(done: 1, total: 3)

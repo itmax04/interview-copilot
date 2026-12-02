@@ -202,17 +202,24 @@ final class CarryoverController {
 
     /// Правка полей ожидающего предложения.
     func edit(_ id: String, proposal: String, fields: CarryoverProposal.Fields) {
+        guard !running.contains(id) else { return }
         _ = update(id) { c, _ in c.edit(proposal, fields: fields) }
     }
 
-    func reject(_ id: String, proposal: String) { _ = update(id) { c, _ in c.reject(proposal) } }
+    func reject(_ id: String, proposal: String) { guard !running.contains(id) else { return }; _ = update(id) { c, _ in c.reject(proposal) } }
 
-    func restore(_ id: String, proposal: String) { _ = update(id) { c, _ in c.restore(proposal) } }
+    func restore(_ id: String, proposal: String) { guard !running.contains(id) else { return }; _ = update(id) { c, _ in c.restore(proposal) } }
 
     /// «Принять»: запись одного предложения выбранным действием в целевой профиль. Возвращает текст ошибки (он же
     /// остаётся у предложения); nil — записано. Ничего не пишется, если «Принять» заблокировано (заглушки, длина).
     @discardableResult
     func accept(_ id: String, proposal proposalID: String, action: CarryoverApplyAction) -> String? {
+        guard !running.contains(id) else {
+            Log.app.info("carryover_blocked reason=running")
+            return L("Идёт проверка дублей — подождите")
+        }
+        // Повторное нажатие: уже записано, ошибка не нужна.
+        if store.load(id)?.carryover?.proposal(proposalID)?.state == .accepted { return nil }
         guard let record = store.load(id), let carryover = record.carryover, let proposal = carryover.proposal(proposalID),
               carryover.canAccept(proposalID, action: action) else {
             Log.app.info("carryover_blocked reason=guard")
@@ -234,7 +241,7 @@ final class CarryoverController {
             Log.app.error("carryover_apply kind=\(proposal.kind.rawValue, privacy: .public) failed")
             return message
         }
-        bank.profileFilesChanged(profileID, questions: proposal.kind == .bank)
+        bank.profileFilesChanged(profileID, questions: proposal.kind == .bank, doc: proposal.kind == .fact ? .facts : proposal.kind == .style ? .instructions : nil)
         _ = update(id) { c, _ in c.markAccepted(proposalID, action: action, profileID: profileID) }
         let merge = proposal.kind != .bank ? "none" : action == .addPhrasings ? "phrasing" : action == .replaceAnswer ? "answer" : "none"
         Log.app.info("carryover_apply kind=\(proposal.kind.rawValue, privacy: .public) merge=\(merge, privacy: .public) unchanged=\(outcome == .unchanged)")

@@ -179,7 +179,7 @@ struct CarryoverSection: View {
             }
             ForEach(items) { p in
                 CarryoverCard(proposal: p, exchange: session.exchanges.firstIndex { $0.id == p.exchangeID }.map { (number: $0 + 1, question: session.exchanges[$0].question) },
-                              profileName: p.appliedProfileID.flatMap { id in profiles.first { $0.id == id }?.name },
+                              locked: running, profileName: p.appliedProfileID.flatMap { id in profiles.first { $0.id == id }?.name },
                               actions: actions(for: p))
             }
         }
@@ -209,6 +209,7 @@ private struct CarryoverCard: View {
     let proposal: CarryoverProposal
     /// Номер обмена в сессии и его вопрос; nil — у заметок о стиле источника нет.
     let exchange: (number: Int, question: String)?
+    let locked: Bool
     let profileName: String?
     let actions: CarryoverCardActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -356,7 +357,7 @@ private struct CarryoverCard: View {
         case .accepted:
             Label(acceptedText, systemImage: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(IC.green)
         case .rejected:
-            Button("Вернуть") { actions.restore() }.buttonStyle(ICButtonStyle())
+            Button("Вернуть") { actions.restore() }.buttonStyle(ICButtonStyle()).disabled(locked)
                 .accessibilityLabel(L("Вернуть предложение: %@", summary))
         }
     }
@@ -372,14 +373,14 @@ private struct CarryoverCard: View {
                     let reason = CarryoverValidator.blockReason(proposal, action: action)
                     Button(Self.actionTitle(action)) { acceptError = actions.accept(action) }
                         .buttonStyle(ICButtonStyle(primary: action == proposal.allowedActions.first))
-                        .disabled(reason != nil)
+                        .disabled(reason != nil || locked)
                         .help(reason.map(Self.blockHelp) ?? Self.actionHelp(action))
                         .accessibilityLabel(L("%@: %@", Self.actionTitle(action), summary))
                         .accessibilityHint(reason.map(Self.blockHelp) ?? Self.actionHelp(action))
                 }
-                Button("Изменить") { draft = proposal.fields; editing = true }.buttonStyle(ICButtonStyle())
+                Button("Изменить") { draft = proposal.fields; editing = true }.buttonStyle(ICButtonStyle()).disabled(locked)
                     .accessibilityLabel(L("Изменить предложение: %@", summary))
-                Button("Отклонить") { actions.reject() }.buttonStyle(ICButtonStyle())
+                Button("Отклонить") { actions.reject() }.buttonStyle(ICButtonStyle()).disabled(locked)
                     .accessibilityLabel(L("Отклонить предложение: %@", summary))
             }
             Spacer()

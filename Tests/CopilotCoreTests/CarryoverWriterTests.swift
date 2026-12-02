@@ -103,6 +103,34 @@ struct CarryoverWriterTests {
         #expect(card.answer == answer && card.status == .approved && card.prepared && card.tags == [source.tag])
     }
 
+    @Test func mergeIntoCardWithChangedAnswerFailsWithoutWriting() throws {
+        // A stale merge decision (another profile's card with the same id, or the owner edited the card) must not write.
+        let (lib, p, root) = try library()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try lib.writeQuestions([BankCard(id: "q-3", questions: ["Другой вопрос"], answer: "Чужой ответ владельца", status: .own)], of: p.id)
+        var prop = bank(questions: ["Расскажите о себе"])
+        prop.merge = CarryoverMergeInfo(cardID: "q-3", score: 0.9, oldAnswer: "Ответ из другого профиля", oldStatus: .own)
+        let before = try Data(contentsOf: lib.questionsURL(p.id))
+        for action in [CarryoverApplyAction.replaceAnswer, .addPhrasings] {
+            #expect(throws: CarryoverWriter.Failure.cardChanged("q-3")) {
+                try CarryoverWriter.apply(prop, action: action, to: p.id, source: source, library: lib)
+            }
+        }
+        #expect(try Data(contentsOf: lib.questionsURL(p.id)) == before)
+    }
+
+    @Test func unreadableFactsFileIsNotOverwritten() throws {
+        let (lib, p, root) = try library()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = lib.directory(p.id).appendingPathComponent(ProfileDocument.facts.fileName)
+        let bytes = Data([0xFF, 0xFE, 0x41, 0x00, 0xC3, 0x28])   // not valid UTF-8
+        try bytes.write(to: url)
+        #expect(throws: CarryoverWriter.Failure.self) {
+            try CarryoverWriter.apply(line(.fact, "Новый факт"), action: .append, to: p.id, source: source, library: lib)
+        }
+        #expect(try Data(contentsOf: url) == bytes)
+    }
+
     @Test func mergeIntoDeletedCardFailsWithoutWriting() throws {
         let (lib, p, root) = try library()
         defer { try? FileManager.default.removeItem(at: root) }
