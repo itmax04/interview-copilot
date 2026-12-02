@@ -213,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         testCall.onEnd = { [weak self] in
             guard let self else { return }
-            if !self.testCallOnly, self.liveSession.isActive, self.listening.phase != .paused { self.turns.start() }
+            if !self.testCallOnly, self.liveSession.isActive, !self.listening.isPaused { self.turns.start() }
             self.refreshUI()
         }
         testCall.onPermissions = { [weak self] in self?.permissionsWindow.show() }

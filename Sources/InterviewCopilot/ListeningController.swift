@@ -588,7 +588,7 @@ final class ListeningController {
 
     func beginTestCallCapture(_ source: AudioSourceSetting) async {
         if testSource == nil {
-            pausedBeforeTest = phase == .paused
+            pausedBeforeTest = isPaused
             standbyBeforeTest = phase == .standby
             transcriptBeforeTest = transcript
             transcript = []
