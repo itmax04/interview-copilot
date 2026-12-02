@@ -80,5 +80,12 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 
 Unverified: Gemini obedience to exam «Короче»; example-line behaviour on real exam subjects/materials; real-session `refine kind=` log lines and session-file `refine` codes.
 
+## H-1 owner live check — log result (2026-12-02 22:51–22:55, `~/Desktop/InterviewCopilot.app` built at 2c3642c, exam session, 5 turns)
+- `output_guard_rejected` in the new process: **0** (grep over the last 60 min, pid of the new build). No «Уточняю ответ…» path was taken.
+- `refine … kind=` lines present for all 8 refinements: `detail`, `short`, `example`, `detail`, `short`, `detail`, `example`, plus the earlier one on turn 1 (`detail`, `short`). Session file: `TurnRecord.refine` = detail/short/example on those records, `null` on hints.
+- Example line: 5 of 5 hints end with «Приклад:»; refinements `detail` ×3 end with it, `short` ×2: one at the end of a one-paragraph answer (39 words), one as expected; `example` ×2: the example leads (no tail line), as designed.
+- Refinement first token: Gemini-served 0.78–0.93 s (turns 4–5); Groq-served on turn 1: 9.2 s and 10.0 s — no guard rejection, so the delay is the provider, not the old «❓» retry. Hints on turns 1–3 had first token 14.8, 15.4, 18.2 s from speech end (turn 3 served by Gemini): **latency problem outside this task** (backlog: Groq 429, Whisper wait, glue); cause not verified in this check.
+- Not covered by the log: the owner's judgement of example quality and of «material as a guide» (items 1, 2, 6 of the checklist) — waiting for the owner's words.
+
 ## Next step
 **H-1**: owner live check (plan.md items 1–7). Then P-07 finishing: apply findings, rerun the full check, mark AC-07/AC-10, then H-2 acceptance. No push.
