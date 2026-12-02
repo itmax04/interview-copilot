@@ -57,6 +57,8 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
     public var pausedIntervals: [PausedInterval] = []
     /// Разбор после End (COPILOT-09 R-13).
     public var review: SessionReview?
+    /// Предложения переноса в профиль после ИИ-собеседования (COPILOT-20 R-13); у прежних сессий — nil.
+    public var carryover: SessionCarryover?
 
     public init(id: String, startedAt: Date, source: String?) {
         self.id = id
@@ -64,7 +66,7 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         self.source = source
     }
 
-    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review }
+    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review, carryover }
 
     // Старые файлы истории без новых полей читаются (COPILOT-06).
     public init(from decoder: Decoder) throws {
@@ -82,6 +84,8 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         pausedIntervals = (try? c.decodeIfPresent([PausedInterval].self, forKey: .pausedIntervals)) ?? []
         // Поврежденный разбор не мешает открыть расшифровку (AC-07).
         review = try? c.decodeIfPresent(SessionReview.self, forKey: .review)
+        // То же для переноса в профиль: повреждённый блок пропадает, расшифровка открывается.
+        carryover = try? c.decodeIfPresent(SessionCarryover.self, forKey: .carryover)
     }
 }
 

@@ -993,3 +993,10 @@
 "Пауза · %@ — звук не слушался" = "Paused · %@ — audio was not listened to";
 "%@, %@" = "%@, %@";
 "%@ (%@)" = "%@ (%@)";
+"Генерация прервана" = "Generation interrupted";
+"Файл вопросов не разбирается, ничего не записано. %@" = "The questions file cannot be parsed; nothing was written. %@";
+"Не удалось прочитать файл: %@" = "Could not read the file: %@";
+"Карточка, к которой относится предложение, уже удалена" = "The card this proposal refers to has been deleted";
+"Нечего записывать: заполните текст" = "Nothing to write: fill in the text";
+"Это действие недоступно для предложения" = "This action is not available for the proposal";
+"Не удалось записать файл: %@" = "Could not write the file: %@";
