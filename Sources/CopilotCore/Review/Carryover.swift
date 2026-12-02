@@ -170,6 +170,8 @@ public struct SessionCarryover: Codable, Equatable, Sendable {
     public var model: String?
     /// Без модели эмбеддингов повторы не искали: все предложения банка показаны как новые (R-06).
     public var dedupeUnavailable = false
+    /// Ключи выполненных шагов генерации (`CarryoverPlanner.Step.key`): повтор после ошибки продолжает с остальных (R-12).
+    public var completedSteps: [String] = []
     public var updatedAt = Date()
 
     public init() {}
@@ -196,11 +198,8 @@ public struct SessionCarryover: Codable, Equatable, Sendable {
     /// Можно ли принять предложение этим действием: ожидает, действие допустимо, есть что писать, нет заглушек.
     /// Для «добавить формулировки» ответ не пишется, поэтому его длина и заглушки в нём не мешают.
     public func canAccept(_ id: String, action: CarryoverApplyAction) -> Bool {
-        guard let p = proposal(id), p.state == .pending, p.allowedActions.contains(action), p.hasContent(for: action) else { return false }
-        switch action {
-        case .addPhrasings: return !CarryoverRules.hasPlaceholder(p.fields.questions.joined(separator: " "))
-        default: return !p.needsEdit
-        }
+        guard let p = proposal(id) else { return false }
+        return CarryoverValidator.blockReason(p, action: action) == nil
     }
 
     /// Правка полей ожидающего предложения; `needsEdit` пересчитывается, прошлая ошибка записи сбрасывается.
