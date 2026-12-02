@@ -124,4 +124,4 @@ Evidence = checks run on this branch HEAD at P-08 plus the step records above. *
 P-08 DONE. H-1 skipped by the owner (2026-12-02, reported by the coordinating session). Not pushed, no PR.
 
 ## Next step
-H-2 — owner acceptance of COPILOT-20 (AC table and Unverified above). Push only if the owner allows it. Live smoke `dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-carryover` remains NOT RUN until keys are available.
+H-2 DONE: the owner accepted the result on 2026-12-02 («Принимаю») with the NOT RUN items of the AC table (H-1 skipped; live smoke, real-model prompts and a real profile write never run). Branch pushed on the owner's request; no PR and no merge into `main` without the owner's separate decision. Run `--smoke-carryover` or H-1 on a machine with keys before relying on the feature.
