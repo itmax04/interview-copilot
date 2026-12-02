@@ -13,7 +13,7 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 | P-01 | Baseline (see "P-01 baseline" below) | see `git log` | see below |
 | P-02 | `OutputSanityGuard.config(for:)` + `GenerationKind` (`requireUnderstoodLine` off for `refine`); `RefineKind` (`short/detail/example/custom`, `forChip`); `AnswerController.refine(kind:)` → log `refine turn=… quick=… kind=…`, guard config, `AnswerRecord.refine` → `TurnRecord.refine` (optional); chip handler passes `RefineKind.forChip`, chat «Уточнить» → `custom`. Tests: `OutputSanityGuardKindTests` (4), `TurnRecordRefineTests` (1) | see `git log` | `swift build` OK; `swift test` 718 tests PASS; `scripts/run-evals.sh` equal to P-01 (all 7 suites PASS, same numbers) |
 | P-03 | Prompts: exam guide rule (R-01) and example line with labels/exceptions (R-03, follow-ups keep it); interview card/material guide wording (R-02); exam hint `maxTokens ≥ 600` (R-04); `PromptBuilder.quickRefinement(_:exam:)` + `examQuickRefinements` (Короче/Подробнее/Пример exam variants), interview «Пример» leads with the example (R-05); chip handler uses `AnswerController.quickRefinement` (session type). Tests: `ExamAnswerPromptTests` (4) | see `git log` | `swift test` 720 tests PASS (with P-04 tests); evals: see P-01 table, rerun after P-03 below |
-| P-04 (code) | `PromptScenarios.examScenarios` (a)–(f) (synthetic: «позовна давність», «презумпція невинуватості»; `Scenario.followUp` added; `all = base + examScenarios`); `refineGuardIssue` applies the refine guard config to refine scenarios in `--smoke-memory` (AC-07). Tests: `ExamScenarioChecksTests`, counts in `InterviewMemoryTests` (43 scenarios, 7 refine) | see `git log` | `swift test` 720 PASS. **Live exam runs: NOT RUN yet** (next session) |
+| P-04 (code) | `PromptScenarios.examScenarios` (a)–(f) (synthetic: «позовна давність», «презумпція невинуватості»; `Scenario.followUp` added; `all = base + examScenarios`); `refineGuardIssue` applies the refine guard config to refine scenarios in `--smoke-memory` (AC-07). Tests: `ExamScenarioChecksTests`, counts in `InterviewMemoryTests` (43 scenarios, 7 refine) | see `git log` | `swift test` 720 PASS. live runs: see "P-04 live results" |
 
 ## P-01 baseline (before any change, `main`-equivalent code, signed app, 2026-12-02)
 - Quick: `swift build` OK; `swift test` — 709 tests in 111 suites PASS.
@@ -25,6 +25,18 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
   (gemini, gemini, groq), «стиль: подробный, факты те же» #1 (groq, 69 words < 70). AC-08 comparison: the same scenarios may fail again;
   anything else failing in P-04's full run is a regression to check. The baseline run did **not** apply the refine guard config.
   Full per-run log (synthetic data): scratchpad `p01.txt` of the session, not kept in the repo.
+
+## P-04 live results (signed app, `--smoke-memory 3`, default chain, 2026-12-02)
+- Round 0 (P-03 as committed), exam filter: 15/18. (a) 3/3, (b) 3/3, (c) 3/3, (d) 3/3, (e) 2/3, **(f) 1/3** — Gemini kept the bullet list and
+  wrote 4 sentences for «Короче».
+- Round 1 (one wording change: exam «Короче» says no bullets/heading, three sentences in total, under 45 words): exam filter **17/18** —
+  (a) 3/3, (b) 3/3, (c) 3/3, (d) 3/3, (e) 2/3 (the one miss: the crude «same example as before» check), (f) 3/3. All (f) runs were served by Groq,
+  so Gemini on «Короче» is not re-verified. `swift test` 720 PASS after the change.
+- Full set ×3 (43 scenarios): **120/129**. The 9 FAILs: 8 are the same existing scenarios that failed in P-01 («инструкция: язык» 1,
+  «указание на сессию важнее профиля» 2, «стиль: только пункты» 3, «стиль: подробный» 2) plus exam (e) #2. Old 37 scenarios: 103/111 vs 104/111 in P-01 —
+  same scenarios, run variance, no new failing scenario (AC-08 holds). AC-07: refine scenarios (existing «уточнение: …» and e, f) ran with the
+  refine guard config; no guard rejections in any of them, including Groq-served runs.
+- AC-06 PASS (each ≥ 2/3), AC-07 PASS in smoke (H-1 log check still for the owner).
 
 ## Evidence from the analysis (numbers only)
 - Session 2026-12-02 21:36–21:45, type `exam`, uk, source «Микрофон Mac»; binary
@@ -51,6 +63,6 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 - **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
 
 ## Next step
-P-04 live runs: `scripts/build-app.sh`, then `INTERVIEWCOPILOT_SMOKE_ONLY="экзамен" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
+P-05 docs (live runs done, see above). (Old note, done: `scripts/build-app.sh`, then `INTERVIEWCOPILOT_SMOKE_ONLY="экзамен" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
 (use `INTERVIEWCOPILOT_SMOKE_FULL=1` to see failing outputs), then the full set ×3 and compare with the P-01 numbers; adjust wording in
-P-03's places (at most two rounds). Then P-05 docs.
+P-03's places (at most two rounds).) Then P-05 docs.

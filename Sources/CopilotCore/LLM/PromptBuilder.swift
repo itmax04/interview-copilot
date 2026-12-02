@@ -506,7 +506,8 @@ public enum PromptBuilder {
 
     /// Быстрые уточнения экзамена (COPILOT-24 R-05): пример идёт первой строкой, а в «Короче» и «Подробнее» строка-пример остаётся.
     public static let examQuickRefinements: [String: String] = [
-        "Короче": "make it much shorter: the core of the answer in at most two short sentences, then the example line shortened to one sentence",
+        "Короче": "make it much shorter: NO bullet list and no bold heading — only the core of the answer in at most two short sentences, "
+            + "then the example line («**Приклад:**»/«**Пример:**»/«**Example:**») shortened to one sentence; three sentences in total, under 45 words",
         "Подробнее": "add more detail, up to 150 words of explanation (reasons, distinctions, typical exceptions), and keep the example line as the last line",
         "Пример": "replace the answer with a NEW concrete example that differs from the example in the previous answer: the bold first line "
             + "is the case in one sentence, then 2–3 bullets showing how the rule applies to it; do not add the example line at the end",
