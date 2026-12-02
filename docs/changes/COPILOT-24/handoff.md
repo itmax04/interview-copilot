@@ -64,5 +64,21 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 ## Owner checkpoints
 - **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
 
+## P-07 AC evidence (state at `1e8acd9`; H-1 findings not applied: H-1 has not happened)
+| AC | Result | Evidence |
+|---|---|---|
+| AC-01 | PASS | `ExamAnswerPromptTests.guideRuleReplacesStrictGroundingAC01` (swift test 720 PASS) |
+| AC-02 | PASS | `exampleRuleOnlyInExamAC02`, `examHintHasRoomForTheExampleAC02` |
+| AC-03 | PASS | `OutputSanityGuardKindTests` (config per kind; no-«❓» answer passes refine, fails hint) |
+| AC-04 | PASS | `quickRefinementByTypeAC04` |
+| AC-05 | PASS | `TurnRecordRefineTests` (round trip, old JSON); log line `kind=` checked in code and review, no instruction text |
+| AC-06 | PASS | live, exam filter ×3: (a) 3/3 (b) 3/3 (c) 3/3 (d) 3/3 (e) 2/3 (f) 3/3 after one wording round; (f) all Groq-served — Gemini on «Короче» not re-verified |
+| AC-07 | PASS in smoke / H-1 NOT RUN | refine scenarios ran with the refine guard config, no rejections; log grep `output_guard_rejected` for refine turns needs the owner's session |
+| AC-08 | PASS | evals equal to P-01; full smoke 120/129, old 37 scenarios 103/111 vs 104/111, same scenarios failing (variance) |
+| AC-09 | PASS | `swift test` 720, `run-evals.sh` no FAIL, `secret-scan.sh` 0, `check-localization.sh` 0 missing, `build-app.sh` OK |
+| AC-10 | NOT RUN | owner live check H-1 pending |
+
+Unverified: Gemini obedience to exam «Короче»; example-line behaviour on real exam subjects/materials; real-session `refine kind=` log lines and session-file `refine` codes.
+
 ## Next step
-**H-1** — owner live check (plan.md, items 1–7; log grep for `refine … kind=` and no `output_guard_rejected` on refinements), then P-07 with the findings.
+**H-1**: owner live check (plan.md items 1–7). Then P-07 finishing: apply findings, rerun the full check, mark AC-07/AC-10, then H-2 acceptance. No push.
