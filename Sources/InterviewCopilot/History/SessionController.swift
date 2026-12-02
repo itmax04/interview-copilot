@@ -78,6 +78,13 @@ final class SessionController {
         scheduleSave()
     }
 
+    /// Пауза включена или снята (COPILOT-21 D5): отрезок отмечается в сессии — разбор не примет молчание за отсутствие ответа.
+    func pauseChanged(paused: Bool, at now: Date = Date()) {
+        guard current != nil else { return }
+        PausedInterval.apply(paused: paused, at: now, to: &current!.pausedIntervals)
+        scheduleSave()
+    }
+
     /// Обмены интервью с ответами владельца (COPILOT-06) — снимок памяти текущего интервью.
     func updateExchanges(_ exchanges: [SessionExchange]) {
         guard current != nil else { return }
@@ -137,7 +144,10 @@ final class SessionController {
         saveTask = nil
         let now = Date()
         current?.endedAt = now
-        if current != nil { MicMutedInterval.close(&current!.micMutedIntervals, at: now) }
+        if current != nil {
+            MicMutedInterval.close(&current!.micMutedIntervals, at: now)
+            PausedInterval.close(&current!.pausedIntervals, at: now)
+        }
         saveNow()
         let finished = current
         current = nil
