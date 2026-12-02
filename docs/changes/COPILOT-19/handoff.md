@@ -1,6 +1,6 @@
 # COPILOT-19: Handoff
 
-Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504). No push. Spec: [spec.md](spec.md), plan: [plan.md](plan.md).
+Branch `feat/copilot-19-stt-bakeoff-v2` (continues `feat/copilot-19-stt-bakeoff`, which was cut from `feat/copilot-18-mic-toggle`, 0a7b504). No push. Spec: [spec.md](spec.md), plan: [plan.md](plan.md).
 
 ## Status
 | Step | State | Commit | Checks |
@@ -12,12 +12,12 @@ Branch `feat/copilot-19-stt-bakeoff` (from `feat/copilot-18-mic-toggle`, 0a7b504
 | P-04 bake-off script | DONE | see git log | `scripts/stt-bakeoff.py self-test` PASS (29 checks, below) |
 | P-05 large-v3 model | DONE | see git log | SHA256 verified (below) |
 | P-06 synthetic run | DONE | see git log | `run --synthetic-only` exit 0, 7 candidates ok; two clips cross-checked (below) |
-| H-1 owner scripted reading | WAITING for the owner | — | `collect` NOT RUN (no question audio yet) |
-| P-07 live run, decision | TODO | — | — |
-| P-08 apply win (if any) | TODO | — | — |
-| P-09 docs, review, full check | TODO | — | — |
-| H-2 owner decision / live check | TODO | — | — |
-| P-10 final handoff | TODO | — | — |
+| H-1 owner scripted reading | **NOT DONE** — owner did not read the script (clarified 2026-12-02); live decision deferred by owner | — | `collect` NOT RUN (`question-audio/` does not exist) |
+| P-07 live run, decision | NOT RUN — no live clips, H-1 not done; R-09 decision not taken | see git log | NOT RUN |
+| P-08 apply win (if any) | DONE: no change — R-09 needs ≥15 verified live clips per language, there are 0 | see git log | no app code touched |
+| P-09 docs, review, full check | DONE (diff is docs-only) | see git log | below |
+| H-2 owner decision / live check | N/A now — nothing to decide; deferred with H-1 | — | — |
+| P-10 final handoff | DONE (this section) | see git log | — |
 
 ## Evidence
 ### P-01 baseline (branch tip ce75d99)
@@ -91,5 +91,42 @@ Cross-check with direct `copilot-eval` calls (clip `dense/uk1`, turbo, `--lang u
 - `copilot-eval stt --vocab-profile` prints only `vocab_prompt_chars=N`, never the prompt.
 - `SessionController.deleteAll` calls `StoreDirectory.deleteAll(AppPaths.sttBakeoff)`; the separate «Удалить сохранённое аудио» button keeps wiping only `question-audio/`.
 
-## Next
+## Next (superseded by «Final state» below)
 P-01…P-06 done (tip: P-06 commit). Waiting for H-1: the owner reads `evals/stt-bakeoff/script.json` through Meet (question audio on, retention 90, mic off with ⇧⌘M), then the executor runs `scripts/stt-bakeoff.py collect`, the owner verifies `references.tsv`. After that P-07: `python3 -I scripts/stt-bakeoff.py run --profile <owner profile dir>` and the R-09 decision per language. Expect large-v3 to fail the latency/memory conditions. No push.
+
+## Continuation v2 (2026-12-02)
+Work continued on `feat/copilot-19-stt-bakeoff-v2`, cut from `main` at f3c3c1e (P-01…P-06 are already in `main`). The first message said H-1 was done; the owner later clarified that they did NOT read the script and no recordings will come now.
+
+### collect check (numbers only)
+- `python3 -I scripts/stt-bakeoff.py collect` → `collect: NOT RUN — question-audio/ does not exist (nothing saved yet)`.
+- `~/Library/Application Support/InterviewCopilot/` has no `question-audio/` and no `stt-bakeoff/`; 0 WAV files in `sessions/` or anywhere in the home folder outside synthetic repo/app-bundle test sets (the 15-file `test-call/audio` sets are synthetic, not live). The newest session file is dated 2026-11-30 12:36, i.e. before the reading.
+- Live clips: 0 of 45 expected (0/15 for ru, uk, en). P-07 NOT RUN; no R-09 decision. No audio was generated or substituted.
+- Likely causes (not verified): the setting «Сохранять аудио вопросов на этом Mac» was off or the build that ran was not one that saves; no call session was running while reading; the owner's voice was treated as echo (spec risk 1); or the session was not ended/saved.
+
+### Next step
+Owner: confirm the setting is on (retention 90), start a call session, read 3 questions from a second device, and check that `question_audio_saved` appears in the log / that `question-audio/` gets files. Then executor runs `collect`, owner verifies `references.tsv` (`verified=yes`), then P-07 `run`.
+
+## Final state (2026-12-02): H-1 not done, live decision deferred by owner
+- **P-07 NOT RUN** — no live clips (0/45; 0 per language), H-1 not done. No R-09 decision was taken. The only numbers are the synthetic P-06 run; per D1 they decide nothing.
+- **P-08 no change** — defaults stay (`ggml-large-v3-turbo-q5_0.bin`; Parakeet for slot F) because R-09 requires ≥15 verified live clips per language. `VocabularyPrompt` and large-v3 q5_0 stay available (`copilot-eval stt --vocab-profile`, opt-in model file) but are not enabled by default. No app code changed in v2 (diff `main..HEAD` is documents only).
+- **P-09** — docs R-12: `evals/README.md` bake-off section, ADR-0001 amendment and `docs/ARCHITECTURE.md` §4 / §9 / §10 and `AGENTS.md` §6 data-on-disk entry. Deliberate deviation: `CLAUDE.md` is not changed (its «latest task» stays COPILOT-20 — the highest number; COPILOT-19 is not the latest).
+- Review: `sdlc:reviewer` (fresh subagent, Sonnet, documents mode because the diff has no code): approve-with-notes, no code findings; notes F1–F4 (stale status rows, §9 row missing the branch cell, stale «Next» section, CLAUDE.md deviation) fixed here; F5 is a filesystem claim the reviewer could not verify (it was told not to read app data) — verified by the executor via `ls`/`find`.
+- Full check (this branch): `swift test` PASS 709 tests / 111 suites (first run, no flake); `scripts/run-evals.sh` exit 0; `scripts/secret-scan.sh` 0 findings; `scripts/check-localization.sh` PASS (955 keys, 0 missing); `scripts/build-app.sh` PASS (`dist/InterviewCopilot.app` built and signed).
+
+### AC evidence
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 self-test | PASS | P-04: 29 checks, `self-test: PASS` (code unchanged since) |
+| AC-02 VocabularyPrompt tests | PASS | `swift test` 709 passed incl. `VocabularyPromptTests` |
+| AC-03 permissions, deleteAll | PASS | `StoreDirectoryTests` in the same run |
+| AC-04 synthetic run | PASS | P-06 (report gitignored) |
+| AC-05 large-v3 SHA256 | PASS | P-05, oid match |
+| AC-06 live run, R-09 per language | NOT RUN | 0 live clips |
+| AC-07 default change / H-2 | PARTIAL | "no change" stated with the reason; owner live check not applicable; footprint with large-v3 NOT RUN |
+| AC-08 privacy | PARTIAL | secret-scan 0 findings; diff is docs with no clip text; the 5-reference spot check against `references.tsv` NOT RUN (file does not exist) |
+| AC-09 full check | PASS | swift test 709, run-evals exit 0, secret-scan 0, check-localization 955 keys 0 missing, build-app OK (dist/InterviewCopilot.app) |
+
+### Unverified
+- STT quality of every candidate on the owner's live voice (incl. Whisper vs Parakeet in ru/en, large-v3 and vocabulary prompt gains).
+- large-v3 `peak_mem_mb` / app footprint on live clips; `collect` on real files (never ran on real data).
+- Later: owner enables «Сохранять аудио вопросов на этом Mac» (retention 90), reads the script or has real calls → `collect` → set `verified=yes` → `run` → R-09 (same command, no new task).
