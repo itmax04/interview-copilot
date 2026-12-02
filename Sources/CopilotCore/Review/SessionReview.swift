@@ -92,6 +92,8 @@ public struct TimelineEntry: Equatable, Sendable, Identifiable {
         case interviewer, owner, hint
         /// Метка «микрофон выключен» (COPILOT-18 D7): `until` — когда включён снова; nil — до конца сессии.
         case micOff
+        /// Пауза (COPILOT-21 D5): отрезок без звука.
+        case paused
     }
 
     public var id: String
@@ -100,7 +102,7 @@ public struct TimelineEntry: Equatable, Sendable, Identifiable {
     public var at: Date
     /// Секунд от начала сессии.
     public var offset: TimeInterval
-    /// Только для `.micOff`: конец отрезка.
+    /// Только для `.micOff` и `.paused`: конец отрезка.
     public var until: Date?
 
     /// «12:05».
@@ -137,8 +139,12 @@ extension SessionRecord {
         for (i, m) in micMutedIntervals.enumerated() {
             out.append(TimelineEntry(id: "m\(i)", speaker: .micOff, text: "", at: m.start, offset: m.start.timeIntervalSince(startedAt), until: m.end))
         }
-        // При равном времени: вопрос → подсказка → ответ владельца; метка микрофона — первой.
-        let rank: [TimelineEntry.Speaker: Int] = [.micOff: -1, .interviewer: 0, .hint: 1, .owner: 2]
+        // COPILOT-21 D5: отрезки паузы — тоже меткой.
+        for (i, p) in pausedIntervals.enumerated() {
+            out.append(TimelineEntry(id: "p\(i)", speaker: .paused, text: "", at: p.start, offset: p.start.timeIntervalSince(startedAt), until: p.end))
+        }
+        // При равном времени: вопрос → подсказка → ответ владельца; метки микрофона и паузы — первыми.
+        let rank: [TimelineEntry.Speaker: Int] = [.paused: -2, .micOff: -1, .interviewer: 0, .hint: 1, .owner: 2]
         return out.sorted { ($0.at, rank[$0.speaker]!) < ($1.at, rank[$1.speaker]!) }
     }
 
@@ -255,6 +261,10 @@ public enum ReviewPrompt {
                 if e.speaker == .micOff {
                     let end = e.until.map { TimelineEntry.clock($0.timeIntervalSince(record.startedAt)) } ?? "end"
                     return "[\(e.clock)] (\(r.owner)'s microphone was switched off in the app until \(end): their speech was not recorded — do not treat it as silence or a missing answer)"
+                }
+                if e.speaker == .paused {
+                    let end = e.until.map { TimelineEntry.clock($0.timeIntervalSince(record.startedAt)) } ?? "end"
+                    return "[\(e.clock)] (the app was paused until \(end): nothing was heard or recognised — do not treat it as silence or a missing answer)"
                 }
                 return "[\(e.clock)] \(e.speaker == .owner ? r.owner : r.asker): \(clean(e.text, redactPII))"
             }
