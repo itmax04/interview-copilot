@@ -58,17 +58,19 @@ final class WorkspaceWindowController {
     private let bank: BankController
     private let sessions: SessionController
     private let reviews: ReviewController
+    private let carryover: CarryoverController
     private let preparer: QuestionPreparer
     private let hotkeyFailures: () -> [HotkeyAction: String]
     private let stylePreviewContext: () -> StylePreview.Context?
 
     init(workspace: WorkspaceModel, model: AppModel, bank: BankController, sessions: SessionController, reviews: ReviewController,
-         hotkeyFailures: @escaping () -> [HotkeyAction: String], stylePreviewContext: @escaping () -> StylePreview.Context?) {
+         carryover: CarryoverController, hotkeyFailures: @escaping () -> [HotkeyAction: String], stylePreviewContext: @escaping () -> StylePreview.Context?) {
         self.workspace = workspace
         self.model = model
         self.bank = bank
         self.sessions = sessions
         self.reviews = reviews
+        self.carryover = carryover
         self.preparer = QuestionPreparer(bank: bank, model: model)
         self.hotkeyFailures = hotkeyFailures
         self.stylePreviewContext = stylePreviewContext
@@ -81,7 +83,7 @@ final class WorkspaceWindowController {
         if let session { workspace.selectedSession = session }
         workspace.sessionsVersion += 1
         if window == nil {
-            let root = WorkspaceView(workspace: workspace, model: model, bank: bank, sessions: sessions, reviews: reviews, preparer: preparer,
+            let root = WorkspaceView(workspace: workspace, model: model, bank: bank, sessions: sessions, reviews: reviews, carryover: carryover, preparer: preparer,
                                      hotkeyFailures: hotkeyFailures, stylePreviewContext: stylePreviewContext)
             let w = NSWindow(contentViewController: NSHostingController(rootView: root.localizedRoot()))
             w.title = "Interview Copilot"
@@ -107,6 +109,7 @@ struct WorkspaceView: View {
     let bank: BankController
     let sessions: SessionController
     let reviews: ReviewController?
+    var carryover: CarryoverController?
     let preparer: QuestionPreparer
     var hotkeyFailures: () -> [HotkeyAction: String] = { [:] }
     var stylePreviewContext: () -> StylePreview.Context? = { nil }
@@ -181,7 +184,7 @@ struct WorkspaceView: View {
         case .today:
             TodayView(workspace: workspace, model: model, bank: bank, store: sessions.store, reviews: reviews)
         case .sessions:
-            SessionHistoryView(controller: sessions, reviews: reviews, initialSelection: workspace.selectedSession,
+            SessionHistoryView(controller: sessions, reviews: reviews, carryover: carryover, initialSelection: workspace.selectedSession,
                                onSelect: { workspace.selectedSession = $0 })
                 .id(workspace.sessionsVersion)
         case .profiles:

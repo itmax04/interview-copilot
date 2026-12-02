@@ -8,15 +8,17 @@ final class SessionHistoryWindowController {
     private var window: NSWindow?
     private let sessions: SessionController
     private let reviews: ReviewController?
+    private let carryover: CarryoverController?
 
-    init(sessions: SessionController, reviews: ReviewController? = nil) {
+    init(sessions: SessionController, reviews: ReviewController? = nil, carryover: CarryoverController? = nil) {
         self.sessions = sessions
         self.reviews = reviews
+        self.carryover = carryover
     }
 
     func show(select: String? = nil) {
         sessions.saveNow()
-        let view = SessionHistoryView(controller: sessions, reviews: reviews, initialSelection: select)
+        let view = SessionHistoryView(controller: sessions, reviews: reviews, carryover: carryover, initialSelection: select)
         if let window {
             window.contentViewController = NSHostingController(rootView: view.localizedRoot())
         } else {
@@ -39,6 +41,7 @@ private var ru: Locale { L10n.locale }
 struct SessionHistoryView: View {
     let controller: SessionController
     var reviews: ReviewController?
+    var carryover: CarryoverController?
     var initialSelection: String?
     /// Выбор сессии (и «К списку» — nil) — главное окно помнит его между разделами.
     var onSelect: ((String?) -> Void)?
@@ -51,7 +54,7 @@ struct SessionHistoryView: View {
     var body: some View {
         Group {
             if let id = selection, let s = sessions.first(where: { $0.id == id }) {
-                SessionDetail(session: s, reviews: reviews, onBack: { selection = nil }) { delete(s.id) }
+                SessionDetail(session: s, reviews: reviews, carryover: carryover, onBack: { selection = nil }) { delete(s.id) }
                     .id(s.id)
             } else {
                 list
@@ -66,6 +69,7 @@ struct SessionHistoryView: View {
             if let initialSelection, sessions.contains(where: { $0.id == initialSelection }) { selection = initialSelection }
         }
         .onChange(of: reviews?.version) { sessions = controller.store.list() }
+        .onChange(of: carryover?.version) { sessions = controller.store.list() }
         .onChange(of: selection) { _, new in onSelect?(new) }
         .confirmationDialog("Удалить всю историю сессий вместе с разбором?", isPresented: $confirmDeleteAll) {
             Button("Удалить всё", role: .destructive) {
@@ -208,6 +212,9 @@ struct SessionDetail: View {
 
     let session: SessionRecord
     var reviews: ReviewController?
+    var carryover: CarryoverController?
+    /// Данные раздела переноса без контроллера — для снимков интерфейса.
+    var carryoverPreview = CarryoverPreview()
     var onBack: (() -> Void)?
     let onDelete: () -> Void
     @State private var tab: Tab
@@ -217,10 +224,13 @@ struct SessionDetail: View {
     @State private var question = ""
     @State private var confirmDelete = false
 
-    init(session: SessionRecord, reviews: ReviewController?, tab: Tab = .summary, onBack: (() -> Void)? = nil,
+    init(session: SessionRecord, reviews: ReviewController?, carryover: CarryoverController? = nil,
+         carryoverPreview: CarryoverPreview = CarryoverPreview(), tab: Tab = .summary, onBack: (() -> Void)? = nil,
          onDelete: @escaping () -> Void) {
         self.session = session
         self.reviews = reviews
+        self.carryover = carryover
+        self.carryoverPreview = carryoverPreview
         self.onBack = onBack
         self.onDelete = onDelete
         _tab = State(initialValue: tab)
@@ -349,6 +359,9 @@ struct SessionDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let s = session.review?.summary { summaryRow(s) }
+                if CarryoverSelection.isAvailable(session) {
+                    CarryoverSection(session: session, controller: carryover, preview: carryoverPreview)
+                }
                 if session.exchanges.isEmpty {
                     // Сессии до COPILOT-06: только вопросы и подсказки.
                     ForEach(Array(session.turns.enumerated()), id: \.offset) { _, t in

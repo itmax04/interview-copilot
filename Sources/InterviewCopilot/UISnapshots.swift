@@ -122,6 +122,15 @@ enum UISnapshots {
         shot("history-review-failed", NSSize(width: 950, height: 820), SessionDetail(session: reviewed, reviews: nil, onDelete: {})
             .background(Color(nsColor: .windowBackgroundColor)))
 
+        // COPILOT-20 P-05: раздел «Перенос в профиль» — все состояния на синтетическом ИИ-собеседовании.
+        let mock = mockSession(store)
+        let profiles = [ProfileInfo(id: "p1", name: "iOS-разработчик"), ProfileInfo(id: "p2", name: "Тимлид")]
+        for (name, preview, record) in carryoverStates(mock) {
+            shot("carryover-\(name)", NSSize(width: 950, height: name == "proposals" ? 1900 : 1020), SessionDetail(
+                session: record, reviews: nil, carryoverPreview: CarryoverPreview(profiles: profiles, blocked: preview.blocked, running: preview.running),
+                onBack: {}, onDelete: {}).background(Color(nsColor: .windowBackgroundColor)))
+        }
+
         // Главное окно (COPILOT-09 этап 6, P12): все разделы на синтетических данных.
         let ws = WorkspaceModel()
         ws.recognitionStatus = "Распознавание: Parakeet v3"
@@ -151,6 +160,11 @@ enum UISnapshots {
             wizard.step = step
             if step == .check { wizard.preflight = Preflight.evaluate(samplePreflight()) }
             shot("en-wizard-\(step.rawValue + 1)", NSSize(width: 900, height: 640), SessionWizardView(state: wizard).localizedRoot())
+        }
+        for (name, preview, record) in carryoverStates(mock) where ["idle", "proposals"].contains(name) {
+            shot("en-carryover-\(name)", NSSize(width: 950, height: name == "proposals" ? 1900 : 1020), SessionDetail(
+                session: record, reviews: nil, carryoverPreview: CarryoverPreview(profiles: profiles, blocked: preview.blocked, running: preview.running),
+                onBack: {}, onDelete: {}).localizedRoot())
         }
         shot("en-history-summary", NSSize(width: 950, height: 820),
              SessionDetail(session: sampleSession(store), reviews: nil, onBack: {}, onDelete: {}).localizedRoot())
@@ -185,6 +199,11 @@ enum UISnapshots {
         wizard.step = .settings
         shot("dark-wizard-2", NSSize(width: 900, height: 640), dark: true, SessionWizardView(state: wizard))
         shot("dark-profile-resume", NSSize(width: 1100, height: 720), dark: true, ProfileView(bank: bank, preparer: preparer, tab: .resume))
+        for (name, preview, record) in carryoverStates(mock) where ["running", "proposals"].contains(name) {
+            shot("dark-carryover-\(name)", NSSize(width: 950, height: name == "proposals" ? 1900 : 1020), dark: true, SessionDetail(
+                session: record, reviews: nil, carryoverPreview: CarryoverPreview(profiles: profiles, blocked: preview.blocked, running: preview.running),
+                onBack: {}, onDelete: {}))
+        }
         shot("dark-history-summary", NSSize(width: 950, height: 820), dark: true,
              SessionDetail(session: sampleSession(store), reviews: nil, onBack: {}, onDelete: {}))
 
@@ -328,6 +347,69 @@ enum UISnapshots {
                                 answer: "На вопрос о конфликте в команде ответа нет. В рассказе о себе не хватило результата — чем закончились изменения.")]
         s.review = review
         return s
+    }
+
+    // MARK: COPILOT-20 — перенос в профиль (синтетические данные)
+
+    /// ИИ-собеседование с готовым разбором: четыре ответа, к каждому комментарий.
+    private static func mockSession(_ store: SessionStore) -> SessionRecord {
+        var s = sampleSession(store)
+        s.config?.type = .mock
+        let start = s.startedAt
+        s.exchanges[2] = SessionExchange(id: 3, question: "Расскажите о конфликте в команде.", answer: ["Мы спорили о формате API, созвонились и договорились."],
+                                         askedAt: start.addingTimeInterval(420), turnID: 3)
+        s.exchanges.append(SessionExchange(id: 4, question: "Как вы мотивируете команду?", answer: ["Раз в неделю провожу разбор целей и хвалю за результат."],
+                                           askedAt: start.addingTimeInterval(600), turnID: nil))
+        s.review?.comments.append(ReviewComment(exchangeID: 3, good: "Назван конфликт и итог.", missing: "Не сказано, чем закончилось.",
+                                                better: "Мы спорили о формате API; после созвона зафиксировали контракт в OpenAPI."))
+        s.review?.comments.append(ReviewComment(exchangeID: 4, good: "Есть регулярность.", missing: "Нет примера.",
+                                                better: "Раз в неделю провожу разбор целей; на последнем разборе [пример]."))
+        return s
+    }
+
+    private static func carryoverStates(_ mock: SessionRecord) -> [(String, CarryoverPreview, SessionRecord)] {
+        func with(_ change: (inout SessionCarryover) -> Void) -> SessionRecord {
+            var r = mock
+            var c = SessionCarryover()
+            c.targetProfileID = "p1"
+            change(&c)
+            r.carryover = c
+            return r
+        }
+        var proposals = [
+            CarryoverProposal(id: "b1", kind: .bank, exchangeID: 1,
+                              fields: .init(questions: ["Расскажите о себе.", "Кратко представьтесь"],
+                                            answer: "Я iOS-разработчик, семь лет опыта, последние три года — тимлид. Веду команду из пяти человек."),
+                              merge: CarryoverMergeInfo(cardID: "q-1", score: 0.86, oldAnswer: "Семь лет в iOS, три года тимлидом.", oldStatus: .approved)),
+            CarryoverProposal(id: "b2", kind: .bank, exchangeID: 2,
+                              fields: .init(questions: ["Как вы организуете тестирование?"],
+                                            answer: "Unit-тесты на бизнес-логику и snapshot на экраны, покрытие около 70%; всё запускается в CI на каждый PR.")),
+            CarryoverProposal(id: "b4", kind: .bank, exchangeID: 4,
+                              fields: .init(questions: ["Как вы мотивируете команду?", "Чем вы мотивируете людей?"],
+                                            answer: "Раз в неделю провожу разбор целей; на последнем разборе [пример].")),
+            CarryoverProposal(id: "f1", kind: .fact, exchangeID: 1, fields: .init(text: "Последние три года веду команду из пяти разработчиков.")),
+            CarryoverProposal(id: "f2", kind: .fact, exchangeID: 2, fields: .init(text: "Покрытие тестами — около 70%, тесты запускаются в CI на каждый PR.")),
+            CarryoverProposal(id: "s1", kind: .style, exchangeID: 0, fields: .init(text: "Добавляй к каждому ответу результат одной цифрой, если она есть в профиле.")),
+        ]
+        proposals[1].state = .accepted
+        proposals[1].appliedProfileID = "p1"
+        proposals[1].appliedAction = .newCard
+        proposals[4].state = .rejected
+        proposals[5].error = "Не удалось записать файл: нет доступа к папке профиля"
+        return [
+            ("idle", CarryoverPreview(), mock),
+            ("live", CarryoverPreview(blocked: .live), mock),
+            ("running", CarryoverPreview(running: true), with { $0.status = .running(done: 1, total: 3) }),
+            ("failed", CarryoverPreview(), with {
+                $0.status = .failed("Модели недоступны: Groq — лимит запросов (429)")
+                $0.proposals = [proposals[1]]
+            }),
+            ("empty", CarryoverPreview(), with { $0.status = .done }),
+            ("proposals", CarryoverPreview(), with {
+                $0.status = .done
+                $0.proposals = proposals
+            }),
+        ]
     }
 
     private static func panelStates() -> [(String, (PanelModel) -> Void)] {

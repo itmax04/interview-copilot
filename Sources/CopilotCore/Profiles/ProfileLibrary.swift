@@ -120,6 +120,17 @@ public final class ProfileLibrary: @unchecked Sendable {
         try lock.withLock { try writeFile(text, to: directory(id).appendingPathComponent(doc.fileName)) }
     }
 
+    /// База вопросов профиля `id` (COPILOT-20 R-10): тот же писатель, что у окна «Профиль», атомарно, права 600.
+    /// Профиль, которого нет (удалён, пока шла работа), не воссоздаётся.
+    public func writeQuestions(_ cards: [BankCard], of id: String) throws {
+        try lock.withLock {
+            guard fm.fileExists(atPath: directory(id).appendingPathComponent("profile.yaml").path) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            try writeFile(QuestionBankWriter.yaml(cards), to: questionsURL(id))
+        }
+    }
+
     /// Загрузка файла в раздел (R-02): текст извлекается и сохраняется в `.md`, исходник — в `sources/`. Возвращает текст.
     @discardableResult
     public func importFile(_ url: URL, as doc: ProfileDocument, into id: String) throws -> String {

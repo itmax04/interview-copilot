@@ -19,6 +19,10 @@ A run is mandatory when the embedding model, the Whisper model, thresholds or th
 - Thresholds: top-1 ≥ 85%, false matches ≤ 10%. The score threshold is tuned on this set and recorded here.
 - Run: `scripts/run-evals.sh bank` → `evals/results/bank-<date>.txt` (not in Git) and a summary on stdout.
   By default the app configuration is used (model and threshold from settings); `copilot-eval bank --tune --sweep --model …` tunes.
+- `--bank <questions.yaml>` (COPILOT-20 R-17): cards from another file instead of `profile.example/questions.yaml` (default unchanged).
+  "Bank bloat" check: append `evals/bank/carryover-cards.yaml` (12 invented cards, as the carry-over of a mock interview would add
+  them) to a copy of `profile.example/questions.yaml` and run `copilot-eval bank --bank <merged.yaml> [cases.jsonl]`; top-1, top-3 and the
+  false-match rate must not be worse than without the extra cards.
 - Content (P-06): 39 paraphrases (13 uk, 13 ru, 13 en) and 12 out-of-bank questions; no verbatim matches with the cards.
   Holdout set `evals/bank/holdout.jsonl` (12 + 4) — to check that the threshold is not fitted to the main set.
 - **Threshold: 0.74** (bge-m3 Q8_0). A match counts only if the best card is above the threshold and is the right one.
@@ -72,6 +76,7 @@ Filled in by the executor in P-06 and P-12: date, commit, models, thresholds, re
 |---|---|---|---|---|---|---|
 | 2026-10-06 | P-05 (after `e836139`) | — / whisper small q5_1 | T = 700 ms | NOT RUN (P-06) | NOT RUN (P-06) | 0% / 0% (34 cases) |
 | 2026-10-06 | P-06 (after `61bfd6d`) | bge-m3 Q8_0 / whisper small q5_1 | 0.74; T = 700 ms | 94.9% (holdout 91.7%) | 0% (holdout 0%) | 0% / 0% |
+| 2026-12-02 | COPILOT-20 P-06 | bge-m3 Q8_0 / — | 0.74 | 94.9% (holdout 91.7%); with 12 carry-over cards (32 cards): 94.9% (holdout 91.7%) | 0% (holdout 0%) in both | not run |
 
 ## `exam-followup` set (COPILOT-17, R-03/R-04)
 `evals/exam-followup/cases.jsonl` (48 synthetic phrases uk/ru/en, in Git): 24 question openers that must start a new ticket

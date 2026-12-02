@@ -69,6 +69,11 @@ final class BankController {
         didSet { if oldValue != activeID { profileRevision += 1 } }
     }
     private(set) var profileRevision = 0
+    /// Растёт, когда перенос из ИИ-собеседования дописал текстовый документ профиля: открытый редактор перечитывает файл,
+    /// иначе его следующее сохранение затёрло бы дописанную строку.
+    private(set) var documentRevision = 0
+    /// Какой документ какого профиля дописан в последний раз — редактор перечитывает только свой файл.
+    private(set) var changedDocument: (profileID: String, doc: ProfileDocument)?
     /// Общие инструкции владельца — для всех профилей и «Без профиля» (R-04).
     private(set) var generalInstructions = ""
     /// Активный профиль сменился (сохранить в настройки).
@@ -480,6 +485,70 @@ final class BankController {
                 }
                 self.onChange?()
             }
+        }
+    }
+
+    // MARK: Перенос из ИИ-собеседования (COPILOT-20)
+
+    /// Карточки профиля `id`: у активного — загруженные, у другого — разбор его файла. nil — файл не разбирается
+    /// (запись поверх него затёрла бы файл, который ещё можно исправить вручную). Нет файла — пустая база.
+    func cards(of id: String) -> [BankCard]? {
+        if id == activeID { return questionsUnreadable ? nil : cards }
+        let url = library.questionsURL(id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try? QuestionBankParser.load(url)
+    }
+
+    /// Ближайшие карточки профиля `profileID` для вопросов (R-06). Активный профиль — по его индексу; другой — по
+    /// временному индексу его карточек с тем же эмбеддером и кэшем. nil — нет модели эмбеддингов или файл не разбирается.
+    func matchCards(for profileID: String, questions: [String], threshold: Double) async -> [BankMatch]? {
+        guard let embedder, let cards = cards(of: profileID) else { return nil }
+        let active = profileID == activeID ? (index: index, builder: builder) : nil
+        let cacheDirectory = cacheDirectory
+        let group = buildGroup
+        group.enter()
+        let work = Task.detached(priority: .userInitiated) { () -> [BankMatch]? in
+            defer { group.leave() }
+            do {
+                let temporary = BankIndexBuilder(embedder: embedder, cacheDirectory: cacheDirectory)
+                let builder = active?.builder ?? temporary
+                let index = try active?.index ?? temporary.build(cards.filter(\.hasAnswer))
+                return try questions.map { index.match(try builder.embedQuery($0), threshold: threshold) }
+            } catch {
+                return nil
+            }
+        }
+        return await work.value
+    }
+
+    /// «Новая карточка или дополнение» для ожидающих предложений банка по карточкам профиля `profileID`
+    /// (`CarryoverMerge.resolve`). Нет модели или файл не разбирается — всё новое, `unavailable`.
+    func carryoverResolution(_ proposals: [CarryoverProposal], profileID: String?, threshold: Double) async -> CarryoverMerge.Resolution {
+        guard let embedder, let profileID, let cards = cards(of: profileID) else { return CarryoverMerge.Resolution(unavailable: true) }
+        let cacheDirectory = cacheDirectory
+        let group = buildGroup
+        group.enter()
+        let work = Task.detached(priority: .userInitiated) {
+            defer { group.leave() }
+            let builder = BankIndexBuilder(embedder: embedder, cacheDirectory: cacheDirectory)
+            return CarryoverMerge.resolve(proposals, cards: cards, builder: builder, threshold: threshold)
+        }
+        return await work.value
+    }
+
+    /// Файлы профиля `id` изменила запись переноса: загруженный профиль перечитывается только у активного, при другом
+    /// профиле загруженные база и индексы не трогаются (R-10).
+    func profileFilesChanged(_ id: String, questions: Bool, doc: ProfileDocument? = nil) {
+        if let doc, !questions {
+            changedDocument = (id, doc)
+            documentRevision += 1
+        }
+        guard id == activeID else { return }
+        if questions {
+            reload()
+        } else {
+            profile = library.load(id)
+            onChange?()
         }
     }
 

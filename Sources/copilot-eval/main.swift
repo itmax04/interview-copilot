@@ -581,7 +581,8 @@ case "materials":
     } catch { fail("\(error)", code: 1) }
 case "bank":
     // Eval `bank` (AC-04): evals/bank/cases.jsonl против profile.example/questions.yaml.
-    //   copilot-eval bank [cases.jsonl] [--model file.gguf] [--threshold 0.xx | --tune] [--sweep] [--verbose]
+    //   copilot-eval bank [cases.jsonl] [--bank questions.yaml] [--model file.gguf] [--threshold 0.xx | --tune] [--sweep] [--verbose]
+    // `--bank` (COPILOT-20 R-17) — другой файл карточек; по умолчанию profile.example/questions.yaml.
     // По умолчанию — конфигурация приложения: модель и порог из AppSettings.
     args.removeFirst()
     let modelFile = option("--model") ?? AppSettings.defaultEmbeddingModel
@@ -591,8 +592,8 @@ case "bank":
     let verbose = flag("--verbose")
     // COPILOT-08 AC-04: `--first-only` — у карточки только первая формулировка (как вопрос владельца до «Подготовить»).
     let firstOnly = flag("--first-only")
+    let bankPath = option("--bank") ?? "profile.example/questions.yaml"
     let casesPath = args.first ?? "evals/bank/cases.jsonl"
-    let bankPath = "profile.example/questions.yaml"
     let spec = EmbeddingModels.spec(for: modelFile)
     let memBefore = ProcessMemory.footprintMB()
     let embedder: LlamaEmbedder
