@@ -1,0 +1,110 @@
+# COPILOT-20 R-17: synthetic cards as the carry-over would add them (one phrasing each, answer from a mock interview).
+# Invented questions only. Append to profile.example/questions.yaml and run `copilot-eval bank --bank <merged>` to check
+# that extra cards do not lower top-1 or raise false matches ("bank bloat").
+- id: q-101
+  questions:
+    - "Как вы мотивируете команду?"
+  answer: |
+    Раз в неделю провожу разбор целей и отмечаю результаты каждого.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-102
+  questions:
+    - "Как вы планируете релизы?"
+  answer: |
+    Релизный поезд раз в две недели, код-фриз за два дня, фича-флаги для рискованных изменений.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-103
+  questions:
+    - "Как вы проводите код-ревью?"
+  answer: |
+    Небольшие pull request, чек-лист на архитектуру и тесты, обязательный второй ревьюер.
+  tags: ["mock:2026-12-02"]
+  status: own
+  prepared: false
+
+- id: q-104
+  questions:
+    - "Как вы работаете с техническим долгом?"
+  answer: |
+    Держим список долга, выделяем около пятой части спринта на его погашение.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-105
+  questions:
+    - "Расскажите о вашем опыте с CI/CD"
+  answer: |
+    Сборка и тесты на каждый pull request, автоматическая выкладка в TestFlight по тегу.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-106
+  questions:
+    - "Как вы оцениваете сроки задач?"
+  answer: |
+    Разбиваю задачу на куски до двух дней, оцениваю по аналогичным прошлым задачам, закладываю запас.
+  tags: ["mock:2026-12-02"]
+  status: own
+  prepared: false
+
+- id: q-107
+  questions:
+    - "Как вы адаптируете новичков в команде?"
+  answer: |
+    Назначаю наставника, первая задача — небольшая правка в боевом коде, чек-лист на первую неделю.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-108
+  questions:
+    - "What is your approach to accessibility?"
+  answer: |
+    VoiceOver labels in every screen, Dynamic Type checks in snapshot tests, a review pass before release.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-109
+  questions:
+    - "How do you handle on-call incidents?"
+  answer: |
+    Stabilise first, write a short timeline, hold a blameless review within three days.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-110
+  questions:
+    - "Як ви працюєте з аналітикою продукту?"
+  answer: |
+    Разом з продуктовою командою визначаємо метрики до розробки, перевіряємо їх після релізу.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false
+
+- id: q-111
+  questions:
+    - "Як ви підходите до рефакторингу старого коду?"
+  answer: |
+    Спочатку тести навколо поведінки, потім малі кроки; без одного великого переписування.
+  tags: ["mock:2026-12-02"]
+  status: own
+  prepared: false
+
+- id: q-112
+  questions:
+    - "Яка ваша думка про парне програмування?"
+  answer: |
+    Корисне для складних задач і онбордингу, але не як постійна практика.
+  tags: ["mock:2026-12-02"]
+  status: approved
+  prepared: false

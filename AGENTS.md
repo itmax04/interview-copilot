@@ -194,6 +194,7 @@ Settings: UserDefaults domain `com.itmax04.interviewcopilot`, key `settings.v1`.
 - **Logging.** `Log.<category>` (`audio`, `stt`, `turns`, `llm`, `metrics`, `app`). Log events, numbers and model IDs only —
   never utterance text, answers or keys. Provider error messages are passed through `SSE.redactIdentifiers`.
   Pause (COPILOT-21): `pause_blocked action=<action>` (`App`, `Log.app`) when a paused gate refuses a hotkey or menu action.
+  Carry-over (COPILOT-20, `Log.app`): `carryover_generate step=bank|facts batch=<n> items=<n> kept=<n> dropped=<n> ms=<n>`, `carryover_generate done proposals=… merges=… duplicates=… dedupe=…`, `carryover_apply kind=bank|fact|style merge=none|phrasing|answer unchanged=<bool>`, `carryover_blocked reason=live|nosession|unavailable|running|guard` — counts and codes only, never text.
 - **Persistence compatibility.** New fields in stored JSON (`SessionRecord`, settings) must be optional or decoded with
   `decodeIfPresent` / defaults: old files must keep loading.
 - **Comments.** Source comments are mostly Russian (the owner's language) and reference requirement IDs such as
@@ -276,6 +277,7 @@ by the owner's decision. Task index: `docs/ARCHITECTURE.md` §9.
 | Turn | A completed question from the other side, produced by `TurnDetector`. A question cut off by a pause is **glued**: the continuation keeps the `Turn.id` (`isContinuation`), the hint is rebuilt, and Whisper pass / question audio work per part |
 | Voice question | A question collected from the call by hotkey ⌃⌥V (`VoiceQuestionCollector`): recognised as a whole, edited in the chat field or sent at once; no automatic hint while recording |
 | Phrase answer | A click on a sentence of the expanded transcript: a new «Фраза: …» version of the shown question answering only that sentence |
+| Carry-over | A button in the summary of a finished AI mock interview that proposes bank cards, facts and style notes for a profile; the owner accepts, edits or rejects each item (`CarryoverController`); added cards carry the tag `mock:<date>`, facts and notes a `## Из ИИ-собеседования …` block |
 | Pause | Overlay «Пауза» (⌃⌥P): nothing is captured, transcribed or sent to a model until «Продолжить». Hints already shown stay. Model paths are blocked by `PauseGate`; the time is kept as a `PausedInterval`. Mock interviewer is silent (`state.paused`) |
 | Hint | A generated answer shown in the overlay |
 | Bank / card | The owner's prepared questions with answers (`questions.yaml`) |
