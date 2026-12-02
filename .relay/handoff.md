@@ -8,6 +8,11 @@
 - Research 2026-12-02 (chat only; no repo changes, HEAD `e0af128`, tree clean; nothing measured — NOT RUN):
   - Gemini 4 Live (`gemini-4-live`, preview, released 2026-12-02): speech-to-speech, audio out; ru/uk not confirmed. Not a fit for
     hints; possible fit for the mock interviewer (`InterviewerController`). Owner did not decide.
+  - Cloud streaming STT candidates for the COPILOT-19 bake-off (public numbers do not beat Parakeet on clean ru; win only possible on
+    Meet audio/terms): ElevenLabs Scribe Realtime (~$0.39/h, ru CV 4.9% per AssemblyAI), Google `gemini-3.5-transcribe-live`
+    (stable, ru/uk official, custom_vocabulary ≤1000, 10-min sessions, ~$0.54/h), Soniox `stt-rt-v6` ($0.12/h, no retention/training).
+    Dropped: Deepgram (ru 13%), MAI-Transcribe-2 (no streaming documented), OpenAI gpt-live-transcribe (no ru/uk list).
+    Cloud STT would need an ADR-0001 amendment (call audio leaves the Mac). Owner did not decide.
 - Idea backlog (not tasks yet, unverified): hint latency (Groq 429 on both keys, `gemini-3.8-flash` failing, ~1.4 s Whisper wait
   before every hint, 3 generations on one glued turn); hint as talking points that follow the owner's voice; hint robust to ASR
   errors (both engine texts + profile vocabulary to the LLM); bank cards drafted from each call's review.
