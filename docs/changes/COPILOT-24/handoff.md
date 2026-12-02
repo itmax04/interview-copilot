@@ -33,5 +33,8 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 - Hint latency: Groq TPM 429 on both keys, `gemini-3.8-flash` as the primary Gemini model failing, the ~1.4 s Whisper wait before
   every hint with no gain, three generations for one glued turn.
 
+## Owner checkpoints
+- **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
+
 ## Next step
-H-0: the owner accepts or changes the defaults in plan.md. Then P-01 (baseline), light tier.
+P-01 (baseline), then P-02…P-04 in a new session (standard tier, Sonnet 5.5 medium).
