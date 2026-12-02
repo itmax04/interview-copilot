@@ -14,6 +14,7 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 | P-02 | `OutputSanityGuard.config(for:)` + `GenerationKind` (`requireUnderstoodLine` off for `refine`); `RefineKind` (`short/detail/example/custom`, `forChip`); `AnswerController.refine(kind:)` → log `refine turn=… quick=… kind=…`, guard config, `AnswerRecord.refine` → `TurnRecord.refine` (optional); chip handler passes `RefineKind.forChip`, chat «Уточнить» → `custom`. Tests: `OutputSanityGuardKindTests` (4), `TurnRecordRefineTests` (1) | see `git log` | `swift build` OK; `swift test` 718 tests PASS; `scripts/run-evals.sh` equal to P-01 (all 7 suites PASS, same numbers) |
 | P-03 | Prompts: exam guide rule (R-01) and example line with labels/exceptions (R-03, follow-ups keep it); interview card/material guide wording (R-02); exam hint `maxTokens ≥ 600` (R-04); `PromptBuilder.quickRefinement(_:exam:)` + `examQuickRefinements` (Короче/Подробнее/Пример exam variants), interview «Пример» leads with the example (R-05); chip handler uses `AnswerController.quickRefinement` (session type). Tests: `ExamAnswerPromptTests` (4) | see `git log` | `swift test` 720 tests PASS (with P-04 tests); evals: see P-01 table, rerun after P-03 below |
 | P-04 (code) | `PromptScenarios.examScenarios` (a)–(f) (synthetic: «позовна давність», «презумпція невинуватості»; `Scenario.followUp` added; `all = base + examScenarios`); `refineGuardIssue` applies the refine guard config to refine scenarios in `--smoke-memory` (AC-07). Tests: `ExamScenarioChecksTests`, counts in `InterviewMemoryTests` (43 scenarios, 7 refine) | see `git log` | `swift test` 720 PASS. live runs: see "P-04 live results" |
+| P-05 | Docs: `docs/ARCHITECTURE.md` (paragraph «Exam answers and refinements» + task row), `AGENTS.md` (`refine … kind=` log event, `TurnRecord.refine`), `CLAUDE.md` latest task → COPILOT-24 | see `git log` | `swift build` OK; `swift test` 720 PASS; `scripts/check-localization.sh` 955 keys, 0 missing |
 
 ## P-01 baseline (before any change, `main`-equivalent code, signed app, 2026-12-02)
 - Quick: `swift build` OK; `swift test` — 709 tests in 111 suites PASS.
@@ -63,6 +64,4 @@ D1 (material is a guide, the model adds its own knowledge) and D2 (every exam an
 - **H-0** (2026-12-02): owner answered «Да, начать» — the executor defaults (1)–(5) of plan.md are accepted unchanged.
 
 ## Next step
-P-05 docs (live runs done, see above). (Old note, done: `scripts/build-app.sh`, then `INTERVIEWCOPILOT_SMOKE_ONLY="экзамен" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
-(use `INTERVIEWCOPILOT_SMOKE_FULL=1` to see failing outputs), then the full set ×3 and compare with the P-01 numbers; adjust wording in
-P-03's places (at most two rounds).) Then P-05 docs.
+P-06: independent review of the whole diff (fresh subagent, brief per `relay-review`; standard tier), fix findings, full check; then H-1 (owner live check, plan.md).

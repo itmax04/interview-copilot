@@ -194,6 +194,7 @@ Settings: UserDefaults domain `com.itmax04.interviewcopilot`, key `settings.v1`.
   The owner's global web-frontend rules (21st.dev, DESIGN.md, …) do **not** apply to this native app.
 - **Logging.** `Log.<category>` (`audio`, `stt`, `turns`, `llm`, `metrics`, `app`). Log events, numbers and model IDs only —
   never utterance text, answers or keys. Provider error messages are passed through `SSE.redactIdentifiers`.
+  Refinements (COPILOT-24, `Log.metrics`): `refine turn=<n> quick=<bool> kind=short|detail|example|custom` (no instruction text); session files get the optional `refine` code in `TurnRecord`; `output_guard_rejected` no longer fires for refinements on a missing «❓» line.
   Pause (COPILOT-21): `pause_blocked action=<action>` (`App`, `Log.app`) when a paused gate refuses a hotkey or menu action.
   Carry-over (COPILOT-20, `Log.app`): `carryover_generate step=bank|facts batch=<n> items=<n> kept=<n> dropped=<n> ms=<n>`, `carryover_generate done proposals=… merges=… duplicates=… dedupe=…`, `carryover_apply kind=bank|fact|style merge=none|phrasing|answer unchanged=<bool>`, `carryover_blocked reason=live|nosession|unavailable|running|guard` — counts and codes only, never text.
 - **Persistence compatibility.** New fields in stored JSON (`SessionRecord`, settings) must be optional or decoded with
