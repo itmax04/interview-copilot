@@ -175,6 +175,7 @@ More detail per module: `docs/ARCHITECTURE.md`.
 - `question-audio/` — **opt-in, off by default** (Settings → Privacy «Сохранять аудио вопросов на этом Mac»): the call channel's question
   audio as 16 kHz mono WAV plus a numbers-only sidecar (duration, sample rate, language, channel, decode ms; no text), dir 700, files 600,
   excluded from backup, purged after N days (default 14) and removed by "Delete all history" / «Удалить сохранённое аудио»;
+- `stt-bakeoff/` — COPILOT-19, owner's private bake-off data (`AppPaths.sttBakeoff`): `clips/` (WAV + numbers-only sidecar copies), `references.tsv`, `results/` (per-clip texts). Dir 700, files 600, excluded from backup, not purged by retention, removed by "Delete all history". Filled only by `scripts/stt-bakeoff.py collect`; never print or commit anything from it (recipe: `evals/README.md`, section `stt-bakeoff`).
 - `voice/owner.json` — voiceprint (192 floats), 600; `usage.json` — token/cost counters.
 
 Settings: UserDefaults domain `com.itmax04.interviewcopilot`, key `settings.v1`. API keys: Keychain service

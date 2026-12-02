@@ -111,6 +111,7 @@ Rule: logic belongs in `CopilotCore` (tested without UI); the app only wires and
   retention; "Delete all history" also removes unreadable files;
 - `question-audio/` — opt-in (`AppSettings.saveQuestionAudio`, default off): call-channel question WAV (16 kHz mono) + numbers-only sidecar,
   dir 700, files 600, excluded from backup, retention `questionAudioRetentionDays` (default 14), wiped by "Delete all history";
+- `stt-bakeoff/` — COPILOT-19 (`AppPaths.sttBakeoff`, `StoreDirectory`): copies of question clips, `references.tsv`, per-clip results; dir 700, files 600, excluded from backup, no retention purge, wiped by "Delete all history". Written only by `scripts/stt-bakeoff.py`.
 - `voice/owner.json` — voiceprint (192 numbers), 600; `usage.json` — spending.
 Settings — UserDefaults `com.itmax04.interviewcopilot`, key `settings.v1`. API keys — Keychain only.
 
@@ -193,10 +194,12 @@ redacted (`SSE.redactIdentifiers`).
 | COPILOT-23 | voice input of the interviewer (⌃⌥V, mic button, `VoiceQuestionCollector`, 60 s, 8 s re-decode budget) and click a transcript sentence to answer it (`PhraseSplitter`, `AnswerController.answerPhrase`) (in progress) | `feat/copilot-23-manual-question-v2` |
 | COPILOT-21 | pause everything: overlay «Пауза» (⌃⌥P) cancels generation, recording and screenshots, `PauseGate` blocks model paths, `PausedInterval` in history and review, mock interviewer silenced through `state` (`InterviewerPause`) (in progress) | `feat/copilot-21-pause-all-v2` |
 | COPILOT-20 | carry-over of a mock interview to a profile: button in the review summary, `CarryoverController` (bank batches + facts/style, resumable), validator and duplicate check by the bank matcher, one-press accept through `CarryoverWriter`, `mock:` tag and badge, `copilot-eval bank --bank` (in progress) | `feat/copilot-20-mock-carryover-v2` |
+| COPILOT-19 | STT bake-off tooling: `scripts/stt-bakeoff.py` (`collect`, `run`, `self-test`, decision rule R-09), `evals/stt-bakeoff/script.json` (45 synthetic questions), `VocabularyPrompt` (+ `copilot-eval stt --vocab-profile`), `StoreDirectory`/`AppPaths.sttBakeoff`, Whisper large-v3 q5_0 as an opt-in candidate (ADR-0001 amendment). No default changed: no live clips yet |
 
 Branches form a chain (each from the previous one). `main` is fast-forwarded to the latest reviewed task by the owner's decision.
 
 ## 10. Known limitations and where to grow
+- STT defaults (Slot F Parakeet, Slot P Whisper turbo) are not validated on live voice: the COPILOT-19 bake-off has only synthetic numbers; re-run `collect` → verify → `run` once real or scripted clips exist (rule R-09 is fixed in the spec).
 - Parakeet's Ukrainian recognition is the main source of text errors; the Whisper refinement sometimes damages a phrase.
 - Model answers are probabilistic: rules are checked with `--smoke-memory` but not guaranteed.
 - Free Groq tiers (8 000 tokens per minute per key) and a ~6 000-token hint prompt mean about one hint per minute per key;
