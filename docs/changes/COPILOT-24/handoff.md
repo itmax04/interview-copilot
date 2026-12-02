@@ -87,5 +87,8 @@ Unverified: Gemini obedience to exam «Короче»; example-line behaviour on
 - Refinement first token: Gemini-served 0.78–0.93 s (turns 4–5); Groq-served on turn 1: 9.2 s and 10.0 s — no guard rejection, so the delay is the provider, not the old «❓» retry. Hints on turns 1–3 had first token 14.8, 15.4, 18.2 s from speech end (turn 3 served by Gemini): **latency problem outside this task** (backlog: Groq 429, Whisper wait, glue); cause not verified in this check.
 - Not covered by the log: the owner's judgement of example quality and of «material as a guide» (items 1, 2, 6 of the checklist) — waiting for the owner's words.
 
+## H-2
+Owner accepted COPILOT-24 on 2026-12-02 and allowed the push; branch pushed to `origin/feat/copilot-24-exam-answers` (not merged into `main`).
+
 ## Next step
-**H-2** — owner acceptance. Push and merge only on the owner's decision. Backlog: hint latency (Groq 429, Whisper wait, glue), slow Groq refinements on turn 1, provider order.
+Merge into `main` only on the owner's decision. (Was: H-2 — owner acceptance. Push and merge only on the owner's decision. Backlog: hint latency (Groq 429, Whisper wait, glue), slow Groq refinements on turn 1, provider order.
