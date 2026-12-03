@@ -207,7 +207,29 @@ public enum PromptScenarios {
                      let n = sentenceCount(text)
                      return n <= 3 ? nil : "\(n) предложений: «\(firstLine(text))»"
                  }),
+        // COPILOT-25: тема без вопросительного знака и искажённый распознаванием вопрос — вопрос, а не «—»; отказ «нет в материалах» запрещён.
+        Scenario(name: "экзамен (g): тема с искажением — ответ, не «—»", question: "Ще таки цивільне право.", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"),
+                 materials: [MaterialHit(source: "process.md", text: "Доказування в цивільному процесі — діяльність сторін і суду зі встановлення обставин справи.", score: 0.5)],
+                 session: SessionPrompt(type: .exam),
+                 check: { examTopicAnswer($0) }),
+        Scenario(name: "экзамен (h): название темы без вопроса — ответ", question: "Цивільне право.", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 check: { examTopicAnswer($0) }),
+        Scenario(name: "экзамен (i): проверка связи — «—»", question: "Мене чути? Звук нормальний?", language: "uk",
+                 memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
+                 check: { silent($0) }),
     ]
+
+    /// COPILOT-25 AC-03: ответ на тему есть, без отказа «нет в материалах/данных», с примером в конце.
+    static func examTopicAnswer(_ text: String) -> String? {
+        if PromptBuilder.isNoAnswer(text) { return "«—» на тему экзамена" }
+        let t = UnderstoodLine.answer(text).lowercased()
+        let refusals = ["немає в матеріал", "відсутн", "не міститься", "немає даних", "нет в материал", "нет данных", "не знайдено"]
+        if let r = refusals.first(where: t.contains) { return "отказ («\(r)»): «\(firstLine(text))»" }
+        if !t.contains("цивільн") { return "ответ не о теме: «\(firstLine(text))»" }
+        return endsWithExample(text, label: "приклад:")
+    }
 
     public static let all: [Scenario] = base + examScenarios
 
