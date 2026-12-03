@@ -26,7 +26,7 @@ answers only from my uploaded data". The model must answer any question of the p
 | AC-03 live (each ≥ 2/3) | PASS | exam filter ×3: (g) 3/3, (h) 3/3, (i) 3/3; COPILOT-24 (a)–(f) unchanged: 17/18 ((e) 2/3 as before; (f) 3/3, one run served by Gemini) |
 | AC-04 no regression | PASS | `run-evals.sh` 0 FAIL; `secret-scan.sh` 0 findings |
 | Before-fix run of (g)/(h) | NOT RUN | the owner's session log is the evidence of the failure |
-| Owner live check | NOT RUN | ask «Що таке цивільне право?» and a bare topic in an exam session; log: no `not_a_question` on them |
+| Owner live check | PASS (owner's word) | owner, 2026-12-03: «проверил, работает»; system-log confirmation NOT RUN — `log show` returned no metrics lines for the session window |
 
 ## Executor decisions
 - Fix in the prompt, not in code: deciding "question or not" is the model's job in this design (COPILOT-22); a code-side rule would also catch
@@ -34,4 +34,4 @@ answers only from my uploaded data". The model must answer any question of the p
 - No push; full docs (ARCHITECTURE/AGENTS/CLAUDE) not updated — one prompt rule, recorded here.
 
 ## Next step
-Owner live check in an exam session, then acceptance; push and PR only on the owner's word.
+Owner accepted and asked to push and open a PR (2026-12-03). Merge into `main` only on the owner's decision.
