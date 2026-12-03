@@ -1,5 +1,8 @@
 # Handoff pointer
 
+- Newest: `docs/changes/COPILOT-26/handoff.md` (branch `feat/copilot-26-one-key-answer` from `main` 9bfa721, which holds
+  COPILOT-21…25): one key answers the question, manual mode by default, «?» safety net after ~2 s. Intent drafted (D1–D10,
+  Q1–Q4 defaults). Next: owner reviews intent, then spec + plan (standard). No push.
 - Latest: `docs/changes/COPILOT-24/handoff.md` (branch `feat/copilot-24-exam-answers` from `main` 3285200): hints use cards and
   materials as a guide and add own knowledge (D1), every exam answer ends with an example (D2), refinements no longer rejected for a
   missing «❓» line (the cause of ~20 s «Подробнее» with Groq), chip code logged and stored. Intent, spec, plan written; waiting on
