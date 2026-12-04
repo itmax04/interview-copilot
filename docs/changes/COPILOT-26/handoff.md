@@ -43,8 +43,24 @@ Points 1, 3, 4, 5 of plan.md H-0 confirmed as written: right ⌥ tap (Input Moni
 - `turn-manual`: NOT RUN — the suite and `evals/turn/manual.jsonl` appear in P-02.
 - Input Monitoring spike, UI snapshots, localization/secret scans: NOT RUN in P-01 (not in the P-01 scope).
 
+## P-02 — detector, no UI (2026-12-04; base commit d4eafd5)
+Changed: `Sources/CopilotCore/Turns/TurnDetector.swift` (manual flag, `press(at:) -> PressResult`, `cancelPendingPress`,
+`tickManual` with settle / 15 s max wait / «?» safety net, 150-word cap in manual mode, `heardSnapshot`, `Turn.manual`;
+glue and drafts off in manual mode; automatic branches untouched), `TurnEval.swift` (`presses`, `manual` per case),
+`evals/turn/manual.jsonl` (17 synthetic cases, ru/uk/en), `scripts/run-evals.sh` (`turn-manual`, also in the default run),
+`Tests/CopilotCoreTests/TurnDetectorManualTests.swift` (13 tests, suite `TurnDetectorTestsManual`).
+Checks:
+- `swift build`: PASS.
+- `swift test --filter TurnDetectorTests`: PASS, 34 tests in 2 suites.
+- `scripts/run-evals.sh turn-manual`: PASS, cases=17, premature 0, missed 0/17.
+- `turn` / `turn-glue` (automatic, AC-12): PASS, identical to P-01 baseline (36 cases, missed 0/26, latency 791 ms; 42 cases, missed 0/42).
+- Full `swift test`: PASS, 734 tests in 117 suites (722 from P-01 + 12 new; log `/private/tmp/claude-501/p02_full.log`).
+- `scripts/check-localization.sh`, `scripts/secret-scan.sh`: NOT RUN (no UI strings; run in the P-05/P-06 checks).
+- Committed with the code (see git log). No push.
+
 ## Next step
-P-01 done (baseline above). Next: **P-02** (detector, no UI, standard tier), then P-03 and P-04 (standard).
+P-02 done and committed. Next: **P-03** (standard tier:
+claude-sonnet-5-5, medium effort), then P-04 (standard). Handoff: docs/changes/COPILOT-26/handoff.md.
 
 ## Previous state
 H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new

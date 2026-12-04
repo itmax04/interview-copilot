@@ -23,6 +23,8 @@ public struct Turn: Sendable, Equatable {
     public var newPartText: String
     /// Для продолжения: от срабатывания прошлого хода до начала первой фразы новой части (мс) — метрика `turn_glued`.
     public var glueGapMs: Double
+    /// COPILOT-26: ход ручного режима — по нажатию «Ответить» или по страховке «?» (без склейки, без черновиков).
+    public var manual = false
 
     public init(id: Int, text: String, speechEndedAt: Double, firedAt: Double, forced: Bool,
                 utterances: [Int] = [], provisionalText: String? = nil,
@@ -77,6 +79,12 @@ public struct TurnDetector: Sendable {
         public var glueWindowMs: Double = 4000
         /// COPILOT-22 R-05(e): склеенный текст не длиннее стольких слов.
         public var glueMaxWords = 150
+        /// COPILOT-26 R-03: тишина после конца фразы, прежде чем ожидающее нажатие сработает.
+        public var settleMs: Double = 250
+        /// COPILOT-26 R-03: ожидание нажатия дольше этого срабатывает с тем, что есть.
+        public var pressMaxWaitMs: Double = 15000
+        /// COPILOT-26 R-06: тишина после «?» до страховочного хода ручного режима (не зависит от `questionThresholdMs`).
+        public var manualQuestionSilenceMs: Double = 2000
 
         public init(thresholdMs: Double = 1000) {
             self.thresholdMs = thresholdMs
@@ -84,6 +92,10 @@ public struct TurnDetector: Sendable {
     }
 
     public var config: Config
+    /// COPILOT-26: ручной режим — ходы только по нажатию (`press`) или по страховке «?» (`tick`).
+    public var manual: Bool
+    /// COPILOT-26 R-03: нажатие, ждущее конца фразы собеседника (время нажатия, мс).
+    private var pendingPressAt: Double?
     private var pending: [String] = []
     private var pendingUtterances: [Int] = []
     private var lastUtterances: [Int] = []
@@ -116,8 +128,23 @@ public struct TurnDetector: Sendable {
     /// Начало первой фразы кандидата на продолжение — для `Turn.glueGapMs`.
     private var continuationStartedAt: Double = 0
 
-    public init(config: Config = Config()) {
+    public init(config: Config = Config(), manual: Bool = false) {
         self.config = config
+        self.manual = manual
+    }
+
+    /// Результат нажатия «Ответить» (COPILOT-26 R-02…R-04).
+    public enum PressResult: Sendable, Equatable {
+        case fired(Turn)
+        case waiting
+        case nothingNew
+    }
+
+    /// Строка «Слышу: …» (COPILOT-26 R-10): последние `maxWords` слов текста, который уйдёт по нажатию; «…» в начале, если обрезано.
+    public static func heardSnapshot(_ text: String, maxWords: Int = 12) -> String {
+        let words = text.split { $0.isWhitespace }
+        guard words.count > maxWords else { return words.joined(separator: " ") }
+        return "…" + words.suffix(maxWords).joined(separator: " ")
     }
 
     public var pendingText: String { pending.joined(separator: " ") }
@@ -145,7 +172,7 @@ public struct TurnDetector: Sendable {
     }
 
     private func activeGluePrefix() -> String? {
-        guard glueOpen, continuing, !ownerSpokeSinceFire, glueTurnID != nil, !pending.isEmpty else { return nil }
+        guard !manual, glueOpen, continuing, !ownerSpokeSinceFire, glueTurnID != nil, !pending.isEmpty else { return nil }
         guard Self.wordCount(glueText) + Self.wordCount(pendingText) <= config.glueMaxWords else { return nil }
         return glueText
     }
@@ -178,7 +205,7 @@ public struct TurnDetector: Sendable {
         // COPILOT-22 R-05: первая фраза после хода внутри окна склейки — бэкченнел отбрасываем, иначе это кандидат на продолжение.
         if pending.isEmpty {
             let start = phraseStarts.last { $0 <= speechEnd } ?? speechEnd
-            let inWindow = glueOpen && !ownerSpokeSinceFire && start - glueFiredAt <= config.glueWindowMs
+            let inWindow = !manual && glueOpen && !ownerSpokeSinceFire && start - glueFiredAt <= config.glueWindowMs
             if inWindow, Self.isBackchannel(trimmed) { return }
             continuing = inWindow
             if inWindow { continuationStartedAt = start }
@@ -190,6 +217,7 @@ public struct TurnDetector: Sendable {
         }
         pending.append(trimmed)
         if let utterance { pendingUtterances.append(utterance) }
+        if manual { capManualPending() }
         lastFinalText = trimmed
         lastSpeechEnd = speechEnd
     }
@@ -230,6 +258,7 @@ public struct TurnDetector: Sendable {
     public mutating func tick(at t: Double) -> Turn? {
         // Страховка (R-38): VAD закрывает фразу не позже 25 с; если конца речи нет дольше — событие потерялось.
         if interviewerSpeaking, let started = interviewerStartedAt, t - started > config.staleSpeechMs { interviewerSpeaking = false }
+        if manual { return tickManual(at: t) }
         guard !interviewerSpeaking, !suppressed, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
         // Собеседник уже договорил новую фразу, но её текст ещё распознаётся — ждём, иначе вопрос будет обрезан.
         // Итог, не пришедший за `staleFinalMs`, больше не ждём (R-38).
@@ -277,7 +306,7 @@ public struct TurnDetector: Sendable {
     /// но пауза T ещё не истекла. Модель начинает отвечать заранее; ход с тем же текстом забирает готовый ответ.
     /// nil — собеседник говорит, итог фразы ещё распознаётся, владелец говорит, мало слов или фраза оборвана.
     public func draft(at t: Double) -> String? {
-        guard !interviewerSpeaking, !suppressed, !ownerSpeaking, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
+        guard !manual, !interviewerSpeaking, !suppressed, !ownerSpeaking, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
         if let stopped = interviewerStoppedAt, stopped > end { return nil }
         let text = pendingText
         if let prefix = activeGluePrefix() {
@@ -331,11 +360,65 @@ public struct TurnDetector: Sendable {
         ownerSpeaking = false
         ownerStartedAt = nil
         suppressed = false
+        pendingPressAt = nil
         endGlue()
     }
 
+    /// Нажатие в ручном режиме (COPILOT-26 R-02, R-03). Собеседник говорит или его итог ещё распознаётся — ждём конца фразы;
+    /// второе нажатие в это время уходит сразу. Иначе — весь накопленный `pending` одним ходом; пусто — `.nothingNew`.
+    public mutating func press(at t: Double) -> PressResult {
+        if pendingPressAt != nil {
+            pendingPressAt = nil
+            return firePending(at: t).map(PressResult.fired) ?? .nothingNew
+        }
+        let awaitingFinal = interviewerSpeaking || (interviewerStoppedAt.map { $0 > (lastSpeechEnd ?? -1) } ?? false)
+        if awaitingFinal {
+            pendingPressAt = t
+            return .waiting
+        }
+        return firePending(at: t).map(PressResult.fired) ?? .nothingNew
+    }
+
+    /// Отмена ожидающего нажатия (пауза, Clear, голосовой ввод, конец сессии — R-03, R-11).
+    public mutating func cancelPendingPress() {
+        pendingPressAt = nil
+    }
+
+    private mutating func firePending(at t: Double) -> Turn? {
+        endGlue()
+        guard !pending.isEmpty else { return nil }
+        return fire(text: pendingText, speechEnd: lastSpeechEnd ?? t, at: t, forced: false, fromPending: true, byManual: true)
+    }
+
+    /// Ручной режим: ожидающее нажатие (R-03) или страховка по «?» (R-06). Никаких других ходов.
+    private mutating func tickManual(at t: Double) -> Turn? {
+        let awaitingFinal = interviewerStoppedAt.map { $0 > (lastSpeechEnd ?? -1) } ?? false
+        if let since = pendingPressAt {
+            if t - since >= config.pressMaxWaitMs {
+                pendingPressAt = nil
+                return firePending(at: t)
+            }
+            guard !interviewerSpeaking, !awaitingFinal, let end = lastSpeechEnd, t - end >= config.settleMs else { return nil }
+            pendingPressAt = nil
+            return firePending(at: t)
+        }
+        guard !interviewerSpeaking, !ownerSpeaking, !awaitingFinal, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
+        let text = pendingText
+        guard Self.wordCount(text) >= config.minWords, text.hasSuffix("?") else { return nil }
+        guard t - end >= config.manualQuestionSilenceMs else { return nil }
+        return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true, byManual: true)
+    }
+
+    /// R-02: в ручном режиме `pending` не длиннее `glueMaxWords` слов; самые старые фразы уходят первыми.
+    private mutating func capManualPending() {
+        while pending.count > 1, Self.wordCount(pendingText) > config.glueMaxWords {
+            pending.removeFirst()
+            if !pendingUtterances.isEmpty { pendingUtterances.removeFirst() }
+        }
+    }
+
     private mutating func fire(text: String, speechEnd: Double, at t: Double, forced: Bool, utterances: [Int]? = nil,
-                               fromPending: Bool) -> Turn {
+                               fromPending: Bool, byManual: Bool = false) -> Turn {
         let used = utterances ?? pendingUtterances
         var turn: Turn
         if fromPending, let prefix = activeGluePrefix(), let id = glueTurnID {
@@ -347,11 +430,12 @@ public struct TurnDetector: Sendable {
             turn = Turn(id: nextID, text: text, speechEndedAt: speechEnd, firedAt: t, forced: forced, utterances: used)
             nextID += 1
         }
+        turn.manual = byManual
         lastTurnText = turn.text
         glueTurnID = turn.id
         glueText = turn.text
         glueFiredAt = t
-        glueOpen = fromPending
+        glueOpen = fromPending && !byManual
         glueDelivered = false
         ownerSpokeSinceFire = false
         continuing = false

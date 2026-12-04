@@ -15,6 +15,9 @@ public enum TurnEval {
         public var owner: [[Double]]?
         public var force_at: Double?
         public var expected_turns: [ExpectedTurn]?
+        /// COPILOT-26: нажатия «Ответить» (мс) и режим: `manual: true` — ручной режим `TurnDetector`.
+        public var presses: [Double]?
+        public var manual: Bool?
 
         public struct ExpectedTurn: Decodable, Sendable {
             public var at: Double
@@ -98,8 +101,8 @@ public enum TurnEval {
         var draftLatencies: [Double] = []
         var draftWasted = 0
         for c in cases {
-            var d = TurnDetector(config: config)
-            enum E { case start, stop, final(String, Double), owner(Bool), force }
+            var d = TurnDetector(config: config, manual: c.manual ?? false)
+            enum E { case start, stop, final(String, Double), owner(Bool), force, press }
             var events: [(Double, Int, E)] = []
             for p in c.phrases {
                 events.append((p.start, 0, .start))
@@ -111,6 +114,7 @@ public enum TurnEval {
                 events.append((o[1], 3, .owner(false)))
             }
             if let f = c.force_at { events.append((f, 4, .force)) }
+            for p in c.presses ?? [] { events.append((p, 5, .press)) }
             events.sort { ($0.0, $0.1) < ($1.0, $1.1) }
             let horizon = (events.last?.0 ?? 0) + 4000
             var fired: [Turn] = []
@@ -127,6 +131,8 @@ public enum TurnEval {
                         if let turn = d.takeRequestedForce(at: t) { fired.append(turn); d.setDeliveredText(turn.text, forTurn: turn.id) }
                     case .owner(let on): d.setOwnerSpeaking(on, at: t)
                     case .force: if let turn = d.force(at: t) { fired.append(turn); d.setDeliveredText(turn.text, forTurn: turn.id) }
+                    case .press:
+                        if case .fired(let turn) = d.press(at: t) { fired.append(turn); d.setDeliveredText(turn.text, forTurn: turn.id) }
                     }
                     i += 1
                 }
