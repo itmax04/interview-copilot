@@ -79,6 +79,11 @@ On first launch the onboarding wizard asks for permissions (Screen & System Audi
 the owner in System Settings), a free Groq key and the models. Launch flags: `--settings`, `--profile`, `--test-call`,
 `--ai-interview`.
 
+Optional, COPILOT-26: **Input Monitoring** («Мониторинг ввода») lets the answer key (a lone tap of right ⌥) work while another app
+is in front. The owner enables it by hand in System Settings → Privacy & Security → Input Monitoring; the app never requests it
+or writes TCC, it only reads the state (Settings → Hotkeys → «Клавиша ответа»; onboarding shows it as an optional row). Without it the
+key does not hear other apps; the «Ответить» button and ⌃⌥↩ work, and an F-key (F5…F19) can be chosen instead.
+
 ## 4. Repository map
 
 ```
@@ -281,6 +286,8 @@ by the owner's decision. Task index: `docs/ARCHITECTURE.md` §9.
 | Phrase answer | A click on a sentence of the expanded transcript: a new «Фраза: …» version of the shown question answering only that sentence |
 | Carry-over | A button in the summary of a finished AI mock interview that proposes bank cards, facts and style notes for a profile; the owner accepts, edits or rejects each item (`CarryoverController`); added cards carry the tag `mock:<date>`, facts and notes a `## Из ИИ-собеседования …` block |
 | Pause | Overlay «Пауза» (⌃⌥P): nothing is captured, transcribed or sent to a model until «Продолжить». Hints already shown stay. Model paths are blocked by `PauseGate`; the time is kept as a `PausedInterval`. Mock interviewer is silent (`state.paused`) |
+| Press | One answer request in manual mode (COPILOT-26): the answer key (lone right ⌥ tap), the «Ответить» button, ⌃⌥↩ or the «?» safety net. A press while the interviewer is still talking waits for the phrase end (button «Жду конца фразы…»); a press with nothing new shows a notice (`answer_press` log) |
+| Слышу («Heard») | The overlay line «Слышу: …» (last 12 words of the question still pending, COPILOT-26 R-10); shown in manual mode only, cleared after a turn, a notice replaces it for 2 s |
 | Hint | A generated answer shown in the overlay |
 | Bank / card | The owner's prepared questions with answers (`questions.yaml`) |
 | Profile | Résumé, facts, job, instructions, materials and questions for one job search |

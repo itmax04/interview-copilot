@@ -58,6 +58,17 @@ A run is mandatory when the embedding model, the Whisper model, thresholds or th
   The default was 700 ms (R-05): the smallest threshold without premature turns on the set. COPILOT-15 R-09 raises the defaults to
   T = 1000 ms and question pause 600 ms (whole-question re-decode needs the full audio): 0 premature, 0 missed, mean latency 791 ms.
 
+## `turn-manual` set (COPILOT-26 R-14)
+- File: `evals/turn/manual.jsonl` — 17 synthetic cases (uk / ru / en), run by `copilot-eval turn` in manual mode
+  (`scripts/run-evals.sh turn-manual`). Each line has `segments` as in `turn`, `presses` (ms of the key presses), `"manual": true`
+  and `expected_turns` (time, exact text, `glued: false` for every manual turn).
+- Covers: presses after a question and at silence, a press mid-phrase (waits for the phrase end), a second press while waiting,
+  small talk, a press with nothing new (no repeat), the «?» safety net in uk / ru / en, no safety net while the owner speaks,
+  no turn for a question that is too short or has no «?», the 150-word cap (newest words kept), and the 15 s maximum wait.
+- Every case must pass (no rates), as for `turn-glue`. Latest result (P-05, unchanged in P-06/P-07): **17/17 PASS**, premature 0,
+  missed 0/17. The automatic sets `turn` (missed 0/26, 791 ms) and `turn-glue` (42/42) were unchanged by the same steps.
+- Not measured here: real key presses and Input Monitoring (see the COPILOT-26 handoff, spike NOT RUN).
+
 ## Audio fixtures (P-04)
 - `evals/audio/*.wav` — phrases generated with `say` (uk / ru / en), 16 kHz mono. Used for Whisper measurements and
   `WhisperEngineTests`.

@@ -220,6 +220,32 @@ Checks:
 - Input Monitoring spike on a signed build: still **NOT RUN** (no signing identity).
 - Process note: one `git stash` / `git stash pop` was run by mistake while checking the tree; the tree was restored unchanged (all P-07 files present).
 
+## P-08 — docs (2026-12-04; base commit e100473)
+Changed (docs only, no code):
+- `docs/ARCHITECTURE.md`: log events of manual mode (`answer_press`, `answer_key_monitor`, `answer_key_tap`, with their reasons);
+  «Manual answer mode» paragraph (press → wait for the phrase end → turn; 250 ms settle, 15 s max, second press at once; 150-word cap;
+  «?» safety net after 2 s with no owner speech; no drafts, no glue; cancel rules); «Answer key monitor and the optional permission»
+  paragraph; task index row for COPILOT-26.
+- `AGENTS.md`: setup note for the optional Input Monitoring permission (owner enables by hand; app only reads the state); glossary
+  «Press» and «Слышу» («Heard»).
+- `evals/README.md`: `turn-manual` section (17 cases, uk/ru/en; latest 17/17, premature 0, missed 0/17).
+- `CLAUDE.md`: already says «currently COPILOT-26» (line 8) — no change needed.
+
+Checks:
+- `scripts/check-localization.sh`: PASS, 980 keys, 984 translations, 0 missing, 0 format mismatches (no UI string changed).
+- `scripts/secret-scan.sh`: see the result line below.
+- `swift test`: NOT RUN — docs only, no Swift file changed.
+
+Executor decisions (not in the spec):
+1. Log reasons are listed as the code emits them (App: no_session, test_call, mock, paused, voice, text_field; TurnController: not_manual,
+   voice, nothing_new, nothing_new_after_wait). No new log names were invented.
+2. The task index row in ARCHITECTURE §9 is written «in progress» like the others.
+
 ## Next step
-P-07 done. Next: **P-08** (light → Haiku 5.5 low, new session): docs only — `docs/ARCHITECTURE.md` (manual-mode turn flow, key monitor, permission), `AGENTS.md` (glossary «Press», «Слышу», log events, the optional Input Monitoring permission), `CLAUDE.md` latest task (COPILOT-26), `evals/README.md` (`turn-manual`). Then P-09 review (fresh strong reviewer), H-1.
+P-08 done. Next: **P-09** (independent review of the whole COPILOT-26 diff, `base 9bfa721..HEAD` on `feat/copilot-26-one-key-answer`):
+a fresh strong-tier reviewer (Opus 5.5 high, Agent tool, not a fork) briefed per `relay-review`, focus list in plan.md P-09 (pending press vs
+pause/Clear/voice/session end; double turn from key + safety net; glue never applied in manual mode; default in four places; monitor removed at
+session end; no text in logs; the permission never written by the app). Fix findings, full check, then H-1 (owner live check).
+Also open for P-09 / H-1: F8 voice-generation guard; F5 key-recording sheet / F-key busy state; F6 F-key registered globally outside a session;
+Input Monitoring spike on the signed build NOT RUN.
 Open items: F8 voice-generation guard (voice start does not bump `generation` for a turn in `emitChain`); F5 key-recording sheet / F-key busy state not shown in the Settings row; F6 F-key registered globally even outside a session; Input Monitoring spike on the signed build NOT RUN; the denied-state onboarding row not rendered.
