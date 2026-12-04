@@ -159,6 +159,16 @@ Checks (HEAD 84a27ea + working-tree fixes):
 - `scripts/secret-scan.sh`: PASS, 0 findings. `scripts/check-localization.sh`: PASS, 980 keys, 984 translations, 0 missing.
 - `scripts/build-app.sh`: built `dist/InterviewCopilot.app`, signed with the local identity `InterviewCopilot` (not a Developer ID); this is not a verified signed-for-TCC run. **Input Monitoring spike on the signed build: NOT RUN.** UI snapshots of the new Settings failure label: NOT RUN.
 
+## H-1 answers (owner, 2026-12-04, in chat)
+- **R5: add.** The «Слышу» line shows `pending` plus the current partial (R-10 as written: final + partial).
+- **R9: add the guard.** After a «?» question, owner speech (mic) suppresses the safety net for that question; the net never fires
+  at the owner's own pause once they started answering. Update the eval case `manual.jsonl` #11 accordingly.
+- **R3: open** until the Input Monitoring spike on the signed build (`dist/InterviewCopilot.app`, signed with the local identity
+  `InterviewCopilot`) is run by the owner.
+- R10 and R7b: no objection given; they stay as written in the P-09 entry.
+- Live check items 1–10 of plan.md H-1: NOT RUN yet.
+
+
 ## Next step
 P-09 done. Next: **H-1 — owner live check** (plan.md H-1, items 1–10) on a signed build with Input Monitoring enabled by hand (or an F-key chosen),
 a new session from the wizard without touching «Автоответ». The owner also runs the **Input Monitoring spike** (does a lone right ⌥ reach the
