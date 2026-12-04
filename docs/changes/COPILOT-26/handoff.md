@@ -233,7 +233,7 @@ Changed (docs only, no code):
 
 Checks:
 - `scripts/check-localization.sh`: PASS, 980 keys, 984 translations, 0 missing, 0 format mismatches (no UI string changed).
-- `scripts/secret-scan.sh`: see the result line below.
+- `scripts/secret-scan.sh`: PASS, 0 findings (full history).
 - `swift test`: NOT RUN — docs only, no Swift file changed.
 
 Executor decisions (not in the spec):
