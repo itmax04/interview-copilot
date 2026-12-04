@@ -181,8 +181,28 @@ final class PanelModel {
     var voiceNotice: String?
     /// COPILOT-26 R-10: «Слышу: …» — текст, который уйдёт при нажатии (ручной режим; пусто — строки нет). Рисует P-06.
     var heardText = ""
-    /// COPILOT-26 R-04: notice на 2 с (нажатие без нового текста). Рисует P-06.
+    /// COPILOT-26 R-04: notice на 2 с (нажатие без нового текста), показывается на месте строки «Слышу».
     var answerNotice: String?
+    /// COPILOT-26 R-09: нажатие ждёт конца фразы («Жду конца фразы…»).
+    var answerWaiting = false
+    /// COPILOT-26 R-09: клавиша на кейкапе кнопки («⌥» или выбранная F-клавиша); пусто — клавиша выключена.
+    var answerKeyLabel = "⌥"
+    /// COPILOT-26 R-09, R-11f: кнопки «Ответить» нет в ИИ-собеседовании (mock).
+    var answerButtonHidden = false
+    /// Ручной режим: «Ответить» — главное действие, «Слышу» видна (R-09, R-10). Автоматический режим — прежний вид.
+    var manualAnswer: Bool { !autoGenerate && !answerButtonHidden }
+    /// R-10: строка «Слышу» / notice; только в живой сессии без паузы, не в mock, не в автоматическом режиме.
+    var heardLine: (text: String, isNotice: Bool)? {
+        guard sessionActive, !collapsed, !paused, manualAnswer else { return nil }
+        if let n = answerNotice { return (n, true) }
+        return heardText.isEmpty ? nil : (heardText, false)
+    }
+    /// R-09: причина недоступности кнопки (пауза, запись голоса); nil — доступна.
+    var answerBlockedReason: String? {
+        if paused { return L("На паузе") }
+        if voiceRecording || voiceDecoding { return L("Идёт запись голоса") }
+        return nil
+    }
     var onVoiceToggle: (() -> Void)?
     var onVoiceStop: (() -> Void)?
     var onVoiceSend: (() -> Void)?

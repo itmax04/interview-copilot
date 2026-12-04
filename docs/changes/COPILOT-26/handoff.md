@@ -176,5 +176,25 @@ Executor decisions (not in the spec):
 3. `answerPressAvailable` checks the text field only for the key source (not the chord).
 4. `heardText` and `answerNotice` are stored in P-05; P-06 renders them.
 
+## P-06 — overlay UI (2026-12-04; base commit 2ecf6bf)
+Early test failure from P-05: **not reproduced** in 2 full `swift test` runs (759/759 both, before and after the P-06 changes); the failed test name was never captured, so the cause is unknown. Not a COPILOT-26 defect as far as shown; nothing changed for it.
+
+Changed:
+- `PanelModel`: `answerWaiting`, `answerKeyLabel` («⌥», F-key name or empty), `answerButtonHidden` (mock), `manualAnswer`, `heardLine` (nil when paused, collapsed, automatic, mock or empty; the 2 s notice takes its place), `answerBlockedReason` (paused / voice recording).
+- `ICOverlayButton`: `primary` (accent fill) and `waiting` (amber, keycap hidden, icon pulses only when Reduce Motion is off).
+- `PanelView`: «Ответ» → «Ответить» (`answerButton`: ready / «Жду конца фразы…» / disabled; keycap, tooltip with the rule, VoiceOver label and hint, min width 110/180 pt so label and key stay); `heardLine` above `actionRow`; the collapsed row's answer icon follows the same rules; no answer button for mock. Automatic mode keeps the quiet style and ⌃⌥↩.
+- `TurnController`: `onPressWaiting` (published from `publishHeard`), `onNotice`; `App`: wires both, sets `answerKeyLabel` / `answerButtonHidden`, cancels the notice at session end (review F9).
+- **F2 closed**: a wait that ends with empty `pending` now shows the «Нет нового текста от собеседника» notice (`onNotice`). F8 (voice-generation guard) stays open.
+- `Resources/en.lproj/Localizable.strings`: 10 new lines. `UISnapshots`: 12 new panel states (ready, heard, heard-long, waiting, notice, paused, voice, fkey, mic, collapsed, auto, mock) plus narrow, light and English variants.
+
+Checks:
+- `swift build && swift test`: PASS, 759 tests in 120 suites (no new unit tests: the logic is view-state only).
+- `scripts/check-localization.sh`: PASS, 965 keys, 969 translations, 0 missing. `scripts/secret-scan.sh`: PASS, 0 findings.
+- `turn` 36 cases missed 0/26, 791 ms; `turn-glue` 42/42; `turn-manual` 17/17 — equal to P-01/P-05.
+- UI snapshots (debug binary, `--ui-snapshots`): 138/138 PNG, viewed: ready, heard, waiting, notice, voice (disabled), mic row, narrow (300 pt: icon-only buttons, key on VoiceOver/tooltip), light, English, auto, mock. Not rendered: Reduce Motion (the pulse is not visible in a still), VoiceOver speech, real hover tooltip — NOT RUN.
+- Input Monitoring spike on a signed build: still NOT RUN (no signing identity).
+
+Executor decisions: icon `text.bubble` for «Ответить» (was `doc`); the English snapshots are rendered after `L10n.loadTable`; in narrow widths the waiting label collapses to «…» icon-only (full text in tooltip/VoiceOver); white text on `ICDark.accent` was not contrast-measured.
+
 ## Next step
-P-05 done in code and checks (see above). Next: P-06…P-08 (standard/light) in a new session. Open: F2 notice on an empty wait, F8 voice-generation guard.
+P-06 done. Next: **P-07** (standard → Sonnet 5.5 medium, new session): Settings → Hotkeys row «Клавиша ответа» (Правый ⌥ / F-key / Выкл., Input Monitoring state, «Открыть настройки»), optional onboarding step, key-naming texts (gray-phrase help, strip empty state, «Не вопрос» pill, wizard caption). Open: F8 voice-generation guard, F5/F6 from the P-05 review, spike NOT RUN.

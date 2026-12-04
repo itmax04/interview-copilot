@@ -238,6 +238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         turns.onTurn = { [weak self] turn in self?.turnCompleted(turn) }
         turns.onHeardText = { [weak self] text in self?.panelModel.heardText = text }   // COPILOT-26 R-10
+        turns.onNotice = { [weak self] text in self?.showAnswerNotice(text) }   // R-04: пустое ожидание
+        turns.onPressWaiting = { [weak self] waiting in self?.panelModel.answerWaiting = waiting }   // R-09
         turns.onDraft = { [weak self] text, turnID in self?.draftReady(text, turnID: turnID) }
         turns.onDraftCancel = { [weak self] in self?.answers.cancelDraft() }
         // COPILOT-15: вопрос хода — повторное распознавание звука целиком; текст фраз только предварительный.
@@ -568,6 +570,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panelModel.selfTest = state.selfTest
         panelModel.setTranscript(listening.transcript, partial: listening.partialText)
+        panelModel.answerButtonHidden = liveSession.isActive && liveSession.config.type == .mock   // R-11f
+        panelModel.answerKeyLabel = answerKeyLabel()
         panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? false)
         panelModel.language = model.settings.language
         panelModel.sessionNotes = liveSession.notes
@@ -1118,7 +1122,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         answerKeyMonitor = monitor
     }
 
+    /// Надпись клавиши для кейкапа «Ответить» (R-09): «⌥» для правого ⌥, имя F-клавиши, пусто при «Выкл.».
+    private func answerKeyLabel() -> String {
+        switch model.settings.answerKeyChoice {
+        case .rightOption: return "⌥"
+        case .functionKey: return HotkeyBinding(keyCode: model.settings.answerFunctionKeyCode, modifiers: 0).displayString
+        case .off: return ""
+        }
+    }
+
     private func removeAnswerKeyMonitor() {
+        answerNoticeTask?.cancel()   // review F9: notice не переживает сессию
+        panelModel.answerNotice = nil
         answerKeyMonitor?.remove()
         answerKeyMonitor = nil
     }

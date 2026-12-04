@@ -1072,3 +1072,15 @@
 "Карточка в профиле изменилась после проверки дублей — смените профиль и верните обратно, чтобы пересчитать" = "The card in the profile changed after the duplicate check — switch the profile and back to recompute";
 "Идёт проверка дублей — подождите" = "Checking for duplicates — please wait";
 "Нет нового текста от собеседника" = "No new text from the interviewer";
+
+/* COPILOT-26 P-06: overlay «Ответить», «Слышу» line */
+"Ответить" = "Answer";
+"Жду конца фразы…" = "Waiting for phrase end…";
+"Слышу: %@" = "Hearing: %@";
+"Ответить на всё, что собеседник сказал с прошлого ответа" = "Answer everything the interviewer has said since the last answer";
+"Нажмите ещё раз, чтобы ответить сразу" = "Press again to answer right away";
+"Жду конца фразы, нажмите ещё раз, чтобы ответить сразу" = "Waiting for the phrase to end, press again to answer right away";
+"Ответить на вопрос, нажмите правый Option" = "Answer the question, press right Option";
+"Ответить на вопрос" = "Answer the question";
+"Ответить на вопрос, %@" = "Answer the question, %@";
+"Идёт запись голоса" = "Recording voice";

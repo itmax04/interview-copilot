@@ -36,6 +36,11 @@ final class TurnController {
     /// COPILOT-26 R-10: текст, который уйдёт при нажатии («Слышу: …»); пустая строка — ничего не ждёт. Только при изменении.
     var onHeardText: ((String) -> Void)?
     private var lastHeard = ""
+    /// COPILOT-26 R-09: нажатие ждёт конца фразы (кнопка «Жду конца фразы…»). Только при изменении.
+    /// COPILOT-26 R-04 (F2): ожидание закончилось пустым ходом — App показывает notice вместо хода.
+    var onNotice: ((String) -> Void)?
+    var onPressWaiting: ((Bool) -> Void)?
+    private var lastWaiting = false
     /// COPILOT-26 R-03: с какого момента нажатие ждёт конца фразы (для лога `fired_after_wait`).
     private var pressWaitStartedAt: Double?
     /// Результат нажатия (COPILOT-26 R-02…R-05); `nothingNew` — приложение решает, показать notice или повторить ход (⌃⌥↩).
@@ -146,6 +151,8 @@ final class TurnController {
     }
 
     private func publishHeard() {
+        let waiting = detector.isPressWaiting
+        if waiting != lastWaiting { lastWaiting = waiting; onPressWaiting?(waiting) }
         let text = autoEnabled ? "" : TurnDetector.heardSnapshot(detector.pendingText)
         guard text != lastHeard else { return }
         lastHeard = text
@@ -308,6 +315,7 @@ final class TurnController {
                 emit(turn)
             } else {
                 Log.app.notice("answer_press action=ignored reason=nothing_new_after_wait")
+                onNotice?(L("Нет нового текста от собеседника"))
             }
         } else if let turn {
             if turn.manual, waitedSince == nil {

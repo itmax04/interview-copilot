@@ -237,7 +237,7 @@ private struct Toolbar: View {
                            label: "\(model.paused ? L("Продолжить") : L("Пауза")) \(model.hotkey(.togglePause))") { model.onTogglePause?() }
                     .foregroundStyle(model.paused ? AnyShapeStyle(IC.amber) : AnyShapeStyle(.foreground))
             }
-            ForEach([("doc", "Ответ", HotkeyAction.answerNow), ("crop", "Скриншот", .screenshot), ("bubble.left", "Чат", .chat)], id: \.1) { icon, title, action in
+            ForEach([("text.bubble", "Ответить", HotkeyAction.answerNow), ("crop", "Скриншот", .screenshot), ("bubble.left", "Чат", .chat)], id: \.1) { icon, title, action in
                 if action == .chat, model.ownerMicAvailable {
                     IconButton(symbol: model.ownerMicOff ? "mic.slash.fill" : "mic.fill",
                                label: "\(model.ownerMicOff ? "Микрофон выкл." : "Микрофон") \(model.hotkey(.toggleMic))") { model.onToggleOwnerMic?() }
@@ -249,14 +249,17 @@ private struct Toolbar: View {
                         .disabled(!model.allows(.voiceClarify))
                         .foregroundStyle(model.voiceClarifyArmed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
                 }
-                IconButton(symbol: icon, label: "\(title) \(model.hotkey(action))", blockedHelp: L("На паузе")) {
-                    switch action {
-                    case .answerNow: model.onAnswerNow?()
-                    case .screenshot: model.onScreenshot?()
-                    default: model.onToggleChat?()
+                if !(action == .answerNow && model.answerButtonHidden) {
+                    IconButton(symbol: icon, label: "\(title) \(action == .answerNow && model.manualAnswer ? model.answerKeyLabel : model.hotkey(action))", blockedHelp: L("На паузе")) {
+                        switch action {
+                        case .answerNow: model.onAnswerNow?()
+                        case .screenshot: model.onScreenshot?()
+                        default: model.onToggleChat?()
+                        }
                     }
+                    .disabled(action == .answerNow ? (!model.allows(.answerNow) || model.answerBlockedReason != nil) : action == .screenshot ? !model.allows(.screenshot) : false)
+                    .foregroundStyle(action == .answerNow && model.manualAnswer ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
                 }
-                .disabled(action == .answerNow ? !model.allows(.answerNow) : action == .screenshot ? !model.allows(.screenshot) : false)
             }
             if let timer = model.sessionTimer {
                 Text(timer).font(.system(size: model.fontSize - 2, weight: .medium).monospacedDigit()).lineLimit(1).fixedSize()
@@ -316,16 +319,48 @@ private struct Toolbar: View {
                     .accessibilityElement(children: .combine)
             }
             if model.sessionActive && !model.collapsed {
+                heardLine
                 actionRow
             }
         }
     }
 
+    /// COPILOT-26 R-09: «Ответить» — главное действие в ручном режиме (готово / ждёт конца фразы / недоступно);
+    /// в автоматическом режиме прежний тихий вид («Ответить» вместо «Ответ», клавиша ⌃⌥↩).
+    @ViewBuilder private var answerButton: some View {
+        let manual = model.manualAnswer
+        let waiting = manual && model.answerWaiting
+        let keys = manual ? model.answerKeyLabel : model.hotkey(.answerNow)
+        let blocked = model.answerBlockedReason
+        let rule = L("Ответить на всё, что собеседник сказал с прошлого ответа")
+        ICOverlayButton(title: waiting ? L("Жду конца фразы…") : L("Ответить"), icon: waiting ? "ellipsis" : "text.bubble",
+                        keys: keys, size: model.fontSize, amber: waiting, primary: manual && !waiting, waiting: waiting) { model.onAnswerNow?() }
+            // Подпись и клавиша не пропадают: минимальная ширина «Ответить» (110 pt) и «Жду конца фразы…» (180 pt); остальные кнопки делят остаток.
+            .frame(minWidth: manual ? (waiting ? 180 : 110) : nil)
+            .disabled(blocked != nil || !model.allows(.answerNow))
+            .help(blocked ?? (waiting ? L("Нажмите ещё раз, чтобы ответить сразу") : keys.isEmpty ? rule : L("%@ (%@)", rule, keys)))
+            .accessibilityLabel(waiting ? L("Жду конца фразы, нажмите ещё раз, чтобы ответить сразу")
+                                : keys == "⌥" ? L("Ответить на вопрос, нажмите правый Option")
+                                : keys.isEmpty ? L("Ответить на вопрос") : L("Ответить на вопрос, %@", keys))
+            .accessibilityHint(blocked ?? "")
+    }
+
+    /// COPILOT-26 R-10: строка «Слышу: …» (последние 12 слов) или notice на 2 с на том же месте. Статичный текст, без анимации.
+    @ViewBuilder private var heardLine: some View {
+        if let line = model.heardLine {
+            Text(line.isNotice ? line.text : L("Слышу: %@", line.text))
+                .font(.system(size: model.fontSize - 2))
+                .foregroundStyle(.white.opacity(line.isNotice ? 0.85 : 0.6))
+                .lineLimit(2).truncationMode(.head)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.isNotice ? line.text : L("Слышу: %@", line.text))
+        }
+    }
+
     private var actionRow: some View {
         HStack(spacing: 6) {
-            ICOverlayButton(title: "Ответ", icon: "doc", keys: model.hotkey(.answerNow), size: model.fontSize) { model.onAnswerNow?() }
-                .disabled(!model.allows(.answerNow))
-                .help(model.help(.answerNow, L("Ответить на последнюю реплику сейчас")))
+            if !model.answerButtonHidden { answerButton }
             ICOverlayButton(title: "Скриншот", icon: "crop", keys: model.hotkey(.screenshot), size: model.fontSize) { model.onScreenshot?() }
                 .disabled(!model.allows(.screenshot))
                 .help(model.help(.screenshot, L("Снимок экрана с задачей → решение")))

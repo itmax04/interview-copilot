@@ -45,6 +45,14 @@ enum UISnapshots {
                  PanelView(model: pm).background(Color(white: 0.13)))
         }
 
+        // COPILOT-26 P-06: ручной режим на узком оверлее, на английском и на светлом фоне.
+        for name in ["manual-ready", "manual-waiting", "manual-mic", "manual-notice"] {
+            guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
+            let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
+            shot("panel-\(name)-narrow", NSSize(width: 300, height: 200), dark: true, PanelView(model: pm).background(Color(white: 0.13)))
+            shot("panel-\(name)-light", NSSize(width: 420, height: 200), dark: false, PanelView(model: pm).background(Color(white: 0.9)))
+        }
+
         // Настройки — каждая вкладка.
         // P17: контейнер с разделами слева; длинная страница звука — выше.
         for t in SettingsTab.allCases {
@@ -145,6 +153,14 @@ enum UISnapshots {
 
         // COPILOT-10: английский интерфейс (перевод — из en.lproj пакета или папки Resources проекта).
         L10n.loadTable(fallbackDirectory: URL(fileURLWithPath: "Resources"))
+        UILanguage.shared.apply(.en)
+        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice"] {
+            guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
+            let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
+            if name == "manual-notice" { pm.answerNotice = L("Нет нового текста от собеседника") }
+            shot("panel-\(name)-en", NSSize(width: 420, height: 200), dark: true, PanelView(model: pm).background(Color(white: 0.13)))
+        }
+        UILanguage.shared.apply(.ru)
         UILanguage.shared.apply(.en)
         ws.recognitionStatus = L("Распознавание: %@", "Parakeet v3")
         for (name, section) in [("today", WorkspaceSection.today), ("sessions", .sessions), ("profiles", .profiles), ("mock", .mock)] {
@@ -567,6 +583,41 @@ enum UISnapshots {
             ("private", { m in session(m); m.hiddenFromCapture = true; m.visibilityResult = "Не видно в захвате экрана · 24.10.2026, macOS 15.6" }),
             ("error", { $0.state = .error("Захват звука остановлен macOS. Пауза → Продолжить, чтобы включить снова.") }),
             ("paused", { $0.state = .paused; $0.sourceName = "Google Chrome" }),
+            // COPILOT-26 P-06: «Ответить» (ручной режим), «Слышу», notice, ожидание конца фразы, недоступность, mock.
+            ("manual-ready", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerKeyLabel = "⌥"
+            }),
+            ("manual-heard", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false
+                m.heardText = "…и как вы тогда делили модули приложения между командами, чтобы не мешать друг другу при релизах?"
+            }),
+            ("manual-heard-long", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false
+                m.heardText = "…расскажите пожалуйста подробно про архитектуру платёжного модуля и как вы организовали тестирование сетевого слоя на практике"
+            }),
+            ("manual-waiting", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerWaiting = true
+                m.heardText = "…как вы делили модули приложения между командами"
+            }),
+            ("manual-notice", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerNotice = "Нет нового текста от собеседника"
+            }),
+            ("manual-paused", { m in
+                session(m); m.state = .paused; m.pauseAvailable = true; m.autoGenerate = false; m.heardText = "не должна показываться"
+            }),
+            ("manual-voice", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.voiceRecording = true
+            }),
+            ("manual-fkey", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerKeyLabel = "F5"
+            }),
+            ("manual-mic", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.ownerMicAvailable = true; m.strongModelAvailable = true
+                m.heardText = "Какой у вас опыт со SwiftUI?"
+            }),
+            ("manual-collapsed", { m in session(m); m.pauseAvailable = true; m.autoGenerate = false; m.collapsed = true }),
+            ("auto-ready", { m in session(m); m.pauseAvailable = true; m.autoGenerate = true; m.heardText = "не должна показываться" }),
+            ("mock-no-button", { m in session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerButtonHidden = true }),
             ("pause-button", { m in
                 session(m); m.pauseAvailable = true
                 answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
