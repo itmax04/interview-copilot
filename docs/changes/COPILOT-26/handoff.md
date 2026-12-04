@@ -196,5 +196,30 @@ Checks:
 
 Executor decisions: icon `text.bubble` for «Ответить» (was `doc`); the English snapshots are rendered after `L10n.loadTable`; in narrow widths the waiting label collapses to «…» icon-only (full text in tooltip/VoiceOver); white text on `ICDark.accent` was not contrast-measured.
 
+## P-07 — settings, onboarding, texts (2026-12-04; base commit abdc4bf)
+Changed:
+- Core: `AppSettings.answerKeyName` («⌥ справа» / F-key name / nil when off); `HotkeyBinding.answerFunctionKeyOptions` (F5…F19); **F1…F20 now have key names** in `HotkeyBinding.keyNames` (before, `displayString` of an F-key was «#96», so the keycap/F-key label would have been wrong on a real run); `Permissions.inputMonitoringSettingsURL`.
+- `AnswerKeyMonitor.Access` (`granted` / `denied` / `unknown`, read-only `IOHIDCheckAccess`); the log string is unchanged.
+- New `Settings/AnswerKeySettingsSection.swift`, first section of Settings → Hotkeys: picker «Правый ⌥ / F-клавиша / Выкл.», F5…F19 picker, permission state (re-read every second), «Открыть настройки» (only opens the System Settings pane), help text per choice. The app never requests or writes TCC.
+- Onboarding: an **optional** row «Мониторинг ввода (необязательно)» inside the permissions step (neutral icon when not granted, never blocks «Далее»).
+- Texts: wizard caption names the key («Выключено — ответ по клавише ⌥ справа или кнопке «Ответить»…»; without a key: «…или ⌃⌥↩»); strip empty state in manual mode («Жду собеседника · ответ: %@ или «Ответить»»); «Не вопрос» pill in manual mode names the answer key (automatic mode keeps ⌃⌥↩). `PanelModel.answerKeyName`. English lines added, the old «Ответ» caption line removed.
+- UISnapshots: settings-hotkeys right-denied / right-granted / fkey / off, panel manual-empty / manual-empty-fkey / manual-not-question (+ English), en settings-hotkeys.
+- Tests: `AnswerKeyNameTests` (2): F-key names, option list, `answerKeyName` per choice.
+
+Executor decisions (not in the spec):
+1. **Gray-phrase help and the gray line in the strip keep ⌃⌥↩**, not the new key: in manual mode the answer key fires only `pending`, and a filtered phrase never enters `pending`; only ⌃⌥↩ (and a click) answers it (`TurnController.forceTurn`). Naming the key there would be false. R-12 asked for the key; the spec text is superseded by this behaviour.
+2. The onboarding step is a row in step 1, not a fourth stepper step (the 860×600 window and the stepper stay as they are).
+3. F-key list is F5…F19 (spec R-08). The F-key duplicate/busy check on Carbon registration is the existing one; the Settings row does not show a failure for it (F5 review item, see below).
+4. Settings help says «после включения приложение может попросить перезапуск»: not measured, because the spike is NOT RUN.
+
+Checks:
+- `swift build`: PASS. `swift test`: **761 tests in 121 suites PASS** (759 + 2 new; log `/private/tmp/claude-501/p07_full4.log`, not in repo). Two earlier full runs failed on one **timing** test, «COPILOT-17 R-07: a speculative draft does not wait for Whisper…» (`OwnerAnswerRedecodeTests.swift:141`, elapsed 0.85–0.89 s vs limit 0.7 s) while snapshots/other builds were running; the suite alone passed and the next full run passed. Not a P-07 code path; looks load-sensitive, not investigated.
+- `scripts/check-localization.sh`: PASS, 980 keys, 984 translations, 0 missing, 0 format mismatches. `scripts/secret-scan.sh`: PASS, 0 findings.
+- `turn` 36 cases missed 0/26, 791 ms; `turn-glue` 42/42; `turn-manual` 17/17 — equal to P-01/P-05/P-06.
+- UI snapshots (debug binary): 148/148 PNG. Viewed: settings-hotkeys right-denied, fkey, en right-denied, onboarding-1, panel manual-empty-fkey, manual-not-question-en, wizard-2. Not viewed one by one: right-granted, off, light/dark variants. Limits: the debug binary has no `en.lproj` bundle, so SwiftUI literal `Text` stays Russian in English snapshots (only `L()` strings translate); the onboarding snapshot shows Input Monitoring as granted (the Mac running the snapshot has it), so the denied onboarding row is not rendered — NOT RUN. Reduce Motion, VoiceOver and real hover not checked.
+- Input Monitoring spike on a signed build: still **NOT RUN** (no signing identity).
+- Process note: one `git stash` / `git stash pop` was run by mistake while checking the tree; the tree was restored unchanged (all P-07 files present).
+
 ## Next step
-P-06 done. Next: **P-07** (standard → Sonnet 5.5 medium, new session): Settings → Hotkeys row «Клавиша ответа» (Правый ⌥ / F-key / Выкл., Input Monitoring state, «Открыть настройки»), optional onboarding step, key-naming texts (gray-phrase help, strip empty state, «Не вопрос» pill, wizard caption). Open: F8 voice-generation guard, F5/F6 from the P-05 review, spike NOT RUN.
+P-07 done. Next: **P-08** (light → Haiku 5.5 low, new session): docs only — `docs/ARCHITECTURE.md` (manual-mode turn flow, key monitor, permission), `AGENTS.md` (glossary «Press», «Слышу», log events, the optional Input Monitoring permission), `CLAUDE.md` latest task (COPILOT-26), `evals/README.md` (`turn-manual`). Then P-09 review (fresh strong reviewer), H-1.
+Open items: F8 voice-generation guard (voice start does not bump `generation` for a turn in `emitChain`); F5 key-recording sheet / F-key busy state not shown in the Settings row; F6 F-key registered globally even outside a session; Input Monitoring spike on the signed build NOT RUN; the denied-state onboarding row not rendered.

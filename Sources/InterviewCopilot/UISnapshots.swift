@@ -61,6 +61,19 @@ enum UISnapshots {
                  SettingsView(model: model, hotkeyFailures: { [:] }, tab: t))
         }
 
+        // COPILOT-26 P-07: строка «Клавиша ответа» в Settings → Hotkeys — все состояния.
+        let savedChoice = model.settings.answerKeyChoice
+        let hotkeyStates: [(String, AnswerKeyChoice, AnswerKeyMonitor.Access)] = [
+            ("right-denied", .rightOption, .denied), ("right-granted", .rightOption, .granted),
+            ("fkey", .functionKey, .unknown), ("off", .off, .unknown),
+        ]
+        for (name, choice, access) in hotkeyStates {
+            model.settings.answerKeyChoice = choice
+            shot("settings-hotkeys-\(name)", NSSize(width: 640, height: 420),
+                 HotkeysSettingsView(model: model, accessOverride: access, failures: { [:] }).background(IC.background))
+        }
+        model.settings.answerKeyChoice = savedChoice
+
         // Окно «Профиль» — каждая вкладка.
         let preparer = QuestionPreparer(bank: bank, model: model)
         // P13: профиль — список профилей, шапка с бейджами, вкладки с иконками.
@@ -154,7 +167,7 @@ enum UISnapshots {
         // COPILOT-10: английский интерфейс (перевод — из en.lproj пакета или папки Resources проекта).
         L10n.loadTable(fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(.en)
-        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice"] {
+        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice", "manual-empty", "manual-not-question"] {
             guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
             let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
             if name == "manual-notice" { pm.answerNotice = L("Нет нового текста от собеседника") }
@@ -177,6 +190,9 @@ enum UISnapshots {
             if step == .check { wizard.preflight = Preflight.evaluate(samplePreflight()) }
             shot("en-wizard-\(step.rawValue + 1)", NSSize(width: 900, height: 640), SessionWizardView(state: wizard).localizedRoot())
         }
+        model.settings.answerKeyChoice = .rightOption
+        shot("en-settings-hotkeys-right-denied", NSSize(width: 640, height: 420),
+             HotkeysSettingsView(model: model, accessOverride: .denied, failures: { [:] }).background(IC.background))
         for (name, preview, record) in carryoverStates(mock) where ["idle", "proposals"].contains(name) {
             shot("en-carryover-\(name)", NSSize(width: 950, height: name == "proposals" ? 1900 : 1020), SessionDetail(
                 session: record, reviews: nil, carryoverPreview: CarryoverPreview(profiles: profiles, blocked: preview.blocked, running: preview.running),
@@ -614,6 +630,17 @@ enum UISnapshots {
             ("manual-mic", { m in
                 session(m); m.pauseAvailable = true; m.autoGenerate = false; m.ownerMicAvailable = true; m.strongModelAvailable = true
                 m.heardText = "Какой у вас опыт со SwiftUI?"
+            }),
+            // COPILOT-26 P-07: тексты с названием клавиши — пустая лента и плашка «Не вопрос».
+            ("manual-empty", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.lines = []; m.partial = nil; m.answerKeyName = "⌥ справа"
+            }),
+            ("manual-empty-fkey", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.lines = []; m.partial = nil
+                m.answerKeyLabel = "F5"; m.answerKeyName = "F5"
+            }),
+            ("manual-not-question", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.detection = .notQuestion; m.answerKeyName = "⌥ справа"
             }),
             ("manual-collapsed", { m in session(m); m.pauseAvailable = true; m.autoGenerate = false; m.collapsed = true }),
             ("auto-ready", { m in session(m); m.pauseAvailable = true; m.autoGenerate = true; m.heardText = "не должна показываться" }),

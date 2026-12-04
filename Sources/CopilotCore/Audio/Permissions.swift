@@ -27,6 +27,9 @@ public enum Permissions {
 
     public static let screenCaptureSettingsURL =
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+    /// «Мониторинг ввода» (COPILOT-26 R-08): приложение только открывает раздел, разрешение включает владелец вручную.
+    public static let inputMonitoringSettingsURL =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
     public static let microphoneSettingsURL =
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
 }

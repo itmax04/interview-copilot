@@ -607,6 +607,13 @@ private struct NoSessionView: View {
 private struct TranscriptStrip: View {
     let model: PanelModel
 
+    /// COPILOT-26 R-12: в ручном режиме пустая лента называет клавишу ответа.
+    private var emptyText: String {
+        if model.state == .paused { return L("Пауза: ничего не слушаю и не отправляю.") }
+        if model.manualAnswer, let key = model.answerKeyName { return L("Жду собеседника · ответ: %@ или «Ответить»", key) }
+        return L("Жду, когда собеседник заговорит…")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
@@ -626,7 +633,7 @@ private struct TranscriptStrip: View {
                             Text(last.text)
                         }
                     } else {
-                        Text(model.state == .paused ? "Пауза: ничего не слушаю и не отправляю." : "Жду, когда собеседник заговорит…")
+                        Text(emptyText)
                             .foregroundStyle(.white.opacity(0.6))
                     }
                 }
@@ -730,7 +737,7 @@ private struct DetectionChip: View {
         case .preparing: ICStatusPill(text: "Готовлю ответ…", color: IC.accent, spinner: true, size: size)
         case .checking: ICStatusPill(text: "Проверяю…", color: IC.amber, size: size)
         case .detected: ICStatusPill(text: "Вопрос найден", color: IC.green, size: size)
-        case .notQuestion: ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.hotkey(.answerNow)), color: Color(hex: 0xA1A1AA), size: size)
+        case .notQuestion: ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.manualAnswer ? (model.answerKeyName ?? model.hotkey(.answerNow)) : model.hotkey(.answerNow)), color: Color(hex: 0xA1A1AA), size: size)
         }
     }
 

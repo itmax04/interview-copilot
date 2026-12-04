@@ -105,6 +105,10 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
             (kVK_ANSI_9, "9"),
         ]
         for (code, name) in letters { m[UInt32(code)] = name }
+        // F1…F20: имена нужны клавише ответа (COPILOT-26): без них кейкап показывал бы «#96».
+        let fKeys: [Int] = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+                            kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
+        for (i, code) in fKeys.enumerated() { m[UInt32(code)] = "F\(i + 1)" }
         return m
     }()
 
@@ -136,6 +140,13 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
         UInt32(kVK_F8), UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11), UInt32(kVK_F12), UInt32(kVK_F13),
         UInt32(kVK_F14), UInt32(kVK_F15), UInt32(kVK_F16), UInt32(kVK_F17), UInt32(kVK_F18), UInt32(kVK_F19),
         UInt32(kVK_F20),
+    ]
+
+    /// F-клавиши для выбора в Settings (COPILOT-26 R-08): F5…F19; F1…F4 заняты яркостью и Mission Control на многих клавиатурах.
+    public static let answerFunctionKeyOptions: [UInt32] = [
+        UInt32(kVK_F5), UInt32(kVK_F6), UInt32(kVK_F7), UInt32(kVK_F8), UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11),
+        UInt32(kVK_F12), UInt32(kVK_F13), UInt32(kVK_F14), UInt32(kVK_F15), UInt32(kVK_F16), UInt32(kVK_F17),
+        UInt32(kVK_F18), UInt32(kVK_F19),
     ]
 
     /// Допустимо ли сочетание для действия: общее правило — модификатор обязателен; `answerKey` — ещё и голая F-клавиша.

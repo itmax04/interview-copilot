@@ -187,6 +187,8 @@ final class PanelModel {
     var answerWaiting = false
     /// COPILOT-26 R-09: клавиша на кейкапе кнопки («⌥» или выбранная F-клавиша); пусто — клавиша выключена.
     var answerKeyLabel = "⌥"
+    /// COPILOT-26 R-12: название клавиши ответа для текстов («⌥ справа», «F5»); nil — клавиша выключена.
+    var answerKeyName: String?
     /// COPILOT-26 R-09, R-11f: кнопки «Ответить» нет в ИИ-собеседовании (mock).
     var answerButtonHidden = false
     /// Ручной режим: «Ответить» — главное действие, «Слышу» видна (R-09, R-10). Автоматический режим — прежний вид.

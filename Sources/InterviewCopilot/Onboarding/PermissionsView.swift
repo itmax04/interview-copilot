@@ -31,6 +31,7 @@ struct PermissionsView: View {
     let listening: ListeningController
     @State private var screenGranted = Permissions.screenCaptureGranted
     @State private var mic = Permissions.microphone
+    @State private var inputMonitoring = AnswerKeyMonitor.access
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -53,6 +54,17 @@ struct PermissionsView: View {
                 primaryTitle: mic == .notDetermined ? "Разрешить" : nil,
                 primaryAction: requestMic,
                 openSettings: { NSWorkspace.shared.open(Permissions.microphoneSettingsURL) }
+            )
+
+            // COPILOT-26 R-08: необязательно, шаг не блокируется; приложение только открывает раздел Системных настроек.
+            PermissionRow(
+                granted: inputMonitoring == .granted,
+                title: "Мониторинг ввода (необязательно)",
+                detail: "Нужен, чтобы отвечать одиночным нажатием правого ⌥ из любого окна. Без него работают кнопка «Ответить» и F-клавиша (Settings → Hotkeys).",
+                primaryTitle: nil,
+                primaryAction: {},
+                openSettings: { NSWorkspace.shared.open(Permissions.inputMonitoringSettingsURL) },
+                optional: true
             )
 
             if !screenGranted {
@@ -132,6 +144,7 @@ struct PermissionsView: View {
     private func refresh() {
         screenGranted = Permissions.screenCaptureGranted
         mic = Permissions.microphone
+        inputMonitoring = AnswerKeyMonitor.access
     }
 }
 
@@ -142,20 +155,22 @@ private struct PermissionRow: View {
     let primaryTitle: String?
     let primaryAction: () -> Void
     let openSettings: () -> Void
+    /// Необязательное разрешение: без него — нейтральный значок, не красный крестик.
+    var optional = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(granted ? .green : .red)
+            Image(systemName: granted ? "checkmark.circle.fill" : optional ? "minus.circle" : "xmark.circle.fill")
+                .foregroundStyle(granted ? .green : optional ? .secondary : .red)
                 .font(.title2)
-                .accessibilityLabel(granted ? "Разрешено" : "Не разрешено")
+                .accessibilityLabel(granted ? "Разрешено" : optional ? "Не выдано, необязательно" : "Не разрешено")
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.semibold))
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !granted {
                     HStack {
                         if let primaryTitle { Button(primaryTitle, action: primaryAction) }
-                        Button("Открыть Системные настройки", action: openSettings)
+                        Button(optional ? "Открыть настройки" : "Открыть Системные настройки", action: openSettings)
                     }
                     .padding(.top, 4)
                 }

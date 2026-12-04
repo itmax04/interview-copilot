@@ -25,14 +25,19 @@ final class AnswerKeyMonitor {
         self.onTap = onTap
     }
 
-    /// Состояние разрешения «Мониторинг ввода» без запроса: `granted` / `denied` / `unknown`.
-    static var inputMonitoringState: String {
+    /// Состояние разрешения «Мониторинг ввода» без запроса (COPILOT-26 R-08): только чтение, TCC приложение не трогает.
+    enum Access: String, Sendable { case granted, denied, unknown }
+
+    static var access: Access {
         switch IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) {
-        case kIOHIDAccessTypeGranted: "granted"
-        case kIOHIDAccessTypeDenied: "denied"
-        default: "unknown"
+        case kIOHIDAccessTypeGranted: .granted
+        case kIOHIDAccessTypeDenied: .denied
+        default: .unknown
         }
     }
+
+    /// Строка для лога: `granted` / `denied` / `unknown`.
+    static var inputMonitoringState: String { access.rawValue }
 
     func install() {
         guard globalMonitor == nil, localMonitor == nil else { return }

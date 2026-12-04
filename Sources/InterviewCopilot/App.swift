@@ -572,6 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.setTranscript(listening.transcript, partial: listening.partialText)
         panelModel.answerButtonHidden = liveSession.isActive && liveSession.config.type == .mock   // R-11f
         panelModel.answerKeyLabel = answerKeyLabel()
+        panelModel.answerKeyName = model.settings.answerKeyName
         panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? false)
         panelModel.language = model.settings.language
         panelModel.sessionNotes = liveSession.notes

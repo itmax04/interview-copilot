@@ -674,7 +674,8 @@
 "Важнее инструкций профиля и общих: «Отвечай по-английски», «Акцент на руководстве командой»." = "Override profile and general instructions: “Answer in English”, “Focus on team leadership”.";
 "Указания на эту сессию" = "Instructions for this session";
 "Дополнительно" = "Advanced";
-"Выключено — ответ только по кнопке «Ответ»; расшифровка идет всегда." = "Off — answers only via the “Answer” button; the transcript always runs.";
+"Выключено — ответ по клавише %@ или кнопке «Ответить»; в расшифровке слышно всё" = "Off — answer with the %@ key or the “Answer” button; the transcript hears everything";
+"Выключено — ответ по кнопке «Ответить» или ⌃⌥↩; в расшифровке слышно всё" = "Off — answer with the “Answer” button or ⌃⌥↩; the transcript hears everything";
 "Расшифровка хранится только на этом Mac %lld дн." = "The transcript is stored only on this Mac for %lld days.";
 "Сохранять расшифровку" = "Save the transcript";
 "Разбор после завершения" = "Review after the end";
@@ -952,7 +953,6 @@
 "Удалить сохранённое аудио" = "Delete saved audio";
 "Удалить всё сохранённое аудио вопросов?" = "Delete all saved question audio?";
 "Это действие нельзя отменить." = "This cannot be undone.";
-"Микрофон" = "Microphone";
 "Микрофон выкл." = "Mic off";
 "Микрофон выкл. / вкл." = "Mic off / on";
 "Микрофон выключен только для Copilot. Нажмите, чтобы включить снова" = "The microphone is off for Copilot only. Click to turn it on again";
@@ -1084,3 +1084,18 @@
 "Ответить на вопрос" = "Answer the question";
 "Ответить на вопрос, %@" = "Answer the question, %@";
 "Идёт запись голоса" = "Recording voice";
+
+"⌥ справа" = "right ⌥";
+"Жду собеседника · ответ: %@ или «Ответить»" = "Waiting for the other person · answer: %@ or “Answer”";
+"Правый ⌥" = "Right ⌥";
+"F-клавиша" = "F key";
+"Выкл." = "Off";
+"Правый ⌥ — разрешение «Мониторинг ввода» выдано" = "Right ⌥ — “Input Monitoring” permission granted";
+"Правый ⌥ — нужно разрешение «Мониторинг ввода»" = "Right ⌥ — needs the “Input Monitoring” permission";
+"Без разрешения работают кнопка «Ответить» и ⌃⌥↩." = "Without it the “Answer” button and ⌃⌥↩ still work.";
+"Одиночное нажатие правого ⌥ отвечает на то, что собеседник уже сказал. Разрешение включает владелец в Системных настройках; после включения приложение может попросить перезапуск." = "Tapping right ⌥ alone answers what the other person has already said. You turn the permission on in System Settings yourself; the app may ask for a restart afterwards.";
+"F-клавиша работает из любого окна без дополнительных разрешений; на MacBook может понадобиться fn. Занятую клавишу выберите другую." = "An F key works from any window with no extra permission; on a MacBook you may need fn. If the key is taken, pick another.";
+"Клавиша выключена: отвечайте кнопкой «Ответить» или ⌃⌥↩." = "The key is off: answer with the “Answer” button or ⌃⌥↩.";
+"Мониторинг ввода (необязательно)" = "Input Monitoring (optional)";
+"Нужен, чтобы отвечать одиночным нажатием правого ⌥ из любого окна. Без него работают кнопка «Ответить» и F-клавиша (Settings → Hotkeys)." = "Needed to answer with a tap of right ⌥ from any window. Without it the “Answer” button and an F key (Settings → Hotkeys) still work.";
+"Не выдано, необязательно" = "Not granted, optional";

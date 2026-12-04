@@ -307,6 +307,8 @@ struct PanelSettingsView: View {
 /// Hotkeys — R-17: глобальные сочетания, переназначение, предупреждение, если сочетание занято.
 struct HotkeysSettingsView: View {
     @Bindable var model: AppModel
+    /// Для снимков интерфейса: подменяет состояние разрешения «Мониторинг ввода».
+    var accessOverride: AnswerKeyMonitor.Access?
     let failures: () -> [HotkeyAction: String]
     @State private var recording: HotkeyAction?
     @State private var monitor: Any?
@@ -315,8 +317,9 @@ struct HotkeysSettingsView: View {
 
     var body: some View {
         Form {
+            AnswerKeySettingsSection(model: model, accessOverride: accessOverride)
             Section {
-                // Клавиша ответа — отдельная строка настроек в P-07; здесь её нет.
+                // Клавиша ответа — своя секция выше; в общем списке сочетаний её нет.
                 ForEach(HotkeyAction.allCases.filter { $0 != .answerKey }, id: \.self) { action in
                     let isRecording = recording == action
                     let buttonTitle = isRecording ? "Отмена" : "Изменить"

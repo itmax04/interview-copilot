@@ -49,3 +49,23 @@ import Testing
         #expect(settings.hotkey(.answerNow).displayString == "⌃⌥↩")
     }
 }
+
+@Suite struct AnswerKeyNameTests {
+    @Test func functionKeysHaveNames() {
+        #expect(HotkeyBinding(keyCode: UInt32(kVK_F5), modifiers: 0).displayString == "F5")
+        #expect(HotkeyBinding(keyCode: UInt32(kVK_F19), modifiers: 0).displayString == "F19")
+        #expect(HotkeyBinding.answerFunctionKeyOptions.count == 15)
+        #expect(HotkeyBinding.answerFunctionKeyOptions.allSatisfy { HotkeyBinding(keyCode: $0, modifiers: 0).isValid(for: .answerKey) })
+    }
+
+    @Test func answerKeyNameFollowsChoice() {
+        var s = AppSettings()
+        #expect(s.answerKeyName == "⌥ справа")
+        s.answerKeyChoice = .functionKey
+        #expect(s.answerKeyName == "F5")
+        s.answerFunctionKeyCode = UInt32(kVK_F12)
+        #expect(s.answerKeyName == "F12")
+        s.answerKeyChoice = .off
+        #expect(s.answerKeyName == nil)
+    }
+}

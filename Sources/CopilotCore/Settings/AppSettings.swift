@@ -216,6 +216,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Код F-клавиши (Carbon key code), если выбрана `.functionKey`; F5 по умолчанию.
     public var answerFunctionKeyCode: UInt32 = 96
 
+    /// Название клавиши ответа для текстов (COPILOT-26 R-12): «⌥ справа», имя F-клавиши; `nil` при «Выкл.».
+    public var answerKeyName: String? {
+        switch answerKeyChoice {
+        case .rightOption: L10n.t("⌥ справа")
+        case .functionKey: HotkeyBinding(keyCode: answerFunctionKeyCode, modifiers: 0).displayString
+        case .off: nil
+        }
+    }
+
     public func hotkey(_ action: HotkeyAction) -> HotkeyBinding {
         // Нет дефолта — только у клавиши ответа (COPILOT-26): пустое сочетание, Carbon его не регистрирует.
         hotkeys[action] ?? HotkeyBinding.defaults[action] ?? HotkeyBinding(keyCode: 0, modifiers: 0)
