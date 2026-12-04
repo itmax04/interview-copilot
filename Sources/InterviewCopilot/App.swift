@@ -563,7 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panelModel.selfTest = state.selfTest
         panelModel.setTranscript(listening.transcript, partial: listening.partialText)
-        panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? true)
+        panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? false)
         panelModel.language = model.settings.language
         panelModel.sessionNotes = liveSession.notes
         // Ответы живут в истории панели и после конца сессии — общее состояние только про слушание.
@@ -692,7 +692,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var config = wizard.defaultConfig()
         config.type = type
         config.profileID = profileID ?? bank.activeID
-        config.autoGenerate = true
+        // Автоответ не форсируется (COPILOT-26 R-01): берётся из мастера по умолчанию — выключено.
         config.saveTranscript = true
         workspaceModel.quickSessionType = type
         panelModel.quickSessionType = type

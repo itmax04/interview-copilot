@@ -18,7 +18,7 @@ struct SessionTests {
         #expect(next.company.isEmpty && next.jobDescription.isEmpty && next.instructions.isEmpty)
         // Старые и неполные JSON читаются с умолчаниями.
         let partial = try JSONDecoder().decode(SessionConfig.self, from: Data(#"{"type":"mock","plannedMinutes":30}"#.utf8))
-        #expect(partial.type == .mock && partial.plannedMinutes == 30 && partial.autoGenerate && partial.saveTranscript)
+        #expect(partial.type == .mock && partial.plannedMinutes == 30 && !partial.autoGenerate && partial.saveTranscript)
         #expect(try JSONDecoder().decode(SessionConfig.self, from: JSONEncoder().encode(c)) == c)
         // Настройки приложения хранят последние значения.
         var s = AppSettings()

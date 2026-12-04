@@ -97,10 +97,43 @@ Checks:
   key is **not decided**. Next: owner (or a session with the signing identity) runs `--answer-key-spike` from the signed build, records the
   `answer_key_tap` lines and the left-⌥ / ⌥+letter / click cases here. If right ⌥ is unusable, put it to the owner as an H-question before P-05.
 
+## P-04 — default and settings model (2026-12-04; base commit 6299fe9)
+Changed:
+- `Sources/CopilotCore/Session/SessionConfig.swift`: `autoGenerate = false`; CodingKeys maps it to `autoAnswer`; the old
+  `autoGenerate` key is no longer a coding key, so it is ignored (F-7, R-01).
+- `Sources/InterviewCopilot/App.swift`: `quickStartSession` no longer sets `autoGenerate = true`; the `panelModel.autoGenerate`
+  fallback `?? true` → `?? false`.
+- `Sources/InterviewCopilot/Panel/PanelModel.swift`: `autoGenerate = false`.
+- `Sources/InterviewCopilot/Session/SessionWizard.swift`: toggle label «Автоответ на вопросы» (no «(рекомендуется)»), default off
+  because it comes from the config above. The caption under it is unchanged (names the key — P-07, R-12).
+- `Sources/CopilotCore/Settings/AppSettings.swift`: `AnswerKeyChoice` (`rightOption` / `functionKey` / `off`), fields
+  `answerKeyChoice = .rightOption` and `answerFunctionKeyCode = 96` (F5), decoded with defaults from old files. No UI yet (P-07).
+- `Tests/CopilotCoreTests/ManualDefaultTests.swift` (new, 6 tests): new config is manual; encodes as `autoAnswer`; «old key ignored»;
+  new key decodes; «saved file not rewritten» (`load()` leaves the stored bytes untouched); answer-key settings default and old files.
+- `Tests/CopilotCoreTests/SessionTests.swift`: the partial-JSON case expects `autoGenerate` false (was true).
+- `Resources/en.lproj/Localizable.strings`: removed the unused «(recommended)» line (the «Автоответ на вопросы» line already exists).
+
+Executor decisions (not in the spec):
+1. Quick start: the forced `true` line is **removed**, not set to `false`. A fresh config is manual; an owner's saved `autoAnswer: true`
+   from the wizard is still respected, which matches «не ставит true» without overriding a choice.
+2. The wizard caption is **not** changed in P-04: it names the key, and the key name comes with the P-07 settings row.
+3. `answerKeyChoice` / `answerFunctionKeyCode` are stored only; nothing reads them yet (P-05 wiring, P-07 UI). Right ⌥ stays the
+   intended default; the spike (P-03) is still NOT RUN, so the default is not yet confirmed on the signed build.
+4. «Saved file not rewritten» is tested on `SettingsStore.load()` (it never writes). Old session records are not touched by this step.
+
+Checks:
+- `swift build`: PASS.
+- `swift test --filter ManualDefaultTests`: PASS, 6 tests in 1 suite.
+- `swift test --filter SessionTests`: PASS.
+- `swift test` (full): PASS, **759 tests in 120 suites** (753 after P-03 + 6 new). Log: `/private/tmp/claude-501/p04_full.log` (not in repo).
+- `scripts/check-localization.sh`: PASS, 955 keys, 958 translations, 0 missing, 0 format mismatches.
+- Spike on the signed build (P-03): still **NOT RUN** (no signing identity on this Mac).
+
 ## Next step
-P-03 done (Core and app monitor; spike NOT RUN — no signed build, default key undecided). Next: **P-04** (standard tier:
-claude-sonnet-5-5, medium effort): default `autoGenerate` false with coding key `autoAnswer`, the four F-7 places, `AppSettings` key choice,
-`ManualDefaultTests`. Spike is needed before P-05 (owner runs it on the signed app). Handoff: docs/changes/COPILOT-26/handoff.md.
+P-04 done (default `false`, coding key `autoAnswer`, the four F-7 places, `AnswerKeyChoice` stored, 759 tests PASS, localization PASS).
+Next: **P-05** (strong tier → claude-opus-5-5 high, in its own new session): TurnController manual wiring, App.swift key routing, press
+cancellation rules. Needs P-02, P-03, P-04 (all done). The P-03 spike is still NOT RUN; the owner runs it on the signed build, and if
+right ⌥ is unusable, put it to the owner as an H-question before P-05 (the default key changes, nothing else).
 
 ## Previous state
 H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new

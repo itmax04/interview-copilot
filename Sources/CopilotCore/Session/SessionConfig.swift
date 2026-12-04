@@ -34,8 +34,9 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var firstProvider: ProviderID?
     /// Указания на эту сессию — важнее инструкций профиля и общих (Q7).
     public var instructions = ""
-    /// Auto Generate (Q4): отвечать на найденные вопросы самому; выключено — только ручной Answer.
-    public var autoGenerate = true
+    /// Автоответ (Q4, COPILOT-26 R-01): отвечать на найденные вопросы самому; выключено (по умолчанию) — ответ по клавише или кнопке «Ответить».
+    /// Хранится под ключом `autoAnswer`: старый ключ `autoGenerate` при чтении игнорируется, сохранённые файлы не переписываются.
+    public var autoGenerate = false
     /// Сохранять расшифровку и ответы в историю.
     public var saveTranscript = true
     /// Разбор после End (Q15).
@@ -89,8 +90,10 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case type, profileID, company, jobDescription, language, firstProvider, instructions, autoGenerate, saveTranscript,
-             reviewAfterEnd, plannedMinutes, style
+        case type, profileID, company, jobDescription, language, firstProvider, instructions
+        /// Raw key `autoAnswer` (COPILOT-26 F-7); the old `autoGenerate` key is not in this enum, so it is ignored.
+        case autoGenerate = "autoAnswer"
+        case saveTranscript, reviewAfterEnd, plannedMinutes, style
     }
 
     /// Профиль в промпте сессии: вакансия и компания из мастера — вместо вакансии профиля.

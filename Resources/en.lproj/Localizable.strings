@@ -676,7 +676,6 @@
 "Дополнительно" = "Advanced";
 "Выключено — ответ только по кнопке «Ответ»; расшифровка идет всегда." = "Off — answers only via the “Answer” button; the transcript always runs.";
 "Расшифровка хранится только на этом Mac %lld дн." = "The transcript is stored only on this Mac for %lld days.";
-"Автоответ на вопросы (рекомендуется)" = "Auto-answer questions (recommended)";
 "Сохранять расшифровку" = "Save the transcript";
 "Разбор после завершения" = "Review after the end";
 "Без плана" = "No plan";

@@ -88,7 +88,7 @@ final class PanelModel {
     var sessionTimer: String?
     var planNotice: String?
     var callDetected: String?
-    var autoGenerate = true
+    var autoGenerate = false
     /// Указания на сессию, добавленные из чата (видны значками, снимаются кликом).
     var sessionNotes: [String] = []
 

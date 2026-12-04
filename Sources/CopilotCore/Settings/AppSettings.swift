@@ -13,6 +13,11 @@ public enum AudioSourceSetting: Codable, Equatable, Sendable {
     case microphone
 }
 
+/// Клавиша ответа (COPILOT-26 R-08): одиночный правый ⌥, F-клавиша или выключено.
+public enum AnswerKeyChoice: String, Codable, CaseIterable, Sendable {
+    case rightOption, functionKey, off
+}
+
 /// Тема окон (COPILOT-10): как в системе, светлая или темная. Оверлей на звонке всегда темный.
 public enum AppTheme: String, Codable, CaseIterable, Sendable {
     case system, light, dark
@@ -206,6 +211,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     // Hotkeys (R-17): переназначенные сочетания; отсутствующие — по умолчанию ⌃⌥.
     public var hotkeys: [HotkeyAction: HotkeyBinding] = [:]
+    /// Клавиша ответа (COPILOT-26 R-08): правый ⌥ по умолчанию, F-клавиша или выключено. Старые файлы — по умолчанию.
+    public var answerKeyChoice: AnswerKeyChoice = .rightOption
+    /// Код F-клавиши (Carbon key code), если выбрана `.functionKey`; F5 по умолчанию.
+    public var answerFunctionKeyCode: UInt32 = 96
 
     public func hotkey(_ action: HotkeyAction) -> HotkeyBinding {
         // Нет дефолта — только у клавиши ответа (COPILOT-26): пустое сочетание, Carbon его не регистрирует.
@@ -349,6 +358,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         panelZoom = v(.panelZoom, d.panelZoom)
         panelHiddenFromCapture = v(.panelHiddenFromCapture, d.panelHiddenFromCapture)
         hotkeys = v(.hotkeys, d.hotkeys)
+        answerKeyChoice = v(.answerKeyChoice, d.answerKeyChoice)
+        answerFunctionKeyCode = v(.answerFunctionKeyCode, d.answerFunctionKeyCode)
         onboardingCompleted = v(.onboardingCompleted, d.onboardingCompleted)
         monthlyBudgetUSD = v(.monthlyBudgetUSD, d.monthlyBudgetUSD)
         geminiFreeTier = v(.geminiFreeTier, d.geminiFreeTier)

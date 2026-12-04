@@ -571,7 +571,7 @@ struct SessionWizardView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Дополнительно").font(.system(size: 14, weight: .semibold))
-                Toggle("Автоответ на вопросы (рекомендуется)", isOn: $state.config.autoGenerate).toggleStyle(.switch)
+                Toggle("Автоответ на вопросы", isOn: $state.config.autoGenerate).toggleStyle(.switch)
                 Text("Выключено — ответ только по кнопке «Ответ»; расшифровка идет всегда.").font(.system(size: 11)).foregroundStyle(IC.secondary)
                 Toggle("Сохранять расшифровку", isOn: $state.config.saveTranscript).toggleStyle(.switch)
                 Toggle("Разбор после завершения", isOn: $state.config.reviewAfterEnd).toggleStyle(.switch)
