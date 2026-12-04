@@ -64,7 +64,7 @@ final class PanelModel {
     /// Подсказка клавиши: в сессии — ⌘-схема (Q10), вне сессии и если ⌘ занято — ⌃⌥.
     func hotkey(_ action: HotkeyAction) -> String {
         if sessionActive, !sessionHotkeysFailed.contains(action), let b = HotkeyBinding.sessionDefaults[action] { return b.displayString }
-        return (hotkeys[action] ?? HotkeyBinding.defaults[action]!).displayString
+        return (hotkeys[action] ?? HotkeyBinding.defaults[action] ?? HotkeyBinding(keyCode: 0, modifiers: 0)).displayString
     }
 
     func setTranscript(_ finals: [ListeningController.TranscriptLine], partial: String?) {

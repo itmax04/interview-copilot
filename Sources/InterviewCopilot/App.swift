@@ -146,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return UsageMeter(pricing: pricing, storage: AppPaths.root.appendingPathComponent("usage.json"))
     }()
     private var hotkeys: HotkeyCenter?
+    /// Спайк клавиши ответа (COPILOT-26 P-03): только логирование тапа правого ⌥, включается `--answer-key-spike`.
+    private var answerKeySpike: AnswerKeyMonitor?
     private var lastSettings: AppSettings?
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -159,6 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         purgeQuestionAudio()
+        if CommandLine.arguments.contains("--answer-key-spike") {
+            answerKeySpike = AnswerKeyMonitor { Log.app.info("answer_key_tap spike=true") }
+            answerKeySpike?.install()
+        }
         // Язык интерфейса (COPILOT-10) — до первого окна и меню: английская таблица из пакета, при запуске из `.build` — из Resources.
         L10n.loadTable(bundle: .main, fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(model.settings.interfaceLanguage)
@@ -467,7 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = model.settings
         let old = lastSettings ?? s
         if force || s.hotkeys != old.hotkeys {
-            hotkeys?.register(Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.map { ($0, s.hotkey($0)) }))
+            hotkeys?.register(Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map { ($0, s.hotkey($0)) }))
             panelModel.sessionHotkeysFailed = Set(hotkeys?.sessionFailures ?? [])
         }
         if !force && s.audioSource != old.audioSource { listening.sourceSettingChanged() }
@@ -783,6 +789,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .toggleMic: toggleOwnerMic()
         case .voiceClarify: toggleVoiceClarify()
         case .voiceQuestion: toggleVoiceQuestion()
+        case .answerKey: break // COPILOT-26 P-03: клавиша ответа пока не привязана к действию (P-05)
         case .screenshot: takeScreenshot()
         case .newSession: showWizard()
         case .chat: toggleChat()

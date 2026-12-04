@@ -38,7 +38,8 @@ import Testing
         let held = HotkeyBinding(keyCode: UInt32(kVK_ANSI_L), modifiers: mods)
         let local = HotkeyBinding(keyCode: UInt32(kVK_F18), modifiers: mods)
         // Leave the user's regular global shortcuts alone.
-        var bindings = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.map {
+        // The answer key has no default binding and is not registered by `register` (COPILOT-26 P-03).
+        var bindings = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map {
             ($0, HotkeyBinding(keyCode: 0, modifiers: 0))
         })
         bindings[.newSession] = held

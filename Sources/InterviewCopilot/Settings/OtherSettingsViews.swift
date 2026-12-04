@@ -316,7 +316,8 @@ struct HotkeysSettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(HotkeyAction.allCases, id: \.self) { action in
+                // Клавиша ответа — отдельная строка настроек в P-07; здесь её нет.
+                ForEach(HotkeyAction.allCases.filter { $0 != .answerKey }, id: \.self) { action in
                     let isRecording = recording == action
                     let buttonTitle = isRecording ? "Отмена" : "Изменить"
                     let value = isRecording ? L("Нажмите сочетание…") : model.settings.hotkey(action).displayString

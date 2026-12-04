@@ -208,7 +208,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hotkeys: [HotkeyAction: HotkeyBinding] = [:]
 
     public func hotkey(_ action: HotkeyAction) -> HotkeyBinding {
-        hotkeys[action] ?? HotkeyBinding.defaults[action]!
+        // Нет дефолта — только у клавиши ответа (COPILOT-26): пустое сочетание, Carbon его не регистрирует.
+        hotkeys[action] ?? HotkeyBinding.defaults[action] ?? HotkeyBinding(keyCode: 0, modifiers: 0)
     }
 
     /// Мастер первого запуска пройден (S-09).

@@ -17,6 +17,9 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     case voiceClarify
     /// «Голосовой ввод вопроса»: запись речи собеседника → текст в чат или сразу ответ (COPILOT-23 R-02).
     case voiceQuestion
+    /// Клавиша ответа (COPILOT-26 R-07): одиночный тап правого ⌥ или F-клавиша. Пока без привязки к действию —
+    /// в `HotkeyBinding.defaults` её нет, Carbon её не регистрирует (см. `HotkeyBinding.isValid(for:)`).
+    case answerKey
 
     public var title: String {
         switch self {
@@ -34,6 +37,7 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleMic: L10n.t("Микрофон выкл. / вкл.")
         case .voiceClarify: L10n.t("Уточнение голосом (одна фраза)")
         case .voiceQuestion: L10n.t("Голосовой ввод вопроса")
+        case .answerKey: L10n.t("Клавиша ответа")
         }
     }
 }
@@ -124,6 +128,21 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
 
     /// Без модификаторов глобальную клавишу назначать нельзя — сломает обычный ввод.
     public var isValidGlobal: Bool { modifiers & UInt32(controlKey | optionKey | cmdKey) != 0 }
+
+    /// Функциональные клавиши F1…F20 (`kVK_F*`) — единственные клавиши без модификатора, которые можно назначить глобально,
+    /// и только для клавиши ответа (COPILOT-26 R-08). Остальным действиям по-прежнему нужен ⌃, ⌥ или ⌘.
+    static let functionKeyCodes: Set<UInt32> = [
+        UInt32(kVK_F1), UInt32(kVK_F2), UInt32(kVK_F3), UInt32(kVK_F4), UInt32(kVK_F5), UInt32(kVK_F6), UInt32(kVK_F7),
+        UInt32(kVK_F8), UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11), UInt32(kVK_F12), UInt32(kVK_F13),
+        UInt32(kVK_F14), UInt32(kVK_F15), UInt32(kVK_F16), UInt32(kVK_F17), UInt32(kVK_F18), UInt32(kVK_F19),
+        UInt32(kVK_F20),
+    ]
+
+    /// Допустимо ли сочетание для действия: общее правило — модификатор обязателен; `answerKey` — ещё и голая F-клавиша.
+    public func isValid(for action: HotkeyAction) -> Bool {
+        if isValidGlobal { return true }
+        return action == .answerKey && Self.functionKeyCodes.contains(keyCode) && modifiers == 0
+    }
 }
 
 /// Регистрация глобальных горячих клавиш через Carbon `RegisterEventHotKey` (ADR-0001 п. 9, без сторонних пакетов).
@@ -156,8 +175,9 @@ public final class HotkeyCenter {
         var assigned: [HotkeyBinding: HotkeyAction] = [:]
         failures = [:]
         for action in HotkeyAction.allCases {
+            // Клавиша ответа без назначенного сочетания не регистрируется (нет дефолта, см. `HotkeyAction.answerKey`).
             guard let b = bindings[action] ?? HotkeyBinding.defaults[action] else { continue }
-            guard b.isValidGlobal else {
+            guard b.isValid(for: action) else {
                 failures[action] = L10n.t("нужен модификатор ⌃, ⌥ или ⌘")
                 continue
             }

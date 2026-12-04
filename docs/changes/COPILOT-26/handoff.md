@@ -58,9 +58,49 @@ Checks:
 - `scripts/check-localization.sh`, `scripts/secret-scan.sh`: NOT RUN (no UI strings; run in the P-05/P-06 checks).
 - Committed with the code (see git log). No push.
 
+## P-03 — single key, Core + spike (2026-12-04; base commit b973840)
+Changed:
+- `Sources/CopilotCore/Hotkeys/ModifierTapDetector.swift` (new): pure state machine, time injected in seconds; a tap = right ⌥ down and up
+  within `maxTapMs` (300) with no other key, other modifier or mouse input between them.
+- `Sources/CopilotCore/Hotkeys/HotkeyCenter.swift`: `HotkeyAction.answerKey` (last case, title «Клавиша ответа»);
+  `HotkeyBinding.isValid(for:)` — an unmodified F1…F20 is valid for `answerKey` only; `register` uses it.
+- `Sources/CopilotCore/Settings/AppSettings.swift`, `Sources/InterviewCopilot/Panel/PanelModel.swift`: `hotkey(_:)` no longer force-unwraps
+  the default (answerKey has none) — empty binding fallback.
+- `Sources/InterviewCopilot/AnswerKeyMonitor.swift` (new): `NSEvent` global + local monitors, `IOHIDCheckAccess` read-only state,
+  `install()` / `remove()`, logs `answer_key_monitor` and `answer_key_tap source=global|local`. Started only with `--answer-key-spike`
+  (in `applicationDidFinishLaunching`); `onTap` only logs. Not bound to any answer.
+- `Sources/InterviewCopilot/App.swift`: `handle(_:)` case `.answerKey: break`; Carbon registration skips `answerKey`.
+- `Sources/InterviewCopilot/Settings/OtherSettingsViews.swift`: Hotkeys list hides `answerKey` (its row comes in P-07).
+- Tests: `ModifierTapTests.swift` (new, 12 tests), `HotkeyTests.swift` (new, 7 tests); updated `CarbonHotkeyTests` (skips answerKey),
+  `InterviewMemoryTests` (suffix 8 now ends with answerKey), `OwnerMicToggleTests` and `VoiceQuestionTests` (answerKey is last now,
+  numbers shifted by one).
+- `Resources/en.lproj/Localizable.strings`: «Клавиша ответа» → «Answer key».
+
+Executor decisions (not in the spec):
+1. `answerKey` has **no default `HotkeyBinding`** in P-03, so Carbon does not register it and nothing changes for users. The default key
+   (right ⌥ vs F-key) waits for the spike; it is not decided here.
+2. Tap window 300 ms. Left ⌥, any other modifier, any key, mouse down, scroll all cancel a pending tap. A repeated «down» keeps the first time.
+3. Both ⌥ keys share the `.option` flag; the left ⌥ event itself cancels the pending right tap, so a combo never fires.
+4. The monitor only reads the permission (`IOHIDCheckAccess`); it never calls `IOHIDRequestAccess` and never writes TCC. Logs contain
+   key codes and timing only, no text.
+5. `PauseGate.action(for: .answerKey)` stays `nil` (pause handling comes with P-05).
+
+Checks:
+- `swift build`: PASS.
+- `swift test --filter ModifierTapTests`: PASS, 12 tests in 1 suite. `swift test --filter HotkeyTests`: PASS, 7 tests in 1 suite.
+- `swift test` (quick, full): PASS, **753 tests in 119 suites** (734 after P-02 + 19 new). Log: `/private/tmp/claude-501/p03_full.log` (not in repo).
+- `scripts/check-localization.sh`: PASS, 956 keys, 959 translations, 0 missing (after the English line was added).
+- `scripts/secret-scan.sh`: PASS, 0 findings.
+- Input Monitoring spike (signed app, right ⌥ from Meet / Chrome / Zoom in front, left ⌥ / ⌥+key / click not firing, `log show` for
+  `answer_key_tap`): **NOT RUN** — `security find-identity -v -p codesigning` lists 0 valid identities on this Mac, so there is no signed
+  build; the owner also has to enable Input Monitoring by hand, and nothing was requested or changed in TCC. Not measured, so the default
+  key is **not decided**. Next: owner (or a session with the signing identity) runs `--answer-key-spike` from the signed build, records the
+  `answer_key_tap` lines and the left-⌥ / ⌥+letter / click cases here. If right ⌥ is unusable, put it to the owner as an H-question before P-05.
+
 ## Next step
-P-02 done and committed. Next: **P-03** (standard tier:
-claude-sonnet-5-5, medium effort), then P-04 (standard). Handoff: docs/changes/COPILOT-26/handoff.md.
+P-03 done (Core and app monitor; spike NOT RUN — no signed build, default key undecided). Next: **P-04** (standard tier:
+claude-sonnet-5-5, medium effort): default `autoGenerate` false with coding key `autoAnswer`, the four F-7 places, `AppSettings` key choice,
+`ManualDefaultTests`. Spike is needed before P-05 (owner runs it on the signed app). Handoff: docs/changes/COPILOT-26/handoff.md.
 
 ## Previous state
 H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new
