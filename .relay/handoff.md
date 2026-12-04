@@ -4,8 +4,8 @@
   COPILOT-21…25): one key answers the question, manual mode by default, «?» safety net after ~2 s. Intent, spec (R-01…R-14),
   plan (P-01…P-10) written; P-01…P-08 done (P-08: docs — ARCHITECTURE turn flow and key monitor, AGENTS glossary and optional
   Input Monitoring, evals `turn-manual`; commit ebd2b30); P-09 done (Opus review: 2 important findings fixed — tap debounce, empty second press —
-  plus R4/F8/F6/F5; R3/R5/R9 left as owner questions); 766 tests; spike NOT RUN. Next: H-1 owner live check (+ Input Monitoring spike on the signed
-  app, answers to R3/R5/R9), then P-10. No push.
+  plus R4/F8/F6/F5; R3/R5/R9 left as owner questions); 766→775 tests; P-10 part 1 done (R5 «Слышу» + partial, R9 owner-speech guard on the «?» net; `turn-manual` 21 cases 0/0); spike NOT RUN. Next: H-1 owner live check
+  (+ Input Monitoring spike on the signed app, R3 open), then P-10 part 2. No push.
 - Latest: `docs/changes/COPILOT-24/handoff.md` (branch `feat/copilot-24-exam-answers` from `main` 3285200): hints use cards and
   materials as a guide and add own knowledge (D1), every exam answer ends with an example (D2), refinements no longer rejected for a
   missing «❓» line (the cause of ~20 s «Подробнее» with Groq), chip code logged and stored. Intent, spec, plan written; waiting on

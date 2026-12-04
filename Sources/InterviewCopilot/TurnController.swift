@@ -36,6 +36,9 @@ final class TurnController {
     /// COPILOT-26 R-10: текст, который уйдёт при нажатии («Слышу: …»); пустая строка — ничего не ждёт. Только при изменении.
     var onHeardText: ((String) -> Void)?
     private var lastHeard = ""
+    /// R5: текущий промежуточный текст фразы собеседника (только для строки «Слышу»; в ход не попадает).
+    private var heardPartial = ""
+    private var heardPartialUtterance = 0
     /// COPILOT-26 R-09: нажатие ждёт конца фразы (кнопка «Жду конца фразы…»). Только при изменении.
     /// COPILOT-26 R-04 (F2): ожидание закончилось пустым ходом — App показывает notice вместо хода.
     var onNotice: ((String) -> Void)?
@@ -102,6 +105,7 @@ final class TurnController {
 
     init(thresholdMs: Int) {
         detector = TurnDetector(config: TurnDetector.Config(thresholdMs: Double(thresholdMs)))
+        heardPartial = ""
     }
 
     static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
@@ -130,6 +134,7 @@ final class TurnController {
         timer?.invalidate()
         timer = nil
         detector.reset()
+        heardPartial = ""
         lastDraft = nil
         gluedUtterances = nil
         gate?.cancel()
@@ -150,10 +155,16 @@ final class TurnController {
         publishHeard()
     }
 
+    private func clearPartial(_ utterance: Int) {
+        guard utterance == heardPartialUtterance || utterance <= 0 else { return }
+        heardPartial = ""
+        heardPartialUtterance = 0
+    }
+
     private func publishHeard() {
         let waiting = detector.isPressWaiting
         if waiting != lastWaiting { lastWaiting = waiting; onPressWaiting?(waiting) }
-        let text = autoEnabled ? "" : TurnDetector.heardSnapshot(detector.pendingText)
+        let text = autoEnabled ? "" : TurnDetector.heardLine(pending: detector.pendingText, partial: heardPartial)
         guard text != lastHeard else { return }
         lastHeard = text
         onHeardText?(text)
@@ -180,12 +191,19 @@ final class TurnController {
             detector.interviewerStartedSpeaking(at: Self.now())
         case .speechEnded(_, let at):
             detector.interviewerStoppedSpeaking(at: Double(at) / 1e6)
-        case .discarded(_, let phraseEnd), .foreignVoice(_, _, _, let phraseEnd):
+        case .discarded(let u, let phraseEnd):
+            clearPartial(u)
             detector.phraseDiscarded(speechEnd: Double(phraseEnd) / 1e6)
-        case .partial, .speaker:
-            // Ход — по итогам фраз; весь вопрос перераспознаётся при завершении хода (COPILOT-15).
+        case .foreignVoice(let u, _, _, let phraseEnd):
+            clearPartial(u)
+            detector.phraseDiscarded(speechEnd: Double(phraseEnd) / 1e6)
+        case .partial(let utterance, let text):
+            // Ход — по итогам фраз; partial идёт только в строку «Слышу» (R5), весь вопрос перераспознаётся при завершении хода (COPILOT-15).
+            if utterance > 0 { heardPartial = text; heardPartialUtterance = utterance; publishHeard() }
+        case .speaker:
             break
         case .final(let utterance, let text, _, let phraseEnd, _):
+            clearPartial(utterance)
             finalsSinceTurn += 1
             lastFinalAt = Self.now()
             detector.phraseFinal(text, speechEnd: Double(phraseEnd) / 1e6, utterance: utterance > 0 ? utterance : nil)
@@ -257,6 +275,7 @@ final class TurnController {
         cancelVoiceQuestion(reason: "clear")   // COPILOT-23 R-11a
         generation += 1
         detector.reset()
+        heardPartial = ""
         cancelPress()   // COPILOT-26 R-11e
         lastDraft = nil
         gluedUtterances = nil
@@ -405,6 +424,7 @@ extension TurnController {
         guard timer != nil, !voice.isRecording, !voiceDecoding else { return false }   // F4: пока идёт распознавание, новая запись не начинается
         // Накопленное детектором и начатый черновик не станут ходом (R-03); идущая подсказка прошлого хода не трогается.
         detector.reset()
+        heardPartial = ""
         gate?.cancel()
         lastDraft = nil
         lastFiltered = nil
@@ -445,6 +465,7 @@ extension TurnController {
         voiceDecoding = false
         guard active else { return }
         detector.reset()
+        heardPartial = ""
         Log.app.notice("voice_question cancel reason=\(reason, privacy: .public)")
         onVoiceChange?()
     }
@@ -487,6 +508,7 @@ extension TurnController {
     fileprivate func pollVoice() {
         guard let result = voice.finish(at: Self.now()) else { return }
         detector.reset()
+        heardPartial = ""
         soundingUtterance = nil
         voiceLateCutoff = max(voiceSeen.max() ?? 0, result.utterances.max() ?? 0)
         let send = voiceSend

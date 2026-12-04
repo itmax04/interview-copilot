@@ -166,3 +166,88 @@ struct TurnDetectorTestsManual {
         #expect(fired(d.press(at: late))?.text == "Расскажите о себе.")
     }
 }
+
+@Suite("TurnDetector manual mode — H-1 R5 «Слышу» + partial, R9 owner guard")
+struct TurnDetectorTestsManualH1 {
+    func fired(_ r: TurnDetector.PressResult) -> Turn? {
+        if case .fired(let turn) = r { return turn }
+        return nil
+    }
+
+    @Test func heardLineJoinsPendingAndPartial() {
+        #expect(TurnDetector.heardLine(pending: "Расскажите о себе.", partial: "а ещё про") == "Расскажите о себе. а ещё про")
+        #expect(TurnDetector.heardLine(pending: "", partial: "  привет  ") == "привет")
+        #expect(TurnDetector.heardLine(pending: "один", partial: "") == "один")
+        #expect(TurnDetector.heardLine(pending: "", partial: "").isEmpty)
+    }
+
+    @Test func heardLineKeepsLastTwelveWordsOfPendingPlusPartial() {
+        let pending = (1...10).map { "p\($0)" }.joined(separator: " ")
+        let line = TurnDetector.heardLine(pending: pending, partial: "q1 q2 q3 q4")
+        #expect(line == "…" + (3...10).map { "p\($0)" }.joined(separator: " ") + " q1 q2 q3 q4")
+    }
+
+    @Test func partialIsNotPartOfWhatAPressSends() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Расскажите о себе.", speechEnd: 1000)
+        // partial живёт вне детектора: pendingText и ход нажатия его не содержат.
+        #expect(TurnDetector.heardLine(pending: d.pendingText, partial: "и о проекте") == "Расскажите о себе. и о проекте")
+        #expect(fired(d.press(at: 1500))?.text == "Расскажите о себе.")
+    }
+
+    @Test func ownerSpeechAfterQuestionSuppressesSafetyNet() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        d.setOwnerSpeaking(true, at: 2500)
+        d.setOwnerSpeaking(false, at: 3500)
+        #expect(d.tick(at: 4500) == nil)
+        #expect(d.tick(at: 20_000) == nil)
+    }
+
+    @Test func safetyNetFiresWhenOwnerStaysSilent() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        #expect(d.tick(at: 4000)?.text == "Сколько лет вы работали с Python?")
+    }
+
+    @Test func pressStillWorksAfterOwnerStartedAnswering() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        d.setOwnerSpeaking(true, at: 2500)
+        d.setOwnerSpeaking(false, at: 3500)
+        #expect(fired(d.press(at: 5000))?.text == "Сколько лет вы работали с Python?")
+    }
+
+    @Test func nextInterviewerPhraseRearmsSafetyNet() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        d.setOwnerSpeaking(true, at: 2500)
+        d.setOwnerSpeaking(false, at: 3500)
+        d.interviewerStartedSpeaking(at: 6000)
+        d.interviewerStoppedSpeaking(at: 7500)
+        d.phraseFinal("А с Django?", speechEnd: 7500)
+        #expect(d.tick(at: 9500)?.text == "Сколько лет вы работали с Python? А с Django?")
+    }
+
+    @Test func echoOfSpeakersDoesNotSuppressSafetyNet() {
+        var d = TurnDetector(manual: true)
+        d.interviewerStartedSpeaking(at: 0)
+        d.interviewerStoppedSpeaking(at: 2000)
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        d.setOwnerSpeaking(true, at: 2050)   // эхо в пределах echoGraceMs
+        d.setOwnerSpeaking(false, at: 2300)
+        #expect(d.tick(at: 4100)?.text == "Сколько лет вы работали с Python?")
+    }
+}
+
+extension TurnDetectorTestsManualH1 {
+    @Test func ownerStartingBeforeFinalArrivesStillSuppressesNet() {
+        var d = TurnDetector(manual: true)
+        d.interviewerStartedSpeaking(at: 0)
+        d.interviewerStoppedSpeaking(at: 2000)
+        d.setOwnerSpeaking(true, at: 2300)   // итог ещё распознаётся
+        d.phraseFinal("Сколько лет вы работали с Python?", speechEnd: 2000)
+        d.setOwnerSpeaking(false, at: 3500)
+        #expect(d.tick(at: 6000) == nil)
+    }
+}

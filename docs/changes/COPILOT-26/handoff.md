@@ -271,9 +271,30 @@ Checks (HEAD 84a27ea + working-tree fixes):
 - Live check items 1–10 of plan.md H-1: NOT RUN yet.
 
 
+## P-10 part 1 — R5, R9 (2026-12-04; base commit bef070c)
+Implements the owner's H-1 answers R5 and R9. R3 stays open (Input Monitoring spike NOT RUN).
+- **R5**: `TurnDetector.heardLine(pending:partial:maxWords:)` (pure, Core) = `pending` + the interviewer's current partial, last 12 words
+  (`heardSnapshot`). `TurnController` keeps `heardPartial` (set by `.partial`, cleared by that utterance's `final` / `discarded` /
+  `foreignVoice` and by detector resets) and publishes the line on every partial. The partial never enters the detector: a press sends
+  `pending` only (a press mid-phrase still waits for the phrase final, R-03 unchanged), so it cannot leak into a turn before it is final.
+- **R9**: manual `tickManual` now also requires `!suppressed`. `suppressed` is set by owner speech (after the echo guard) when `pending`
+  is non-empty **or** the question's final is still being recognised (executor decision: the owner usually starts before the final lands;
+  found by the eval harness, where the first version failed 4 cases). Sticky until the next interviewer phrase starts; a press ignores it.
+- Eval `manual.jsonl`: case 11 (`manual-ru-owner-speaking-blocks-safety`) now expects no turn; added `owner-answers-net-silent`,
+  `owner-silent-net-fires`, `owner-answers-then-press-fires`, `owner-answers-new-question-net-rearmed` (21 cases).
+- Tests: `TurnDetectorTestsManualH1` (9 tests: heardLine ×3, net suppressed, net fires when silent, press after owner speech, next phrase
+  re-arms, echo does not suppress, owner before final).
+Checks:
+- `swift build && swift test`: PASS, 775 tests in 122 suites (766 + 9).
+- `scripts/run-evals.sh`: PASS. `turn` 36 cases premature 0 missed 0/26 latency 791 ms and `turn-glue` 42 cases 0/0 — identical to the P-01 baseline;
+  **`turn-manual`: 21 cases, premature 0 (0.0%), missed 0/21 (0.0%)**; bank/filter-text/exam-followup/memory/materials unchanged PASS.
+- `scripts/secret-scan.sh`: PASS, 0 findings. `scripts/check-localization.sh`: PASS, 980 keys, 984 translations, 0 missing (no new strings).
+- `scripts/build-app.sh`: PASS, rebuilt `dist/InterviewCopilot.app` (local identity `InterviewCopilot`).
+- NOT RUN: the live «Слышу» partial display on a real call (App-target code, no unit test); UI snapshots; Input Monitoring spike.
+
 ## Next step
-P-09 done. Next: **H-1 — owner live check** (plan.md H-1, items 1–10) on a signed build with Input Monitoring enabled by hand (or an F-key chosen),
-a new session from the wizard without touching «Автоответ». The owner also runs the **Input Monitoring spike** (does a lone right ⌥ reach the
-global monitor with the permission, and what macOS shows without it) and answers R3, R5 and R9 above. Then P-10 (apply H-1 findings, AC evidence
-table). No push without the owner's permission.
+P-10 part 1 done (R5, R9). Next: **H-1 — owner live check** (plan.md H-1, items 1–10) on the rebuilt `dist/InterviewCopilot.app` with Input Monitoring
+enabled by hand (or an F-key chosen), a new session from the wizard without touching «Автоответ»; additionally check that «Слышу» grows with the
+interviewer's partial and that answering aloud after a «?» keeps the net silent. The owner also runs the **Input Monitoring spike**; **R3 stays open**.
+Then P-10 part 2 (apply H-1 findings, AC evidence table). No push without the owner's permission.
 Open items: Input Monitoring spike NOT RUN; busy F-key visible only during a session; denied-state onboarding row not rendered; R7b unverified.

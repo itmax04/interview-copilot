@@ -149,6 +149,14 @@ public struct TurnDetector: Sendable {
         return "…" + words.suffix(maxWords).joined(separator: " ")
     }
 
+    /// R5 (H-1, R-10: итог + промежуточный текст): строка «Слышу» = накопленный `pending` + текущий partial собеседника, последние `maxWords` слов.
+    /// Только для показа: в ход по нажатию partial не попадает, пока не стал итогом (`pending`).
+    public static func heardLine(pending: String, partial: String, maxWords: Int = 12) -> String {
+        let p = partial.trimmingCharacters(in: .whitespacesAndNewlines)
+        let joined = [pending.trimmingCharacters(in: .whitespacesAndNewlines), p].filter { !$0.isEmpty }.joined(separator: " ")
+        return heardSnapshot(joined, maxWords: maxWords)
+    }
+
     public var pendingText: String { pending.joined(separator: " ") }
 
     /// COPILOT-22 R-08: текст прошлого хода, к которому будет приклеен `pending` (если сейчас он продолжение). Иначе nil.
@@ -251,6 +259,8 @@ public struct TurnDetector: Sendable {
             ownerStartedAt = t
             ownerSpokeSinceFire = true
             if !pending.isEmpty { suppressed = true }
+            // R9: итог вопроса может прийти уже после того, как владелец начал отвечать — тоже считаем ответом.
+            if manual, let stopped = interviewerStoppedAt, stopped > (lastSpeechEnd ?? -1) { suppressed = true }
         } else {
             ownerSpeaking = false
         }
@@ -413,7 +423,8 @@ public struct TurnDetector: Sendable {
             pendingPressAt = nil
             return firePending(at: t)
         }
-        guard !interviewerSpeaking, !ownerSpeaking, !awaitingFinal, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
+        // R9 (H-1): владелец начал отвечать после вопроса — страховка «?» молчит до следующей фразы собеседника (`suppressed`).
+        guard !interviewerSpeaking, !ownerSpeaking, !suppressed, !awaitingFinal, let end = lastSpeechEnd, !pending.isEmpty else { return nil }
         let text = pendingText
         guard Self.wordCount(text) >= config.minWords, text.hasSuffix("?") else { return nil }
         guard t - end >= config.manualQuestionSilenceMs else { return nil }
