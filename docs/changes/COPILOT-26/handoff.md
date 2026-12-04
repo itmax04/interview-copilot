@@ -129,7 +129,7 @@ Checks:
 - `scripts/check-localization.sh`: PASS, 955 keys, 958 translations, 0 missing, 0 format mismatches.
 - Spike on the signed build (P-03): still **NOT RUN** (no signing identity on this Mac).
 
-## Next step
+## Next step after P-04 (superseded by the P-05 entry below)
 P-04 done (default `false`, coding key `autoAnswer`, the four F-7 places, `AnswerKeyChoice` stored, 759 tests PASS, localization PASS).
 Next: **P-05** (strong tier → claude-opus-5-5 high, in its own new session): TurnController manual wiring, App.swift key routing, press
 cancellation rules. Needs P-02, P-03, P-04 (all done). The P-03 spike is still NOT RUN; the owner runs it on the signed build, and if
