@@ -317,7 +317,7 @@ struct HotkeysSettingsView: View {
 
     var body: some View {
         Form {
-            AnswerKeySettingsSection(model: model, accessOverride: accessOverride)
+            AnswerKeySettingsSection(model: model, accessOverride: accessOverride, functionKeyFailure: problems[.answerKey])
             Section {
                 // Клавиша ответа — своя секция выше; в общем списке сочетаний её нет.
                 ForEach(HotkeyAction.allCases.filter { $0 != .answerKey }, id: \.self) { action in
@@ -357,6 +357,8 @@ struct HotkeysSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear(perform: refresh)
+        .onChange(of: model.settings.answerKeyChoice) { refresh() }
+        .onChange(of: model.settings.answerFunctionKeyCode) { refresh() }
         .onDisappear(perform: stopRecording)
     }
 

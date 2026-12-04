@@ -469,6 +469,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if NSApp.appearance?.name != wanted?.name { NSApp.appearance = wanted }
     }
 
+    /// Глобальные сочетания. F-клавиша ответа (COPILOT-26 R-07) занимает клавишу во всех приложениях, поэтому регистрируется
+    /// только на время живой сессии (review P-09 F6); правый ⌥ идёт через монитор сессии.
+    private func registerGlobalHotkeys(inSession: Bool) {
+        let s = model.settings
+        var bindings = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map { ($0, s.hotkey($0)) })
+        if inSession, s.answerKeyChoice == .functionKey { bindings[.answerKey] = HotkeyBinding(keyCode: s.answerFunctionKeyCode, modifiers: 0) }
+        hotkeys?.register(bindings)
+        panelModel.sessionHotkeysFailed = Set(hotkeys?.sessionFailures ?? [])
+    }
+
     private func applySettings(force: Bool) {
         let s = model.settings
         let old = lastSettings ?? s
@@ -477,11 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             installAnswerKeyMonitor(for: liveSession.config)
         }
         if force || s.hotkeys != old.hotkeys || s.answerKeyChoice != old.answerKeyChoice || s.answerFunctionKeyCode != old.answerFunctionKeyCode {
-            var bindings = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map { ($0, s.hotkey($0)) })
-            // COPILOT-26 R-07: клавиша ответа — F-клавиша Carbon, если выбрана; правый ⌥ идёт через монитор сессии.
-            if s.answerKeyChoice == .functionKey { bindings[.answerKey] = HotkeyBinding(keyCode: s.answerFunctionKeyCode, modifiers: 0) }
-            hotkeys?.register(bindings)
-            panelModel.sessionHotkeysFailed = Set(hotkeys?.sessionFailures ?? [])
+            registerGlobalHotkeys(inSession: liveSession.isActive)
         }
         if !force && s.audioSource != old.audioSource { listening.sourceSettingChanged() }
         if !force && (s.recognitionBackend != old.recognitionBackend || s.whisperModel != old.whisperModel || s.recognitionAccuracy != old.recognitionAccuracy || s.ukrainianWhisperFinal != old.ukrainianWhisperFinal
@@ -750,6 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             turns.start()
         }
         installAnswerKeyMonitor(for: c)
+        registerGlobalHotkeys(inSession: true)
         panel.show()
         refreshUI()
     }
@@ -759,6 +766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         listening.setHintWaitsForWhisper(false)
         purgeQuestionAudio()
         hotkeys?.unregisterSession()
+        registerGlobalHotkeys(inSession: false)
         panelModel.sessionHotkeysFailed = []
         answers.clearTask()
         if panelModel.chatOpen { panelModel.chatOpen = false; panel.setChatFocus(false) }

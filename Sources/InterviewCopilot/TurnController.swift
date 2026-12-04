@@ -409,6 +409,7 @@ extension TurnController {
         lastDraft = nil
         lastFiltered = nil
         voiceGeneration += 1
+        generation += 1   // review P-09 F8: ход нажатия, ещё идущий через `emitChain`, не выйдет поверх записи голоса
         voiceDecoding = false
         voiceSeen = soundingUtterance.map { [$0] } ?? []
         voiceLateCutoff = 0

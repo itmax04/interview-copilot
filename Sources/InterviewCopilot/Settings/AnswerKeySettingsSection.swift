@@ -9,6 +9,8 @@ struct AnswerKeySettingsSection: View {
     @Bindable var model: AppModel
     /// Для снимков интерфейса: подменяет состояние разрешения.
     var accessOverride: AnswerKeyMonitor.Access?
+    /// Причина, по которой F-клавиша не зарегистрирована (занята другим приложением), review P-09 F5.
+    var functionKeyFailure: String?
     @State private var access = AnswerKeyMonitor.access
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -42,6 +44,9 @@ struct AnswerKeySettingsSection: View {
     }
 
     @ViewBuilder private var statusLine: some View {
+        if model.settings.answerKeyChoice == .functionKey, let functionKeyFailure {
+            Label(functionKeyFailure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+        }
         if model.settings.answerKeyChoice == .rightOption {
             if currentAccess == .granted {
                 Label("Правый ⌥ — разрешение «Мониторинг ввода» выдано", systemImage: "checkmark.circle.fill")

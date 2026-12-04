@@ -124,4 +124,45 @@ struct TurnDetectorTestsManual {
         d.phraseFinal("Расскажите о себе, пожалуйста.", speechEnd: 2000)
         #expect(d.tick(at: 3000)?.manual == false)
     }
+
+    @Test func secondPressWithEmptyPendingKeepsWaiting() {
+        var d = TurnDetector(manual: true)
+        d.interviewerStartedSpeaking(at: 0)
+        #expect(d.press(at: 500) == .waiting)
+        #expect(d.press(at: 900) == .waiting)   // review P-09 R2: ждать нечего отправлять — ожидание не сбрасывается
+        d.interviewerStoppedSpeaking(at: 2000)
+        d.phraseFinal("Что вы делали в проекте?", speechEnd: 2000)
+        #expect(d.tick(at: 2300)?.text == "Что вы делали в проекте?")
+    }
+
+    @Test func newPhraseDuringSettleExtendsTheWait() {
+        var d = TurnDetector(manual: true)
+        d.interviewerStartedSpeaking(at: 0)
+        #expect(d.press(at: 500) == .waiting)
+        d.interviewerStoppedSpeaking(at: 1000)
+        d.phraseFinal("Расскажите о проекте.", speechEnd: 1000)
+        #expect(d.tick(at: 1100) == nil)   // settle 250 мс ещё не прошёл
+        d.interviewerStartedSpeaking(at: 1150)   // собеседник продолжил до его окончания
+        #expect(d.tick(at: 1300) == nil)
+        d.interviewerStoppedSpeaking(at: 2000)
+        d.phraseFinal("А что с тестами?", speechEnd: 2000)
+        #expect(d.tick(at: 2300)?.text == "Расскажите о проекте. А что с тестами?")
+    }
+
+    @Test func pressInsideSafetyWindowGivesOneTurn() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Как вы работали с Kafka?", speechEnd: 1000)
+        #expect(d.tick(at: 1500) == nil)
+        #expect(fired(d.press(at: 1600)) != nil)
+        #expect(d.tick(at: 5000) == nil)
+    }
+
+    @Test func lostFinalDoesNotBlockPressForever() {
+        var d = TurnDetector(manual: true)
+        d.phraseFinal("Расскажите о себе.", speechEnd: 1000)
+        d.interviewerStartedSpeaking(at: 2000)
+        d.interviewerStoppedSpeaking(at: 3000)   // итог так и не пришёл (R-38)
+        let late = 3000 + TurnDetector.Config().staleFinalMs + 500
+        #expect(fired(d.press(at: late))?.text == "Расскажите о себе.")
+    }
 }

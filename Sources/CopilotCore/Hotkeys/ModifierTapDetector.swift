@@ -8,11 +8,15 @@ import Foundation
 /// (иначе это ⌥+буква, ⌥+клик или ⌥ как часть сочетания).
 public struct ModifierTapDetector: Sendable {
     public static let defaultMaxTapMs: Double = 300
+    /// Два тапа ближе этого срока считаются одним (дребезг, привычка нажимать дважды; COPILOT-26 R-07, AC-06).
+    public static let debounceMs: Double = 350
 
     public let keyCode: UInt16
     public let maxTapMs: Double
     /// Момент нажатия, пока тап ещё возможен; `nil` — модификатор не нажат или тап отменён.
     private var downAt: TimeInterval?
+    /// Момент последнего засчитанного тапа (для подавления двойного).
+    private var lastTapAt: TimeInterval?
 
     public init(keyCode: UInt16, maxTapMs: Double = ModifierTapDetector.defaultMaxTapMs) {
         self.keyCode = keyCode
@@ -33,7 +37,10 @@ public struct ModifierTapDetector: Sendable {
         }
         guard let start = downAt else { return false }
         downAt = nil
-        return (time - start) * 1000 <= maxTapMs
+        guard (time - start) * 1000 <= maxTapMs else { return false }
+        if let last = lastTapAt, (time - last) * 1000 < Self.debounceMs { return false }
+        lastTapAt = time
+        return true
     }
 
     /// Любая другая клавиша, щелчок или прокрутка во время нажатого модификатора: это сочетание, а не тап.

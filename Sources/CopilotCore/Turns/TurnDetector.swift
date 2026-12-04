@@ -369,16 +369,25 @@ public struct TurnDetector: Sendable {
     /// Нажатие в ручном режиме (COPILOT-26 R-02, R-03). Собеседник говорит или его итог ещё распознаётся — ждём конца фразы;
     /// второе нажатие в это время уходит сразу. Иначе — весь накопленный `pending` одним ходом; пусто — `.nothingNew`.
     public mutating func press(at t: Double) -> PressResult {
+        let awaitingFinal = awaitingManualFinal(at: t)
         if pendingPressAt != nil {
+            // Второе нажатие при пустом `pending` и идущей фразе не отменяет ожидание: ответить пока не на что (review P-09 R2).
+            if pending.isEmpty, awaitingFinal { return .waiting }
             pendingPressAt = nil
             return firePending(at: t).map(PressResult.fired) ?? .nothingNew
         }
-        let awaitingFinal = interviewerSpeaking || (interviewerStoppedAt.map { $0 > (lastSpeechEnd ?? -1) } ?? false)
         if awaitingFinal {
             pendingPressAt = t
             return .waiting
         }
         return firePending(at: t).map(PressResult.fired) ?? .nothingNew
+    }
+
+    /// Собеседник говорит или его итог ещё распознаётся; итог, не пришедший за `staleFinalMs`, больше не ждём (R-38, review P-09 R4).
+    private func awaitingManualFinal(at t: Double) -> Bool {
+        if interviewerSpeaking { return true }
+        guard let stopped = interviewerStoppedAt, stopped > (lastSpeechEnd ?? -1) else { return false }
+        return t - stopped <= config.staleFinalMs
     }
 
     /// Отмена ожидающего нажатия (пауза, Clear, голосовой ввод, конец сессии — R-03, R-11).
@@ -394,7 +403,7 @@ public struct TurnDetector: Sendable {
 
     /// Ручной режим: ожидающее нажатие (R-03) или страховка по «?» (R-06). Никаких других ходов.
     private mutating func tickManual(at t: Double) -> Turn? {
-        let awaitingFinal = interviewerStoppedAt.map { $0 > (lastSpeechEnd ?? -1) } ?? false
+        let awaitingFinal = interviewerStoppedAt.map { $0 > (lastSpeechEnd ?? -1) && t - $0 <= config.staleFinalMs } ?? false
         if let since = pendingPressAt {
             if t - since >= config.pressMaxWaitMs {
                 pendingPressAt = nil

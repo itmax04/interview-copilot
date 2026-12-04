@@ -92,6 +92,19 @@ import Testing
         #expect(r14)
     }
 
+    @Test func twoTapsCloserThanDebounceCountOnce() {
+        var d = Self.detector()
+        _ = d.modifierChanged(keyCode: Self.rightOption, isDown: true, at: 0)
+        let first = d.modifierChanged(keyCode: Self.rightOption, isDown: false, at: 0.05)
+        _ = d.modifierChanged(keyCode: Self.rightOption, isDown: true, at: 0.15)
+        let bounce = d.modifierChanged(keyCode: Self.rightOption, isDown: false, at: 0.2)   // 150 ms после первого тапа
+        _ = d.modifierChanged(keyCode: Self.rightOption, isDown: true, at: 0.5)
+        let later = d.modifierChanged(keyCode: Self.rightOption, isDown: false, at: 0.55)   // 500 ms — уже новый тап
+        #expect(first)
+        #expect(!bounce)
+        #expect(later)
+    }
+
     @Test func otherInputAfterReleaseDoesNotAffectNextTap() {
         var d = Self.detector()
         _ = d.modifierChanged(keyCode: Self.rightOption, isDown: true, at: 0)
