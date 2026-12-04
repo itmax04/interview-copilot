@@ -34,6 +34,18 @@ Points 1, 3, 4, 5 of plan.md H-0 confirmed as written: right ⌥ tap (Input Moni
 - Suggested to the owner (optional, no code): on the next call, trial the existing manual mode (wizard «Автоответ» off + ⌃⌥↩)
   to confirm one press per question is comfortable before P-05.
 
+## P-01 baseline (2026-12-04, branch start, no code changes)
+- Quick: `swift build && swift test` — **PASS**. Test count: **722 tests in 116 suites**, all passed (log of the run: `/private/tmp/claude-501/p01_quick.log`, not in repo).
+- Default eval run: `scripts/run-evals.sh` — exit 0, all suites PASS:
+  - `turn` (automatic mode, AC-12 baseline): `turn: cases=36 T=1000ms premature=0 (0.0%, порог ≤10%) missed=0/26 (0.0%, порог ≤5%) mean_latency_ms=791 PASS`
+  - `turn-glue` (AC-12 baseline): `turn: cases=42 T=1000ms premature=0 (0.0%, порог ≤10%) missed=0/42 (0.0%, порог ≤5%) mean_latency_ms=0 PASS`
+  - bank: `cards=20 cases=51 top1=94.9% top3=100.0% false=0/12 PASS`; filter-text: `cases=236 correct=236 PASS`; exam-followup: `cases=48 correct=48 PASS`; memory: `8/8 · 0/2 PASS`; materials: `found_in_top4=23/24 unrelated_with_fragments=2/8 PASS`.
+- `turn-manual`: NOT RUN — the suite and `evals/turn/manual.jsonl` appear in P-02.
+- Input Monitoring spike, UI snapshots, localization/secret scans: NOT RUN in P-01 (not in the P-01 scope).
+
 ## Next step
+P-01 done (baseline above). Next: **P-02** (detector, no UI, standard tier), then P-03 and P-04 (standard).
+
+## Previous state
 H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new
 session (strong: concurrency), P-06…P-08, P-09 review, H-1.
