@@ -22,6 +22,18 @@ Points 1, 3, 4, 5 of plan.md H-0 confirmed as written: right ⌥ tap (Input Moni
 `autoAnswer`, no rewrite; empty press = notice only; press and «?» safety-net turns unforced. Points 2 («Ответ» → «Ответить») and 6
 (250 ms / 15 s / 150 words) were not asked and stay as the spec says; the owner may change them later.
 
+## Session notes (2026-12-04)
+- The owner confirmed in chat: continue COPILOT-26 as planned (manual mode by default, one key); an automatic LLM end-of-turn
+  judge stays out of scope.
+- The local checkout `~/Developer/interview-copilot` was on `feat/copilot-13-audit-fixes`; it now has a local
+  `feat/copilot-26-one-key-answer` tracking `origin` at 3df376b, clean. The old `~/interview-copilot-audit` folder no longer exists.
+- P-01 was started in a separate light-tier session (in this checkout, no push). Its results land in this file as a
+  "P-01 baseline" section; until that section exists, P-01 counts as NOT RUN.
+- Executor note (not a decision): ParakeetAI, a public product in the same category, also pairs an «Answer» button with an
+  «Auto Answer» toggle (parakeet-ai.com/private, read 2026-12-04) — consistent with D2/D5.
+- Suggested to the owner (optional, no code): on the next call, trial the existing manual mode (wizard «Автоответ» off + ⌃⌥↩)
+  to confirm one press per question is comfortable before P-05.
+
 ## Next step
-H-0 done. Then P-01 (light), P-02…P-04 (standard), P-05 in its own new
+H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new
 session (strong: concurrency), P-06…P-08, P-09 review, H-1.
