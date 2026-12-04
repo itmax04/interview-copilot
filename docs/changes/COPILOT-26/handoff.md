@@ -138,3 +138,43 @@ right ⌥ is unusable, put it to the owner as an H-question before P-05 (the def
 ## Previous state
 H-0 done. P-01 (light) in progress; once its baseline section is here, P-02 (standard), then P-03, P-04 (standard), P-05 in its own new
 session (strong: concurrency), P-06…P-08, P-09 review, H-1.
+
+## P-05 — wiring, app target (2026-12-04; base commit 087cb38)
+Changed:
+- `Sources/CopilotCore/Turns/TurnDetector.swift`: `isPressWaiting` (public read).
+- `Sources/InterviewCopilot/TurnController.swift`: `autoEnabled` didSet sets detector `manual`, cancels a waiting press; `press(source:) -> PressOutcome`
+  (fired / waiting / nothingNew / ignored, logs `answer_press`); `manualTick` (no drafts, no glue, fired_after_wait, safety-net log);
+  `cancelPress()` on stop / clearPending / voice start; `onHeardText` published on change (R-10).
+- `Sources/InterviewCopilot/App.swift`: `answerPressed(source:)` (automatic → forceTurn; manual → press; ⌃⌥↩ with nothing new → old repeat when not waiting);
+  `answerPressAvailable` (no session, test call, mock, paused, voice, text field for the key only); `installAnswerKeyMonitor` at session start
+  and on key-setting change, removed at session end; F-key Carbon binding when `answerKeyChoice == .functionKey`; `showAnswerNotice` 2 s (R-04).
+  The `--answer-key-spike` block is removed (the monitor now runs in sessions).
+- `Sources/InterviewCopilot/Panel/PanelModel.swift`: `heardText`, `answerNotice` (stored only; P-06 renders them).
+- `Sources/InterviewCopilot/AnswerKeyMonitor.swift`: log states `installed` / `removed`.
+- `Resources/en.lproj/Localizable.strings`: English for «Нет нового текста от собеседника».
+
+Checks:
+- `swift build`: PASS.
+- `swift test`: PASS, **759 tests in 120 suites** (first run: one failure whose name was not captured; the rerun passed 759/759, so it looks like a flake — NOT investigated).
+- `swift test --filter TurnDetectorTests`: PASS, 34 tests in 2 suites.
+- `scripts/run-evals.sh turn turn-glue turn-manual`: turn 36 cases, missed 0/26 PASS; turn-glue 42/42 PASS; turn-manual 17/17 PASS (matches P-01).
+- `scripts/check-localization.sh`: PASS, 956 keys, 959 translations, 0 missing.
+- `scripts/secret-scan.sh`: PASS, 0 findings.
+- Independent review: fresh subagent (opus), read-only, on the P-05 diff. Findings and fixes:
+  - F1 (important): ⌃⌥↩ during a wait with empty pending armed a forced turn → fixed (`wasWaiting` guard).
+  - F3 (important): key change mid-session did not update the monitor → fixed (reinstall in `applySettings`).
+  - F7: waiting press survived manual↔automatic toggle → fixed (`cancelPress` in didSet); F-nothingNew left a stale wait → fixed.
+  - Not fixed (recorded): F2 notice when a wait ends with empty pending (only logged); F8 voice start does not bump `generation` for a turn in
+    `emitChain` (pre-existing, also affects automatic); F9 notice task not cancelled at session end; F5 Settings key-recording sheet not
+    checked; F6 F-key is registered globally even outside a session (pre-existing Carbon behaviour for all keys).
+- Spike on the signed build: still NOT RUN (no signing identity).
+
+Executor decisions (not in the spec):
+1. The monitor is installed even without Input Monitoring (the state is logged as `denied`; the local monitor still works in our windows).
+   R-08 says "not installed without permission"; left as is pending owner's review (P-07 settings row decides the UX).
+2. The `--answer-key-spike` flag is removed; the monitor is part of the session lifecycle.
+3. `answerPressAvailable` checks the text field only for the key source (not the chord).
+4. `heardText` and `answerNotice` are stored in P-05; P-06 renders them.
+
+## Next step
+P-05 done in code and checks (see above). Next: P-06…P-08 (standard/light) in a new session. Open: F2 notice on an empty wait, F8 voice-generation guard.

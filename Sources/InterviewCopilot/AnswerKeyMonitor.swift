@@ -2,8 +2,8 @@ import AppKit
 import CopilotCore
 import IOKit.hid
 
-/// Клавиша ответа — спайк COPILOT-26 P-03: `NSEvent` глобальный и локальный мониторы ловят одиночный тап правого ⌥.
-/// Пока ни к чему не привязан: `onTap` передаёт только факт тапа. Работает только при флаге `--answer-key-spike`.
+/// Клавиша ответа (COPILOT-26 R-07): `NSEvent` глобальный и локальный мониторы ловят одиночный тап правого ⌥.
+/// Ставится на время живой сессии (`App.installAnswerKeyMonitor`); `onTap` ведёт в `answerPressed`.
 /// Глобальный монитор требует разрешения «Мониторинг ввода» (Input Monitoring); его выдаёт владелец вручную, приложение
 /// его не запрашивает и не меняет (`IOHIDCheckAccess` только читает состояние). Текст речи и клавиши в логи не попадают.
 @MainActor
@@ -36,7 +36,7 @@ final class AnswerKeyMonitor {
 
     func install() {
         guard globalMonitor == nil, localMonitor == nil else { return }
-        Log.app.info("answer_key_monitor install input_monitoring=\(Self.inputMonitoringState, privacy: .public)")
+        Log.app.info("answer_key_monitor state=installed input_monitoring=\(Self.inputMonitoringState, privacy: .public)")
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             guard let input = Self.input(from: event) else { return }
@@ -54,7 +54,7 @@ final class AnswerKeyMonitor {
         globalMonitor = nil
         localMonitor = nil
         detector = ModifierTapDetector(keyCode: Self.rightOptionKeyCode)
-        Log.app.info("answer_key_monitor removed")
+        Log.app.info("answer_key_monitor state=removed")
     }
 
     private static func input(from event: NSEvent) -> Input? {

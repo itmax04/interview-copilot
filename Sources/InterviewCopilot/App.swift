@@ -146,8 +146,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return UsageMeter(pricing: pricing, storage: AppPaths.root.appendingPathComponent("usage.json"))
     }()
     private var hotkeys: HotkeyCenter?
-    /// Спайк клавиши ответа (COPILOT-26 P-03): только логирование тапа правого ⌥, включается `--answer-key-spike`.
-    private var answerKeySpike: AnswerKeyMonitor?
+    /// Клавиша ответа (COPILOT-26 R-07): монитор правого ⌥ на время сессии; ставится в `sessionStarted`, снимается в `sessionEnded`.
+    private var answerKeyMonitor: AnswerKeyMonitor?
+    private var answerNoticeTask: Task<Void, Never>?
     private var lastSettings: AppSettings?
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -161,10 +162,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         purgeQuestionAudio()
-        if CommandLine.arguments.contains("--answer-key-spike") {
-            answerKeySpike = AnswerKeyMonitor { Log.app.info("answer_key_tap spike=true") }
-            answerKeySpike?.install()
-        }
         // Язык интерфейса (COPILOT-10) — до первого окна и меню: английская таблица из пакета, при запуске из `.build` — из Resources.
         L10n.loadTable(bundle: .main, fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(model.settings.interfaceLanguage)
@@ -240,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshUI()
         }
         turns.onTurn = { [weak self] turn in self?.turnCompleted(turn) }
+        turns.onHeardText = { [weak self] text in self?.panelModel.heardText = text }   // COPILOT-26 R-10
         turns.onDraft = { [weak self] text, turnID in self?.draftReady(text, turnID: turnID) }
         turns.onDraftCancel = { [weak self] in self?.answers.cancelDraft() }
         // COPILOT-15: вопрос хода — повторное распознавание звука целиком; текст фраз только предварительный.
@@ -472,8 +470,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applySettings(force: Bool) {
         let s = model.settings
         let old = lastSettings ?? s
-        if force || s.hotkeys != old.hotkeys {
-            hotkeys?.register(Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map { ($0, s.hotkey($0)) }))
+        // COPILOT-26 R-07: смена клавиши ответа во время сессии — монитор ⌥ ставится или снимается сразу.
+        if liveSession.isActive, force || s.answerKeyChoice != old.answerKeyChoice {
+            installAnswerKeyMonitor(for: liveSession.config)
+        }
+        if force || s.hotkeys != old.hotkeys || s.answerKeyChoice != old.answerKeyChoice || s.answerFunctionKeyCode != old.answerFunctionKeyCode {
+            var bindings = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.filter { $0 != .answerKey }.map { ($0, s.hotkey($0)) })
+            // COPILOT-26 R-07: клавиша ответа — F-клавиша Carbon, если выбрана; правый ⌥ идёт через монитор сессии.
+            if s.answerKeyChoice == .functionKey { bindings[.answerKey] = HotkeyBinding(keyCode: s.answerFunctionKeyCode, modifiers: 0) }
+            hotkeys?.register(bindings)
             panelModel.sessionHotkeysFailed = Set(hotkeys?.sessionFailures ?? [])
         }
         if !force && s.audioSource != old.audioSource { listening.sourceSettingChanged() }
@@ -723,7 +728,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.setAllowShortFollowUps(false)
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
-        turns.autoEnabled = c.autoGenerate
+        turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)
         panelModel.history.clear()
         panelModel.detection = panelModel.detection.next(on: .reset)
         panelModel.micHardwareMuted = DefaultInputMute.isMuted()
@@ -739,11 +744,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             listening.startSession()
             turns.start()
         }
+        installAnswerKeyMonitor(for: c)
         panel.show()
         refreshUI()
     }
 
     private func sessionEnded(_ c: SessionConfig) -> Task<Void, Never> {
+        removeAnswerKeyMonitor()
         listening.setHintWaitsForWhisper(false)
         purgeQuestionAudio()
         hotkeys?.unregisterSession()
@@ -781,7 +788,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if (testCall.active || testCallOnly) && [.answerNow, .strongModel, .screenshot].contains(action) { return }
         if let gated = PauseGate.action(for: action), !pauseAllows(gated, name: "\(action)") { return }
         switch action {
-        case .answerNow: turns.forceTurn()
+        case .answerNow: answerPressed(source: "chord")
         case .togglePanel: togglePanel()
         case .togglePause: togglePause()
         case .strongModel: answers.askStrongModel()
@@ -789,7 +796,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .toggleMic: toggleOwnerMic()
         case .voiceClarify: toggleVoiceClarify()
         case .voiceQuestion: toggleVoiceQuestion()
-        case .answerKey: break // COPILOT-26 P-03: клавиша ответа пока не привязана к действию (P-05)
+        case .answerKey: answerPressed(source: "key")   // COPILOT-26 R-07: F-клавиша (Carbon)
         case .screenshot: takeScreenshot()
         case .newSession: showWizard()
         case .chat: toggleChat()
@@ -930,7 +937,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupOverlayActions() {
         panelModel.onAnswerNow = { [weak self] in
             guard let self, self.pauseAllows(.answerNow) else { return }
-            self.turns.forceTurn()
+            self.answerPressed(source: "button")   // COPILOT-26 R-09: «Ответить»
         }
         panelModel.onScreenshot = { [weak self] in self?.takeScreenshot() }
         panelModel.onToggleChat = { [weak self] in self?.toggleChat() }
@@ -1099,6 +1106,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var screenshotTask: Task<Void, Never>?
 
+    // MARK: Клавиша и кнопка ответа (COPILOT-26 R-01, R-04, R-07, R-11)
+
+    /// Ставит монитор правого ⌥ на время сессии (R-07). Не ставится для mock, тестового звонка и F-клавиши.
+    /// Без разрешения «Мониторинг ввода» монитор работает только в окнах приложения; состояние пишется в лог.
+    private func installAnswerKeyMonitor(for c: SessionConfig) {
+        removeAnswerKeyMonitor()
+        guard c.type != .mock, !testCallOnly, model.settings.answerKeyChoice == .rightOption else { return }
+        let monitor = AnswerKeyMonitor { [weak self] in self?.answerPressed(source: "key") }
+        monitor.install()
+        answerKeyMonitor = monitor
+    }
+
+    private func removeAnswerKeyMonitor() {
+        answerKeyMonitor?.remove()
+        answerKeyMonitor = nil
+    }
+
+    /// Клавиша, кнопка или ⌃⌥↩. Автоматический режим — прежний `forceTurn`; ручной — `press` (R-02…R-05).
+    /// Нажатие без нового текста показывает notice (R-04); ⌃⌥↩ в этом случае повторяет прошлый ход, как раньше.
+    private func answerPressed(source: String) {
+        guard answerPressAvailable(source: source) else { return }
+        guard !turns.autoEnabled else { turns.forceTurn(); return }
+        // ⌃⌥↩ без нового текста повторяет прошлый ход, но не во время ожидания конца фразы (review F1: иначе ход станет forced).
+        let wasWaiting = turns.isPressWaiting
+        if turns.press(source: source) == .nothingNew, !wasWaiting {
+            if source == "chord" { turns.forceTurn() } else { showAnswerNotice(L("Нет нового текста от собеседника")) }
+        }
+    }
+
+    /// R-11: нажатие доступно только в живой сессии без паузы, не в тестовом звонке, mock, при записи голоса;
+    /// клавиша не срабатывает, пока в нашем текстовом поле идёт правка.
+    private func answerPressAvailable(source: String) -> Bool {
+        var reason: String?
+        if !liveSession.isActive { reason = "no_session" }
+        else if testCall.active || testCallOnly { reason = "test_call" }
+        else if liveSession.config.type == .mock { reason = "mock" }
+        else if listening.isPaused { reason = "paused" }
+        else if turns.voicePhase != .idle || turns.voiceDecoding { reason = "voice" }
+        else if source == "key", NSApp.keyWindow?.firstResponder is NSTextView { reason = "text_field" }
+        if let reason {
+            Log.app.notice("answer_press source=\(source, privacy: .public) action=ignored reason=\(reason, privacy: .public)")
+            return false
+        }
+        return true
+    }
+
+    private func showAnswerNotice(_ text: String) {
+        panelModel.answerNotice = text
+        answerNoticeTask?.cancel()
+        answerNoticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.panelModel.answerNotice = nil
+        }
+    }
+
     /// COPILOT-21 R-02: можно ли действие сейчас; на паузе — запись `pause_blocked` без текста.
     private func pauseAllows(_ action: PauseGate.Action, name: String? = nil) -> Bool {
         if PauseGate.allows(action, paused: listening.isPaused) { return true }
@@ -1174,7 +1237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .togglePanel:
             togglePanel()
         case .answerNow:
-            turns.forceTurn()
+            answerPressed(source: "button")
         case .screenshot:
             takeScreenshot()
         case .listeningSource:

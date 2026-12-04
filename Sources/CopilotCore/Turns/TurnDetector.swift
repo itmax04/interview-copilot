@@ -96,6 +96,8 @@ public struct TurnDetector: Sendable {
     public var manual: Bool
     /// COPILOT-26 R-03: нажатие, ждущее конца фразы собеседника (время нажатия, мс).
     private var pendingPressAt: Double?
+    /// Нажатие ждёт конца фразы собеседника (COPILOT-26 R-03); для приложения — лог и состояние кнопки.
+    public var isPressWaiting: Bool { pendingPressAt != nil }
     private var pending: [String] = []
     private var pendingUtterances: [Int] = []
     private var lastUtterances: [Int] = []

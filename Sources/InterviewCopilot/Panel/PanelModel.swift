@@ -179,6 +179,10 @@ final class PanelModel {
     var voiceDecoding = false
     var voiceStartedAt: Date?
     var voiceNotice: String?
+    /// COPILOT-26 R-10: «Слышу: …» — текст, который уйдёт при нажатии (ручной режим; пусто — строки нет). Рисует P-06.
+    var heardText = ""
+    /// COPILOT-26 R-04: notice на 2 с (нажатие без нового текста). Рисует P-06.
+    var answerNotice: String?
     var onVoiceToggle: (() -> Void)?
     var onVoiceStop: (() -> Void)?
     var onVoiceSend: (() -> Void)?
