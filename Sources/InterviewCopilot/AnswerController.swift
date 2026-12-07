@@ -46,6 +46,8 @@ final class AnswerController {
     var onGlueRestored: ((Turn, String) -> Void)?
     /// COPILOT-22 R-13: действие владельца (уточнение, «Повторить», сильная модель, скриншот, голос) заканчивает склейку.
     var onEndGlue: (() -> Void)?
+    /// COPILOT-28 R-07: чисто восстановленный заголовок темы из первой жирной строки ответа: (сырой вопрос STT, чистый заголовок).
+    var onTopicReconstructed: ((String, String) -> Void)?
     /// Настройки текущей сессии из мастера (COPILOT-09): тип звонка, вакансия, указания, первая модель.
     var session: () -> SessionConfig? = { nil }
 
@@ -75,7 +77,7 @@ final class AnswerController {
     private var sessionPrompt: SessionPrompt? {
         let d = model.settings.answerStyle
         guard let c = session() else { return d == .standard ? nil : SessionPrompt(style: d) }
-        return SessionPrompt(type: c.type, instructions: c.instructions, style: c.effectiveStyle(default: d))
+        return SessionPrompt(type: c.type, instructions: c.instructions, subject: c.subject, style: c.effectiveStyle(default: d))
     }
 
     /// Профиль в промпте: обычный звонок и экзамен — только инструкции профиля (без резюме/легенд работодателей,
@@ -534,6 +536,26 @@ final class AnswerController {
         }
     }
 
+    /// COPILOT-28 R-07: обновляет заголовок карточки в истории, корень `activeTopic` и живой словарь сессии чистым восстановленным термином.
+    private func applyReconstructedHeading(_ heading: String, entryID: Int, rawQuestion: String) {
+        if let entry = panel.history.entry(entryID) {
+            let lastInstruction = entry.versions.last?.instruction ?? ""
+            let isPhraseClick = lastInstruction.hasPrefix("Фраза:") || lastInstruction.hasPrefix("Phrase:")
+            if !isPhraseClick {
+                if entry.rootEntryID == nil {
+                    panel.history.refineRoot(entry: entryID, question: heading)
+                    if activeTopic?.rootEntryID == entryID {
+                        activeTopic?.rootQuestion = heading
+                        activeTopic?.rootTitle = AnswerHistory.title(for: heading)
+                    }
+                } else {
+                    panel.history.retitle(entry: entryID, question: heading)
+                }
+            }
+        }
+        onTopicReconstructed?(rawQuestion, heading)
+    }
+
     /// Вывод ответа в его версию истории (S-03, S-04, R-10; COPILOT-09 R-08). `speculative` — ответ начат опережающим
     /// запросом (метрика COPILOT-04). `genID` изолирует поток от старых генераций; `sanityGuard` отсекает мусор и смесь языков.
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
@@ -548,6 +570,7 @@ final class AnswerController {
         var revealed = (sanityGuard == nil || (sanityGuard?.config.earlyBufferChars ?? 0) <= 0)
         var lastCheckedCount = 0
         var rejected = false
+        var headingApplied = false
         return { [weak self] event in
             guard let self else { return }
             if let genID, self.activeGenerationID != genID { return }
@@ -595,8 +618,14 @@ final class AnswerController {
                     if let latency { v.latency = latency }
                     v.status = .streaming
                 }
+                if !headingApplied, purpose == .hint, refine == nil,
+                   let heading = ReconstructedHeading.extract(from: shown, requireNewline: true) {
+                    headingApplied = true
+                    self.applyReconstructedHeading(heading, entryID: slot.entry, rawQuestion: turn.text)
+                }
             case .restart:
                 text = ""
+                headingApplied = false
                 revealed = (sanityGuard == nil || (sanityGuard?.config.earlyBufferChars ?? 0) <= 0)
                 lastCheckedCount = 0
                 self.panel.history.update(entry: slot.entry, version: slot.version) { $0.text = "" }
@@ -636,6 +665,11 @@ final class AnswerController {
                             if let latency { v.latency = latency }
                         }
                         v.status = .complete
+                    }
+                    if !headingApplied, purpose == .hint, refine == nil,
+                       let heading = ReconstructedHeading.extract(from: shown, requireNewline: false) {
+                        headingApplied = true
+                        self.applyReconstructedHeading(heading, entryID: slot.entry, rawQuestion: turn.text)
                     }
                     // Строка «понял вопрос» (COPILOT-15 R-10) — только для владельца на панели: в память и историю идёт ответ.
                     let answer = UnderstoodLine.answer(text)

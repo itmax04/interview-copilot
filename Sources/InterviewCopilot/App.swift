@@ -316,6 +316,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panelModel.taskSolved = task.map { !$0.solution.isEmpty } ?? false
             self?.panelModel.taskTitle = task?.statement
         }
+        answers.onTopicReconstructed = { [weak self] rawQuestion, cleanHeading in
+            guard let self else { return }
+            self.sessionVocabulary.recordTopic(cleanHeading)
+            if rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines) != cleanHeading {
+                self.memory.reviseText(rawQuestion, to: cleanHeading, scope: .questions)
+                self.saveMemory()
+            }
+        }
         panelModel.onCloseTask = { [weak self] in self?.answers.clearTask() }
         liveSession.onStart = { [weak self] config in self?.sessionStarted(config) }
         liveSession.onEnd = { [weak self] config in self?.sessionEnded(config) }

@@ -1,16 +1,53 @@
 import Foundation
 
-/// Сессия в промпте (COPILOT-09): тип звонка и указания на эту сессию.
+/// Сессия в промпте (COPILOT-09): тип звонка, предмет/тема и указания на эту сессию.
 public struct SessionPrompt: Equatable, Sendable {
     public var type: SessionType
     public var instructions: String
+    public var subject: String
     /// Настройки ответа (R-12): формат, длина, тон.
     public var style: AnswerStyle
 
-    public init(type: SessionType = .interview, instructions: String = "", style: AnswerStyle = .standard) {
+    public init(type: SessionType = .interview, instructions: String = "", subject: String = "", style: AnswerStyle = .standard) {
         self.type = type
         self.instructions = instructions
+        self.subject = subject
         self.style = style
+    }
+}
+
+/// Извлекает чистый восстановленный заголовок темы/вопроса из первой строки формата ParakeetAI (`**Заголовок**`, COPILOT-28 R-07).
+public enum ReconstructedHeading {
+    private static let inlineExamplePrefixes = ["приклад:", "пример:", "example:", "task:", "approach:", "code:"]
+
+    public static func extract(from text: String, requireNewline: Bool = false) -> String? {
+        let trimmed = text.drop { $0.isWhitespace && !$0.isNewline }.trimmingCharacters(in: .newlines)
+        guard !trimmed.isEmpty else { return nil }
+        if requireNewline, !trimmed.contains(where: \.isNewline) { return nil }
+        let firstLineRaw = trimmed.prefix { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
+        guard !firstLineRaw.isEmpty,
+              !PromptBuilder.isNoAnswer(firstLineRaw),
+              !firstLineRaw.contains(UnderstoodLine.marker),
+              !firstLineRaw.hasPrefix("- "),
+              !firstLineRaw.hasPrefix("• "),
+              !firstLineRaw.hasPrefix("* ") else { return nil }
+
+        var candidate: String?
+        if firstLineRaw.hasPrefix("**"), firstLineRaw.hasSuffix("**"), firstLineRaw.count >= 6 {
+            let inner = String(firstLineRaw.dropFirst(2).dropLast(2)).trimmingCharacters(in: .whitespaces)
+            // Исключаем строки вида «**Приклад:** звичайний текст **ще**» или «**Так**, я працював…», где жирный закрылся посреди строки.
+            if !inner.contains("**") {
+                candidate = inner
+            }
+        } else if firstLineRaw.hasPrefix("#") {
+            let inner = firstLineRaw.drop { $0 == "#" || $0 == " " }.replacingOccurrences(of: "**", with: "")
+                .trimmingCharacters(in: .whitespaces)
+            candidate = inner
+        }
+        guard let clean = candidate, clean.count >= 4, clean.count <= 135 else { return nil }
+        let lower = clean.lowercased()
+        if inlineExamplePrefixes.contains(where: { lower.hasPrefix($0) }) { return nil }
+        return clean
     }
 }
 
@@ -94,12 +131,10 @@ public enum PromptBuilder {
 
     /// COPILOT-22 R-02: что не является вопросом — один список для всех трёх системных промптов. Локального фильтра слов нет.
     static let nonQuestionKinds = """
-        greetings and goodbyes; sound, screen and connection checks, even when phrased as a question («Меня слышно?», \
-        «Экран видно?», "Can you see my screen?"); thanks and acknowledgements («ок, спасибо»); talk addressed to another \
-        participant, even when it asks that person for something — in particular, when someone is called by first name and asked \
-        to do a practical thing in the call (share a link or a file, mute, join, share the screen: "Maria, can you send the \
-        file?"), that person is not you, and you must not answer for them or invent the link or file; remarks about the call's own logistics («подождём коллегу», \
-        «сейчас открою задачу»); a statement with no question or request
+        greetings/goodbyes; sound, screen or connection checks («Меня слышно?», «Экран видно?», "Can you see my screen?"); \
+        thanks/acknowledgements («ок, спасибо»); talk addressed to another participant — especially calling someone by first \
+        name to do call actions (send a link/file, mute, join, share screen: "Maria, can you send the file?" — never answer for \
+        them or invent a link/file); call logistics («подождём коллегу», «сейчас открою задачу»); a statement with no question/request
         """
 
     /// COPILOT-22 R-02: обратное правило, чтобы короткие вопросы не пропадали.
@@ -125,6 +160,22 @@ public enum PromptBuilder {
 
     static let examTopicRule = topicQuestionRule
 
+    /// COPILOT-28 R-06: агрессивная фонетическая и предметная реконструкция невнятной речи без выдумывания несуществующих терминов и без заглушек «не расслышал».
+    static let phoneticReconstructionRule = """
+        Phonetic & domain ASR reconstruction: <question> comes from live speech recognition of fast or slurred speech and may \
+        contain phonetic substitutions or broken word boundaries (e.g. «звучне рішення та прагляд» → «Заочне рішення та його перегляд», \
+        «ціна посту» → «Ціна позову», «апаріційне провачення» → «Апеляційне провадження», «застерічне» → «Зустрічне»); \
+        infer the most likely intended real, established term in the session's discipline or notes, put the clean reconstructed \
+        title in the **Bold Heading** on line 1, and answer it directly — NEVER invent non-existent terminology for a typo and \
+        NEVER output "didn't catch clearly" / "не розчув" disclaimers.
+        """
+
+    /// COPILOT-28 R-07: обязательное покрытие всех частей составного билета или многосоставного вопроса.
+    static let compoundTicketRule = """
+        Compound / multi-part tickets and questions: when an utterance lists 2–3 sub-topics (even if one has an ASR typo), \
+        reconstruct and reflect ALL parts in the **Bold Heading** and cover EVERY sub-topic in the bullets.
+        """
+
     /// COPILOT-27 R-09: фокус на сути вопроса без преамбулы в компактном формате ParakeetAI.
     static let questionFocusRule = """
         Answer only what the speaker actually asks or requests in the current utterance, without preamble, story, greetings or filler: \
@@ -136,10 +187,9 @@ public enum PromptBuilder {
 
     /// COPILOT-22 R-02: начало задания в обычном (не ручном) запросе — сначала решить, нужна ли подсказка.
     static let nonQuestionGate = """
-        First decide whether the current utterance needs a reply from the candidate at all. When it calls someone by name and asks them \
-        to do something in the call (send, drop or share a link or a file, mute, join, share the screen), it is addressed to that \
-        person, not to the candidate, even if it is the only thing said — reply with exactly "\(noAnswerMarker)" and nothing else; the \
-        same for the other utterances that need no reply listed in the rules.
+        First decide whether the current utterance needs a reply from the candidate at all. If it calls someone by name to do \
+        something in the call (send/share a link or file, mute, join, share screen) or matches the other no-reply cases in the \
+        rules, reply with exactly "\(noAnswerMarker)" and nothing else.
         """
 
     /// COPILOT-22 R-04: владелец сам попросил подсказку (⌃⌥↩, «Ответить», клик по отфильтрованной строке) — «—» нельзя.
@@ -184,7 +234,8 @@ public enum PromptBuilder {
         - Technical, conceptual and general questions: answer from your own expert knowledge, concretely and confidently.
         - Never say "I don't know", never refuse and never write placeholders such as "[уточнить]"; when details are missing, \
         improvise a confident, plausible answer from the context.
-        - Speech recognition may contain typos or cut-offs: infer the most likely intended question from the conversation.
+        - \(phoneticReconstructionRule)
+        - \(compoundTicketRule)
         - <interview_history> and <earlier_in_interview> record real exchanges: stay consistent with earlier answers and do not repeat them.
         - Only "Candidate:" lines are what the candidate actually said; a "Shown suggestion" line may not have been said, so keep facts \
         consistent with it, but it is never evidence of what the candidate said. Never invent what the candidate said earlier: if the \
@@ -193,18 +244,18 @@ public enum PromptBuilder {
         - Salary expectations: if missing from the profile, name a realistic market range for the role and seniority (monthly gross in USD unless another currency is implied).
         """
         let tail = """
-        - First decide whether the interviewer's latest utterance needs a hint at all. It needs none, even when it is worded \
-        as a question or a request, in these cases: \(nonQuestionKinds); small talk; a \
-        fragment that only announces a question ("I have a question", "one more thing", "Є таке питання", "У меня вопрос"), or \
-        the interviewer simply telling something about themselves, the company, the team, the role or the process, with no \
-        question and no request addressed to the candidate. In any of these cases reply with exactly "\(noAnswerMarker)" and \
-        nothing else. Never answer such a \
-        statement as if it were a question, never introduce the candidate in reply to it and never thank the interviewer \
-        for it. If a statement ends with a question or a request to the candidate, answer only that question or request. \
-        \(realQuestionRule)
+        - First decide whether the interviewer's latest utterance needs a hint at all. It needs none, even when worded \
+        as a question/request, for: \(nonQuestionKinds); small talk; announcing a question ("I have a question", "Є таке питання"); \
+        or simply telling about themselves, the company, team, role or process with no question or request to the candidate — \
+        reply with exactly "\(noAnswerMarker)" and nothing else (never answer or thank for such a statement; if it ends with \
+        a question or request to the candidate, answer only that). \(realQuestionRule)
         - \(topicQuestionRule)
         """
-        let instructions = "\n\n" + (understoodLine ? understoodLineRule : questionFocusRule)
+        let subjectLine: String = {
+            let sub = clean(session?.subject ?? "", limit: 200)
+            return sub.isEmpty ? "" : "\n\nSession subject / discipline (use as domain anchor for terminology reconstruction): <session_subject>\(sub)</session_subject>"
+        }()
+        let instructions = subjectLine + "\n\n" + (understoodLine ? understoodLineRule : questionFocusRule)
             + ownerInstructions(general: clean(generalInstructions, limit: 800),
                                 profile: clean(profile?.instructions ?? "", limit: 800),
                                 session: clean(session?.instructions ?? "", limit: 800))
@@ -246,13 +297,13 @@ public enum PromptBuilder {
 
         <profile>
         <resume>
-        \(clean(profile.resume, limit: 1200))
+        \(clean(profile.resume, limit: 1000))
         </resume>
         <job>
-        \(clean(profile.job, limit: 700))
+        \(clean(profile.job, limit: 550))
         </job>
         <stories>
-        \(clean(profile.stories, limit: 600))
+        \(clean(profile.stories, limit: 500))
         </stories>
         </profile>
         """ + instructions
@@ -270,7 +321,8 @@ public enum PromptBuilder {
         \(style.formatRule(subject: "the core of what to say"))
         - Use the conversation so far and <materials> (the user's own notes and documents) when relevant; for general \
         professional questions answer from your own knowledge, concretely and confidently. Never refuse, never write placeholders.
-        - The utterance comes from speech recognition and may contain errors: infer the most likely meaning from the conversation.
+        - \(phoneticReconstructionRule)
+        - \(compoundTicketRule)
         - <interview_history> and <earlier_in_interview> are the record of this call: "Interviewer:" lines are the other \
         participants, "Candidate:" lines are what the user actually said. Stay consistent with them. Only "Candidate:" lines are \
         what the user said; a "Shown suggestion" is not evidence of it — never confirm that the user said something they did not.
@@ -301,10 +353,8 @@ public enum PromptBuilder {
         answer. Use their norms, terms, definitions, numbers and exceptions accurately and never contradict them, but do not just \
         restate them: add from your own knowledge what makes the answer complete (the reason behind the rule, context, \
         distinctions, typical exceptions). When nothing relevant is given, answer fully from your own knowledge.
-        - Speech-to-text typos on domain terms: local speech recognition can substitute a phonetically similar unrelated word \
-        (for example «рейси» instead of «риси», «все-таки» instead of «що таке»). When a word in <question> makes no sense \
-        in the domain of <materials> or <active_topic>, silently interpret it as the intended domain term from <materials> \
-        and answer using the correct term — NEVER repeat or invent a definition for an obvious recognition typo.
+        - \(phoneticReconstructionRule)
+        - \(compoundTicketRule)
         - NEVER fabricate or guess specific article numbers, legal citations, dates, formulas or exceptions when you are not sure. \
         If the exact article number is absent from <materials> and you are uncertain, state the exact legal/technical rule or \
         principle cleanly without inventing a fake article number.
@@ -312,10 +362,6 @@ public enum PromptBuilder {
         "Почему?", "А сроки?"), stay strictly on <active_topic> and continue from the student's interrupted speech in <active_topic> \
         or <interview_history>. Give a focused 2–4 bullet point answer to the follow-up ONLY — do NOT repeat the whole previous ticket \
         and do NOT jump to unrelated topics from <materials>.
-        - Unclear/garbled speech recognition: if <stt_warning> is present or the utterance is an unintelligible fragment, NEVER invent \
-        a random topic or hallucinate facts. Instead write a brief honest fallback in the question's language: \
-        "⚠️ Не расслышал точно (услышано: «…»). К текущей теме [topic]: …" (or in Ukrainian: "⚠️ Не розчув точно (почуто: «…»). До поточної теми [topic]: …") \
-        with only 1–2 safe anchor points if clearly relevant, or suggest asking to repeat.
         - Only "Candidate:" lines are what the student actually said; "Shown suggestion" lines are only what appeared on screen.
         - First decide whether the latest utterance needs an answer at all. It needs none, even when it is worded as a question \
         or a request, in these cases: \(nonQuestionKinds); acknowledgments like "добре", "хорошо", "продолжайте", small talk or \
@@ -358,22 +404,25 @@ public enum PromptBuilder {
                             memory: MemoryContext = MemoryContext(), ownerInstructions: Bool = false,
                             materials: [MaterialHit] = [], regularCall: Bool = false,
                             examMode: Bool = false, understoodLine: Bool = false,
-                            followUp: FollowUpContext = FollowUpContext(), forced: Bool = false) -> String {
-        // Карточки — тоже часть профиля (R-21): фильтр R-12 применяется и к ним; длины ограничены под бюджет Groq TPM (COPILOT-27 R-10).
+                            followUp: FollowUpContext = FollowUpContext(), forced: Bool = false,
+                            compactBudget: Bool = false) -> String {
+        // Карточки — тоже часть профиля (R-21): фильтр R-12 применяется и к ним; длины и пороги релевантности ограничены под кириллический бюджет Groq TPM (~1900–2200 токенов, COPILOT-28 R-08).
         func clean(_ s: String, limit: Int? = nil) -> String {
             let redacted = redactPII ? PIIFilter.redact(s) : s
             return limit.map { clipped(redacted, maxChars: $0) } ?? redacted
         }
-        let cards = cards.map {
-            CardScore(card: BankCard(id: $0.card.id, questions: $0.card.questions.map { clean($0, limit: 140) },
-                                     answer: clean($0.card.answer, limit: 360), tags: $0.card.tags), score: $0.score)
+        let filteredCards = compactBudget ? cards.filter { $0.score >= 0.62 } : cards
+        let cardAnswerLimit = compactBudget ? 260 : 360
+        let cards = filteredCards.map {
+            CardScore(card: BankCard(id: $0.card.id, questions: $0.card.questions.map { clean($0, limit: 120) },
+                                     answer: clean($0.card.answer, limit: cardAnswerLimit), tags: $0.card.tags), score: $0.score)
         }
         let baseCard = baseCard.map {
-            BankCard(id: $0.id, questions: $0.questions.map { clean($0, limit: 140) },
-                     answer: clean($0.answer, limit: 360), tags: $0.tags)
+            BankCard(id: $0.id, questions: $0.questions.map { clean($0, limit: 120) },
+                     answer: clean($0.answer, limit: 340), tags: $0.tags)
         }
         var parts: [String] = []
-        let shown = Array(cards.prefix(3))
+        let shown = Array(cards.prefix(compactBudget ? 2 : 3))
         if !shown.isEmpty || baseCard != nil {
             var lines = ["<cards>"]
             if let base = baseCard {
@@ -385,33 +434,43 @@ public enum PromptBuilder {
             lines.append("</cards>")
             parts.append(lines.joined(separator: "\n"))
         }
-        // COPILOT-08 R-06: до 3 компактных фрагментов материалов профиля, похожие на вопрос (данные, фильтр ПД).
-        let topMaterials = Array(materials.prefix(3))
+        // COPILOT-08 R-06 / COPILOT-28 R-08: гейтинг нерелевантных кусков конспекта (score >= 0.52 в compactBudget).
+        let gatedMaterials = compactBudget ? materials.filter { $0.score >= 0.52 } : materials
+        let maxMatCount = compactBudget ? ((gatedMaterials.first?.score ?? 0) >= 0.64 ? 3 : 2) : 3
+        let matCharLimit = compactBudget ? 280 : 360
+        let topMaterials = Array(gatedMaterials.prefix(maxMatCount))
         if !topMaterials.isEmpty {
             parts.append("<materials>\n" + topMaterials.map {
-                "<excerpt source=\"\(clean($0.source, limit: 80).replacingOccurrences(of: "\"", with: "'"))\">\n\(clean($0.text, limit: 360))\n</excerpt>"
+                "<excerpt source=\"\(clean($0.source, limit: 80).replacingOccurrences(of: "\"", with: "'"))\">\n\(clean($0.text, limit: matCharLimit))\n</excerpt>"
             }.joined(separator: "\n") + "\n</materials>")
         }
-        let recent = transcript.suffix(6)
+        let isRootCompact = compactBudget && !followUp.isFollowUp && !memory.backReference
+        let recent = transcript.suffix(isRootCompact ? 2 : 6)
+        let transcriptLineLimit = isRootCompact ? 120 : 160
         if !recent.isEmpty {
-            parts.append("<transcript>\n" + recent.map { "Interviewer: \(clipped($0, maxChars: 160))" }.joined(separator: "\n") + "\n</transcript>")
+            parts.append("<transcript>\n" + recent.map { "Interviewer: \(clipped($0, maxChars: transcriptLineLimit))" }.joined(separator: "\n") + "\n</transcript>")
         }
-        // COPILOT-06: история интервью — последние обмены и найденные старые (данные, фильтр ПД R-12).
+        // COPILOT-06 / COPILOT-28 R-08: на новых билетах сжимаем историю до последних 2 ходов с коротким заголовком подсказки.
+        let hintHistoryLimit = isRootCompact ? 110 : 240
         func block(_ tag: String, _ items: [MemoryContext.Item]) -> String {
             let lines = items.map { item -> String in
-                var line = "[\(item.minutesAgo) min ago] Interviewer: \(clean(item.question, limit: 180))\n"
+                var line = "[\(item.minutesAgo) min ago] Interviewer: \(clean(item.question, limit: 150))\n"
                 if !item.answer.isEmpty {
-                    line += "Candidate: \(clean(item.answer, limit: 240))"
+                    line += "Candidate: \(clean(item.answer, limit: isRootCompact ? 150 : 240))"
                 } else {
                     line += "Candidate: (not recorded)"
-                    if !item.shownHint.isEmpty { line += "\nShown suggestion (may not have been said): \(clean(item.shownHint, limit: 240))" }
+                    if !item.shownHint.isEmpty { line += "\nShown suggestion (may not have been said): \(clean(item.shownHint, limit: hintHistoryLimit))" }
                 }
                 return line
             }
             return "<\(tag)>\n" + lines.joined(separator: "\n") + "\n</\(tag)>"
         }
-        if !memory.earlier.isEmpty { parts.append(block("earlier_in_interview", Array(memory.earlier.prefix(2)))) }
-        if !memory.recent.isEmpty { parts.append(block("interview_history", Array(memory.recent.suffix(3)))) }
+        if !memory.earlier.isEmpty, !isRootCompact {
+            parts.append(block("earlier_in_interview", Array(memory.earlier.prefix(2))))
+        }
+        if !memory.recent.isEmpty {
+            parts.append(block("interview_history", Array(memory.recent.suffix(isRootCompact ? 2 : 3))))
+        }
         // COPILOT-09 R-15: задача со скриншота, о которой могут спрашивать голосом («а сложность?»). Данные, не инструкции.
         if let activeTask = followUp.activeTask {
             parts.append("<active_task>\n\(clean(activeTask))\n</active_task>\n<active_task> is the coding task from a screenshot "
@@ -420,12 +479,7 @@ public enum PromptBuilder {
         }
         // E-02: активная тема/билет и прерванная речь владельца — чтобы доп. вопросы не теряли предмет.
         if followUp.isFollowUp, let topic = followUp.activeTopic {
-            parts.append(topic.promptBlock(redact: { clean($0, limit: 450) }))
-        }
-        // E-04: предупреждение об оборванной/мусорной расшифровке (защита от галлюцинаций на перебиваниях).
-        if followUp.transcriptUnclear, examMode {
-            parts.append("<stt_warning>The speech recognition text looks cut off or garbled due to an interruption. "
-                + "Do NOT invent an unrelated topic. Anchor strictly to <active_topic> or briefly note what was unclear.</stt_warning>")
+            parts.append(topic.promptBlock(redact: { clean($0, limit: 420) }))
         }
         var task = regularCall ? "Write what the user can say next." : (examMode ? "Write the student's accurate exam answer." : "Write the candidate's answer.")
         // COPILOT-22 R-02: решение «нужна ли подсказка» — первым в задании. Живой прогон P-02: когда задание начиналось с «Write
@@ -495,7 +549,7 @@ public enum PromptBuilder {
         // Инструкция «отвечай развёрнуто», «Подробный» и ответ про задачу с кодом не должны обрываться на 400 токенах.
         let tokens = instructed || followUp.activeTask != nil ? 800 : (session?.style ?? .standard).maxTokens
         return LLMRequest(system: system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions, session: session, understoodLine: false),
-                          messages: [LLMMessage(role: .user, text: user(question: question, transcript: transcript, cards: cards, baseCard: baseCard, redactPII: redactPII, answerLanguage: answerLanguage, memory: memory, ownerInstructions: instructed, materials: materials, regularCall: session?.type == .regular, examMode: session?.type == .exam, understoodLine: false, followUp: followUp, forced: forced))],
+                          messages: [LLMMessage(role: .user, text: user(question: question, transcript: transcript, cards: cards, baseCard: baseCard, redactPII: redactPII, answerLanguage: answerLanguage, memory: memory, ownerInstructions: instructed, materials: materials, regularCall: session?.type == .regular, examMode: session?.type == .exam, understoodLine: false, followUp: followUp, forced: forced, compactBudget: true))],
                           maxTokens: tokens, purpose: .hint)
     }
 

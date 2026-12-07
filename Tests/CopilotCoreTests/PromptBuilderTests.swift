@@ -114,7 +114,7 @@ struct ExamAnswerPromptTests {
     @Test func defaultExamOmitsMandatoryExampleFooterWhileKeepingSafetyRules() {
         let exam = system(.exam)
         #expect(!exam.contains("Example line (COPILOT-24 R-03)"))
-        #expect(exam.contains("⚠️") && exam.contains(PromptBuilder.noAnswerMarker))
+        #expect(!exam.contains("⚠️") && exam.contains("Phonetic & domain ASR reconstruction") && exam.contains(PromptBuilder.noAnswerMarker))
         #expect(!system(.mock).contains("**Приклад:**"))
         #expect(!system(.regular).contains("**Приклад:**"))
         #expect(PromptBuilder.examQuickRefinements["Пример"]!.contains("**Приклад:**"))

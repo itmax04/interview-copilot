@@ -118,7 +118,8 @@ struct ExamFollowUpTests {
         let user = req.messages[0].text
         #expect(user.contains("<active_topic>"))
         #expect(user.contains("Я сказав про загальний строк 3 роки"))
-        #expect(user.contains("<stt_warning>"))
+        #expect(!user.contains("<stt_warning>"))
+        #expect(req.system.contains("Phonetic & domain ASR reconstruction"))
         #expect(user.contains("Format reminder: answer ONLY the question or topic extracted from the current utterance"))
         #expect(user.contains("strictly in Ukrainian only"))
     }
