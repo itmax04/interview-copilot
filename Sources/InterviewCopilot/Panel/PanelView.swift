@@ -276,7 +276,7 @@ private struct Toolbar: View {
     }
 
     private var fullBody: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 if model.sessionActive {
                     LevelWave(level: model.micLevel, icon: "mic.fill", label: "Микрофон", silent: false)
@@ -293,22 +293,13 @@ private struct Toolbar: View {
                     ICLogo(size: 22)
                     ICStatusPill(text: statusText, color: statusColor, size: max(10, model.fontSize - 3))
                 }
-                Spacer(minLength: 2)
-                if model.sessionActive {
-                    QuickAudioModeMenu(model: model, compact: true)
-                    QuickLanguageMenu(model: model)
-                }
+                Spacer(minLength: 4)
                 if model.sessionActive, let timer = model.sessionTimer {
                     Text(timer)
                         .font(.system(size: model.fontSize - 2, weight: .medium).monospacedDigit())
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(.white.opacity(0.85))
                         .accessibilityLabel("Время сессии \(timer)")
-                }
-                if model.sessionActive {
-                    IconButton(symbol: "eye.slash", label: L("Скрыть панель (%@)", model.hotkey(.togglePanel))) {
-                        model.onHidePanel?()
-                    }
                 }
                 IconButton(symbol: model.collapsed ? "chevron.down" : "minus", label: model.collapsed ? "Развернуть" : "Свернуть") {
                     model.onToggleCollapse?()
@@ -446,7 +437,7 @@ private struct LevelWave: View {
     let label: String
     let silent: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let heights: [CGFloat] = [6, 11, 16, 20, 14, 18, 10, 13, 7]
+    private static let heights: [CGFloat] = [6, 12, 18, 14, 17, 11, 7]
 
     var body: some View {
         // NaN (сбойный уровень) не доходит до `Int(...)`: это был бы сбой приложения.
@@ -482,6 +473,7 @@ private struct OverlayMenu: View {
                 ForEach(RecognitionLanguage.allCases, id: \.self) { Text($0.menuTitle).tag($0) }
             }
             Divider()
+            Button(L("Скрыть панель (%@)", model.hotkey(.togglePanel))) { model.onHidePanel?() }
             Button("Крупнее") { model.onZoom?(1) }
             Button("Мельче") { model.onZoom?(-1) }
             Button("Обычный размер (\(Int((model.zoom * 100).rounded()))%)") { model.onZoom?(0) }
@@ -554,7 +546,9 @@ private struct NoSessionView: View {
                     .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 if !model.quickProfiles.isEmpty {
                     let currentName = model.quickProfiles.first(where: { $0.id == model.quickProfileID })?.name ?? model.quickProfiles[0].name
@@ -573,7 +567,9 @@ private struct NoSessionView: View {
                         .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
                     .fixedSize()
                 }
             }
@@ -639,7 +635,9 @@ private struct QuickAudioModeMenu: View {
             .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Источник звука: %@", model.quickAudioMode.menuTitle))
         .accessibilityLabel(L("Источник звука: %@", model.quickAudioMode.shortTitle))
@@ -664,7 +662,9 @@ private struct QuickLanguageMenu: View {
             .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .help(L("Язык распознавания и ответов: %@", model.language.menuTitle))
         .accessibilityLabel(L("Язык: %@", model.language.menuTitle))
@@ -824,7 +824,7 @@ private struct StatusAndAutoBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 model.onToggleAuto?()
             } label: {
@@ -834,7 +834,10 @@ private struct StatusAndAutoBar: View {
             .help(model.autoGenerate ? L("Автоответ включён — нажмите, чтобы переключить в ручной режим") : L("Автоответ выключен — нажмите, чтобы включить автоответ"))
             .accessibilityLabel(model.autoGenerate ? L("Автоответ включён") : L("Автоответ выключен"))
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
+
+            QuickAudioModeMenu(model: model, compact: true)
+            QuickLanguageMenu(model: model)
 
             Button { model.onClearTranscript?() } label: {
                 HStack(spacing: 5) {

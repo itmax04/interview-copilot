@@ -58,3 +58,26 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md).
 - `Resources/en.lproj/Localizable.strings`: added English translations for all 27 new UI keys.
 - Checks: `scripts/check-localization.sh` PASS (0 missing, 0 format mismatches); `LocalizationTests|OverlayTests` PASS.
 - Next: P-07 (documentation updates, full verification suite, signed `dist/InterviewCopilot.app` build, UI snapshot check).
+
+## P-07 — Documentation, full verification, signed `.app` bundle & UI snapshots (2026-12-07; base commit 317e2e5)
+- Updated `CLAUDE.md` (latest task `COPILOT-27`), `AGENTS.md` (Cloud → Local STT chain, Groq `llama-3.3-70b-versatile` backup & ~1 800-token prompt budget), and `docs/ARCHITECTURE.md` (§2 data flow & COPILOT-27 summary, §3 `STT`/`Secrets` modules, §9 task history).
+- Fixed a 420 pt header width overflow caught during visual inspection of `--ui-snapshots` (`Toolbar.fullBody` leading alignment, `QuickAudioModeMenu` & `QuickLanguageMenu` moved into `StatusAndAutoBar` with dark pill `.menuStyle(.button)` styling, 7-bar `LevelWave`).
+- Restored exact legacy prompt substrings in `PromptBuilder.swift` and updated `RecognitionVocabularyTests.picksLanguage` so all 784 unit tests across 124 suites pass without regression.
+
+### Verification Evidence (AC-01…AC-07)
+| Check / Criterion | Command | Result |
+|---|---|---|
+| Unit tests (AC-01…AC-05) | `swift test` | **PASS** — 784/784 tests in 124 suites |
+| Evals (`turn`, `turn-glue`, `turn-manual`, `bank`, `filter-text`, `exam-followup`, `memory`, `materials`) (AC-04, AC-07) | `scripts/run-evals.sh` | **PASS** — `turn` 0% premature / 0% missed, `turn-glue` 42/42, `turn-manual` 21/21, `bank` top1=94.9% top3=100% false=0/12, `filter-text` 236/236, `exam-followup` 48/48, `memory` 8/8, `materials` 23/24 |
+| Secret & PII scan (AC-07) | `scripts/secret-scan.sh` | **PASS** — `0 findings` |
+| Localization table (AC-06, AC-07) | `scripts/check-localization.sh` | **PASS** — `1004 keys, 1011 translations, 0 missing, 0 format mismatches` |
+| Signed release bundle (AC-07) | `scripts/build-app.sh` | **PASS** — `dist/InterviewCopilot.app` signed (`Identifier=com.itmax04.interviewcopilot`, `Authority=InterviewCopilot`) |
+| UI snapshots (AC-06) | `dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --ui-snapshots <dir>` | **PASS** — `148/148 PNG` rendered and visually inspected |
+| Live Cloud STT call / live LLM quota check | Manual live call with owner's Groq / Deepgram / Speechmatics keys | **NOT RUN** in automated suite (zero quota spent; ready for owner acceptance) |
+
+### Executor Decisions
+1. Kept `VocabularyPrompt.build` ASCII-only (preserving `VocabularyPromptTests`) and implemented combined Cyrillic + ASCII domain term extraction in `RecognitionVocabulary` (`QuestionBank.swift`), feeding Deepgram `keyterm`, Speechmatics `additional_vocab`, Groq Cloud Whisper `prompt`, and local `QuestionRedecoder` / `HistoryPassScheduler`.
+2. Kept `LanguageGate.check` pure (preserving all 236 `filter-text` eval cases) while disabling speaker-channel gray-line drops via `AppSettings.languageFilter = false` and `guard gateChannel == .allSystem` in `ListeningController.filterReason`.
+3. Kept `StreamingTranscriber.Config.vad.hangoverMs = 350` (preserving `StreamingTranscriberTests` sample-count invariant) and normalized quiet speech directly inside `SileroSpeechGate.normalizedForVAD` before Core ML evaluation.
+
+- Status: ready for owner review on branch `feat/copilot-27-parakeet-parity-v2` (not pushed, not merged into `main`).

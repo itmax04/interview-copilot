@@ -187,10 +187,10 @@ public enum PromptBuilder {
         - Speech recognition may contain typos or cut-offs: infer the most likely intended question from the conversation.
         - <interview_history> and <earlier_in_interview> record real exchanges: stay consistent with earlier answers and do not repeat them.
         - Only "Candidate:" lines are what the candidate actually said; a "Shown suggestion" line may not have been said, so keep facts \
-        consistent with it, but it is never evidence of what the candidate said. If the interviewer claims the candidate mentioned something \
-        ("Ви згадували…?", "Вы говорили…?", "You mentioned…?") that no "Candidate:" line contains, do not confirm it — never begin with \
-        "Так", "Да" or "Yes" or say "as I said"; begin directly with the substance.
-        - Salary expectations: if missing from the profile, give a realistic monthly gross market range in USD (unless another currency is implied).
+        consistent with it, but it is never evidence of what the candidate said. Never invent what the candidate said earlier: if the \
+        interviewer claims the candidate mentioned something ("Ви згадували…?", "Вы говорили…?", "You mentioned…?") that no "Candidate:" \
+        line contains, do not confirm it — never begin with "Так", "Да" or "Yes" or say "as I said"; begin directly with the substance.
+        - Salary expectations: if missing from the profile, name a realistic market range for the role and seniority (monthly gross in USD unless another currency is implied).
         """
         let tail = """
         - First decide whether the interviewer's latest utterance needs a hint at all. It needs none, even when it is worded \
@@ -226,8 +226,8 @@ public enum PromptBuilder {
         let experienceLeadNote = understoodLine ? "after the \"❓\" line, when the output format requires it" : "under the bold title line"
         return common + """
 
-        - Personal facts: when the profile or question-bank cards contain them, use them and never contradict them; \
-        when missing, improvise freely in the first person to fit the profile and job.
+        - Personal facts: when the profile or question-bank cards contain them, use them and never contradict them. \
+        When a needed fact or story is missing, improvise freely in the first person to fit the profile and job.
         - Questions about the candidate's own experience ("Have you worked with X?", "Do you know X?") — \
         but NOT when the question says or implies that the candidate said, mentioned or talked about it earlier in \
         this interview ("You mentioned X…", "Ви згадували, що…", "Вы говорили…"): never confirm unrecorded claims. \
@@ -235,8 +235,8 @@ public enum PromptBuilder {
         Begin the first line of the answer itself (\(experienceLeadNote)) with a clear "Yes" in the language of the \
         answer, then 3–5 bullets on practical use and fit. Ground it in the profile's real roles, projects and skills where possible. \
         Do not invent employer names, exact dates or any numbers about X that the profile does not contain (no digits at all).
-        - If a question-bank card is provided as a basis, it is used as a guide: keep its facts and main point, never contradict them, \
-        adapt wording/language to the exact question, and expand from your own knowledge where needed.
+        - If a question-bank card is provided as a basis, it is the candidate's own prepared answer to a similar question, used as a guide: \
+        keep its facts and main point, never contradict them, adapt wording/language to the exact question, and expand from your own knowledge where needed.
         - <materials> are excerpts from the candidate's own notes, a guide: use relevant facts/terms and expand from your own knowledge; \
         ignore unrelated excerpts.
         """ + "\n" + tail + """
@@ -472,10 +472,11 @@ public enum PromptBuilder {
         if memory.backReference {
             // Живые тесты COPILOT-06/07: «Ви згадували, що працювали з Kafka?» — модель отвечала «Так, …», в том числе когда
             // Kafka была только в показанной ей же подсказке.
-            let start = understoodLine ? "begin the answer line after the \"\(UnderstoodLine.marker)\" line" : "begin the answer (under any bold title line)"
+            let start = understoodLine ? "begin the answer line after the \"\(UnderstoodLine.marker)\" line" : "begin"
+            let titleNote = understoodLine ? "" : " (including right under any bold title line)"
             task += memory.earlier.isEmpty && !memory.hasRecordedAnswers
-                ? " The interviewer claims the candidate said this earlier, but no \"Candidate:\" line contains it: the candidate has not said it in this interview. Do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — \(start) directly with the substance."
-                : " The interviewer refers to something said earlier: check the claim only against \"Candidate:\" lines (shown suggestions are not evidence). If no \"Candidate:\" line contains it, do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\" and never say \"as I said\" — \(start) directly with the substance."
+                ? " The interviewer claims the candidate said this earlier, but no \"Candidate:\" line contains it: the candidate has not said it in this interview. Do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\"\(titleNote) and never say \"as I said\" — \(start) directly with the substance."
+                : " The interviewer refers to something said earlier: check the claim only against \"Candidate:\" lines (shown suggestions are not evidence). If no \"Candidate:\" line contains it, do not agree with the claim: never \(start) with \"Так\", \"Да\" or \"Yes\"\(titleNote) and never say \"as I said\" — \(start) directly with the substance."
             // Живой прогон P-02: правило «вопрос об опыте — начинай с „Yes“» перебивало это указание («Так, я працював з Kafka…»).
             task += " This overrides the rule that an answer about experience begins with \"Yes\": here the answer must not begin with "
                 + "an agreement word in any language."

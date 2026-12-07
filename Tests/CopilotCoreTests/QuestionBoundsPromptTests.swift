@@ -44,7 +44,7 @@ struct QuestionBoundsPromptTests {
                                              profile: nil, redactPII: false, memory: MemoryContext(backReference: true)).messages[0].text
         #expect(!user.contains("as if only the extracted question had been asked"))
         #expect(user.contains("Do not mention anything else the speaker told about their company"))
-        let rule = "never begin the answer (under any bold title line) with \"Так\", \"Да\" or \"Yes\""
+        let rule = "never begin with \"Так\", \"Да\" or \"Yes\" (including right under any bold title line)"
         #expect(user.contains(rule))
         let reminder = try #require(user.range(of: "Format reminder")), claim = try #require(user.range(of: rule))
         #expect(reminder.lowerBound < claim.lowerBound)

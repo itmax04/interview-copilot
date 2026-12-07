@@ -184,7 +184,7 @@ struct RecognitionVocabularyTests {
     @Test func picksLanguage() {
         #expect(RecognitionVocabulary.prompt(cards: cards, language: "ru") == "Расскажите о себе Как работает async/await в Swift?")
         #expect(RecognitionVocabulary.prompt(cards: cards, language: "uk") == "Розкажіть про себе Як працює async/await у Swift?")
-        #expect(RecognitionVocabulary.prompt(cards: cards, language: "en") == "Tell me about yourself")
+        #expect(RecognitionVocabulary.prompt(cards: cards, language: "en") == "Tell me about yourself, Swift")
     }
 
     @Test func respectsLimit() {
