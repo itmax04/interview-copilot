@@ -128,6 +128,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var firstTokenTimeout: Double = 4
 
     // Audio
+    /// Облачное распознавание речи на канале вопросов (COPILOT-27 R-05): Deepgram Nova-3 → Speechmatics → Groq Whisper → локальный резерв.
+    public var cloudSTTEnabled = true
+    public var cloudSTTChain: [STTProviderID] = [.deepgram, .speechmatics]
     public var recognitionBackend: RecognitionBackend = .parakeet
     /// Файл модели Whisper в `…/InterviewCopilot/models/`.
     public var whisperModel = AppSettings.defaultWhisperModel
@@ -317,6 +320,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         var seen = Set<ProviderID>()
         s.chain = s.chain.filter { seen.insert($0).inserted }
         s.chain += ProviderID.allCases.filter { !seen.contains($0) }
+        var seenSTT = Set<STTProviderID>()
+        s.cloudSTTChain = s.cloudSTTChain.filter { seenSTT.insert($0).inserted }
+        s.cloudSTTChain += STTProviderID.allCases.filter { !seenSTT.contains($0) }
         return s
     }
 
@@ -334,6 +340,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         strongProvider = v(.strongProvider, d.strongProvider)
         customBaseURL = v(.customBaseURL, d.customBaseURL)
         firstTokenTimeout = v(.firstTokenTimeout, d.firstTokenTimeout)
+        cloudSTTEnabled = v(.cloudSTTEnabled, d.cloudSTTEnabled)
+        cloudSTTChain = v(.cloudSTTChain, d.cloudSTTChain)
         recognitionBackend = v(.recognitionBackend, d.recognitionBackend)
         whisperModel = v(.whisperModel, d.whisperModel)
         recognitionAccuracy = v(.recognitionAccuracy, d.recognitionAccuracy)

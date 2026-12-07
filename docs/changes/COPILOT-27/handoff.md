@@ -18,3 +18,12 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md).
 - Tests: `Tests/CopilotCoreTests/ParakeetParitySTTTests.swift` (3 new tests).
 - Checks: `swift build` PASS; `swift test --filter "ParakeetParitySTTTests|TurnRedecodeTests|StreamingTranscriberTests|SpeechFilterTests|PreciseQuestionSettingTests|ManualDefaultTests"` PASS (61/61 tests in 12 suites).
 - Next: P-03 (Cloud STT key storage, Groq Cloud Whisper, Deepgram Nova-3 & Speechmatics WebSocket streaming, coordinator wiring).
+
+## P-03 — Cloud STT key storage & streaming coordinator (2026-12-07; base commit a45b421)
+- `KeychainStore.swift`, `AppSettings.swift`: added `STTProviderID` (`deepgram`, `speechmatics`), `STTKeySlots` (`stt.deepgram`, `stt.speechmatics`, multi-slot compaction), `SecretStore` raw-account operations, and `cloudSTTEnabled` / `cloudSTTChain` settings without modifying LLM `ProviderID.allCases`.
+- `CloudSTTProvider.swift` (new): `PCM16WAVEncoder` (in-memory 16 kHz mono WAV/PCM16), `STTKeyVerifier`, `CloudSTTHealth`, and `GroqWhisperRecognizer` (`whisper-large-v3-turbo` rotating saved Groq keys for finals/redecodes while keeping interim partials local and falling back seamlessly to local STT).
+- `CloudStreamingSTT.swift` (new): `StreamingAGC`, `DeepgramProtocol` (`nova-3` WebSocket + `keyterm`), `SpeechmaticsProtocol` (`StartRecognition` + `additional_vocab`), and `CloudStreamingSession` with automatic disconnect failover.
+- `ListeningController.swift`, `App.swift`: wired `CloudStreamingSession` and `GroqWhisperRecognizer` to the question channel only (keeping `ownerTranscriber` local), skipped redundant local redecode/Whisper history passes for cloud WebSocket utterances, and exposed `activeSTTBadge`.
+- Tests: `Tests/CopilotCoreTests/CloudSTTTests.swift` (6 new tests).
+- Checks: `swift build` PASS (0 warnings in changed files); `swift test --filter "CloudSTTTests|KeychainStoreTests|ParakeetParitySTTTests"` PASS (15/15 tests in 3 suites).
+- Next: P-04 (smart `Auto Answer On` default, guaranteed `forced: true` press, 1-click audio source mode, ParakeetAI session hotkeys).

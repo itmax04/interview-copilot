@@ -73,6 +73,7 @@ final class ListeningController {
 
     /// Повторное распознавание вопроса целиком по звуку фраз хода (COPILOT-15 R-01); освобождает звук фраз (кроме опережающего запроса: звук ещё нужен ходу).
     func redecodeQuestion(utterances: [Int], turn: Int, provisional: String, release: Bool = true) async -> String? {
+        if !utterances.isEmpty, utterances.allSatisfy({ $0 >= CloudStreamingSession.utteranceIDBase }) { return nil }
         guard let transcriber else { return nil }
         return await transcriber.redecodeQuestion(utterances: utterances, turn: turn, provisional: provisional, release: release)?.text
     }
@@ -140,6 +141,7 @@ final class ListeningController {
 
     /// После хода: поставить проход Whisper по звуку вопроса (только история и память, не подсказка).
     func submitHistoryPass(utterances: [Int], turn: Int, text: String) {
+        if !utterances.isEmpty, utterances.allSatisfy({ $0 >= CloudStreamingSession.utteranceIDBase }) { return }
         transcriber?.submitHistoryPass(utterances: utterances, turn: turn, text: text)
     }
     /// Словарь терминов для фильтра языка: встроенный + резюме, вакансия, база (R-05).
@@ -597,6 +599,7 @@ final class ListeningController {
         deliveryEpoch.advance()
         captureWanted = true
         testSource = source
+        syncCloudEnabledFlag()
         mic?.stop()
         ownerSpeaking = false
         setPhase(.idle)
@@ -616,6 +619,7 @@ final class ListeningController {
     func endTestCallCapture() async {
         deliveryEpoch.advance()
         testSource = nil
+        syncCloudEnabledFlag()
         transcriber?.setLanguage(model.settings.language.whisperCode)
         transcriber?.setPromptProvider(promptProvider)
         transcript = transcriptBeforeTest
@@ -909,6 +913,7 @@ final class ListeningController {
         stopping = true
         captureWanted = false
         recognizerGeneration += 1
+        stopCloudStream()
         transcriberBox.set(nil)
         transcriber?.setPaused(true)
         transcriber = nil
@@ -928,12 +933,129 @@ final class ListeningController {
         ownerTranscriber?.setPromptProvider(testSource == nil ? provider : nil)
     }
 
+    func setRecognitionKeywords(_ provider: (@Sendable (String) -> [String])?) {
+        keywordsProvider = provider
+    }
+
     private var promptProvider: (@Sendable (String) -> String?)?
+    private var keywordsProvider: (@Sendable (String) -> [String])?
+    private var cloudStream: CloudStreamingSession?
+    private let cloudStreamBox = CloudStreamBox()
+    private let cloudEnabledFlag = LockedFlag()
+    private var cloudStreamGeneration = 0
+    private(set) var activeSTTBadge: String = "Local"
+
+    private func syncCloudEnabledFlag() {
+        cloudEnabledFlag.set(testSource == nil && model.settings.cloudSTTEnabled)
+    }
 
     /// Язык распознавания из настроек (R-03).
     func languageSettingChanged() {
         transcriber?.setLanguage(testSource == nil ? model.settings.language.whisperCode : nil)
         ownerTranscriber?.setLanguage(model.settings.language.whisperCode)
+        if phase == .listening { restartCloudStreamIfNeeded() }
+    }
+
+    func cloudSTTSettingsChanged() {
+        syncCloudEnabledFlag()
+        if phase == .listening {
+            restartCloudStreamIfNeeded()
+        } else {
+            stopCloudStream()
+            refreshActiveSTTBadge(wsProvider: nil, groqUsed: nil)
+        }
+    }
+
+    private func noteGroqWhisperUsed(_ used: Bool) {
+        guard cloudStream == nil else { return }
+        refreshActiveSTTBadge(wsProvider: nil, groqUsed: used)
+    }
+
+    private func refreshActiveSTTBadge(wsProvider: STTProviderID?, groqUsed: Bool?) {
+        let next: String
+        if let wsProvider {
+            next = wsProvider == .deepgram ? "Deepgram" : "Speechmatics"
+        } else if model.settings.cloudSTTEnabled, testSource == nil, (groqUsed ?? (model.hasKey[.groq] == true)) {
+            next = "Groq Cloud"
+        } else {
+            next = "Local"
+        }
+        if activeSTTBadge != next {
+            activeSTTBadge = next
+            onChange?()
+        }
+    }
+
+    private func stopCloudStream() {
+        cloudStreamGeneration += 1
+        cloudStreamBox.set(nil)
+        cloudStream?.stop()
+        cloudStream = nil
+    }
+
+    private func restartCloudStreamIfNeeded() {
+        stopCloudStream()
+        guard !stopping, phase == .listening, testSource == nil, interviewRoute != .owner, model.settings.cloudSTTEnabled else {
+            transcriber?.setPaused(phase != .listening)
+            refreshActiveSTTBadge(wsProvider: nil, groqUsed: nil)
+            return
+        }
+        let gen = cloudStreamGeneration
+        let chain = model.settings.cloudSTTChain
+        let secrets = model.secrets
+        let langCode = model.settings.language.whisperCode ?? "uk"
+        let kws = keywordsProvider?(langCode) ?? []
+        Task { [weak self] in
+            let candidate: (STTProviderID, Int, String)? = await Task.detached(priority: .userInitiated) {
+                let accounts = secrets.accounts()
+                for p in chain {
+                    let keys = secrets.sttKeys(p, in: accounts)
+                    if let ready = keys.first(where: { !CloudSTTHealth.shared.isCoolingDown("\(p.accountPrefix)#\($0.slot)") }) {
+                        return (p, ready.slot, ready.key)
+                    }
+                }
+                return nil
+            }.value
+            guard let self, self.cloudStreamGeneration == gen, self.phase == .listening,
+                  self.testSource == nil, self.interviewRoute != .owner, self.model.settings.cloudSTTEnabled else { return }
+            guard let (provider, slot, key) = candidate else {
+                self.transcriber?.setPaused(false)
+                self.refreshActiveSTTBadge(wsProvider: nil, groqUsed: nil)
+                return
+            }
+            let deliveryEpoch = self.deliveryEpoch
+            let eventEpoch = deliveryEpoch.current()
+            let session = CloudStreamingSession(
+                provider: provider,
+                key: key,
+                slot: slot,
+                language: self.model.settings.language.whisperCode,
+                keywords: kws,
+                onEvent: { [weak self] event in
+                    Task { @MainActor in
+                        guard let self, self.cloudStreamGeneration == gen, deliveryEpoch.current() == eventEpoch else { return }
+                        self.handle(event)
+                    }
+                },
+                onDisconnected: { [weak self] in
+                    Task { @MainActor in
+                        guard let self, self.cloudStreamGeneration == gen else { return }
+                        self.cloudStreamDisconnected()
+                    }
+                }
+            )
+            self.cloudStream = session
+            self.cloudStreamBox.set(session)
+            // Пока активен WebSocket-стрим, локальный чанковый распознаватель на паузе и не тратит CPU/RAM.
+            self.transcriber?.setPaused(true)
+            self.refreshActiveSTTBadge(wsProvider: provider, groqUsed: nil)
+            session.start()
+        }
+    }
+
+    private func cloudStreamDisconnected() {
+        partialText = nil
+        restartCloudStreamIfNeeded()
     }
 
     /// Смена модели или режима точности: старая очередь больше не выдаёт текст.
@@ -999,7 +1121,18 @@ final class ListeningController {
             config.finalReducedContext = reducedContext
             if source == .microphone { config.vad = StreamingTranscriber.microphoneVAD }
             let deliveryEpoch = self.deliveryEpoch
-            let t = StreamingTranscriber(recognizer: engine, buffer: buffer, config: config) { [weak self] event in
+            let secrets = model.secrets
+            syncCloudEnabledFlag()
+            let cloudFlag = self.cloudEnabledFlag
+            let questionEngine: any SpeechRecognizer = GroqWhisperRecognizer(
+                fallback: engine,
+                secrets: secrets,
+                isCloudEnabled: { cloudFlag.value },
+                onCloudUsed: { [weak self] used in
+                    Task { @MainActor in self?.noteGroqWhisperUsed(used) }
+                }
+            )
+            let t = StreamingTranscriber(recognizer: questionEngine, buffer: buffer, config: config) { [weak self] event in
                 let eventEpoch = deliveryEpoch.current()
                 Task { @MainActor in
                     guard let self, self.recognizerGeneration == generation, deliveryEpoch.current() == eventEpoch else { return }
@@ -1053,6 +1186,8 @@ final class ListeningController {
                 ? L(" (Parakeet не установлен, используется Whisper)") : ""
             sttStatus = L("Распознавание: %@", name + fallback)
             sttFailed = false
+            refreshActiveSTTBadge(wsProvider: cloudStream != nil ? (activeSTTBadge == "Deepgram" ? .deepgram : .speechmatics) : nil, groqUsed: nil)
+            if phase == .listening { restartCloudStreamIfNeeded() }
         case .failure(let error):
             sttStatus = L("Ошибка модели: %@", "\(error)")
             sttFailed = true
@@ -1170,13 +1305,18 @@ final class ListeningController {
         let buffer = self.buffer
         let meter = levelMeter
         let box = transcriberBox
+        let cloudBox = cloudStreamBox
         let route = self.route
         let captureEpoch = self.captureEpoch
         return SystemAudioCapture(onSamples: { samples in
             guard route.accepts(.call) else { return }
             buffer.append(samples)
             meter.add(samples)
-            box.get()?.process(samples)
+            if let ws = cloudBox.get() {
+                ws.send(samples: samples)
+            } else {
+                box.get()?.process(samples)
+            }
         }, onStop: { [weak self] error in
             let epoch = captureEpoch.current()
             Task { @MainActor in
@@ -1216,12 +1356,17 @@ final class ListeningController {
         let buffer = self.buffer
         let meter = levelMeter
         let box = transcriberBox
+        let cloudBox = cloudStreamBox
         let route = self.route
         return MicrophoneCapture { samples in
             guard route.accepts(.owner) else { return }
             buffer.append(samples)
             meter.add(samples)
-            box.get()?.process(samples)
+            if let ws = cloudBox.get() {
+                ws.send(samples: samples)
+            } else {
+                box.get()?.process(samples)
+            }
         }
     }
 
@@ -1301,7 +1446,12 @@ final class ListeningController {
         guard phase != new else { return }
         phase = new
         if new != .paused { resuming = false }
-        transcriber?.setPaused(new != .listening)
+        if new == .listening {
+            restartCloudStreamIfNeeded()
+        } else {
+            stopCloudStream()
+            transcriber?.setPaused(true)
+        }
         if new != .listening { resetOwnerAnswer() }
         // Гасим до `onChange`: он перерисовывает и скрытую панель, а отдельный кадр уровней скрытая панель пропускает —
         // иначе после паузы при скрытой панели волны застывали бы на последнем значении.
@@ -1343,6 +1493,13 @@ final class TranscriberBox: @unchecked Sendable {
     private var value: StreamingTranscriber?
     func set(_ t: StreamingTranscriber?) { lock.withLock { value = t } }
     func get() -> StreamingTranscriber? { lock.withLock { value } }
+}
+
+final class CloudStreamBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: CloudStreamingSession?
+    func set(_ s: CloudStreamingSession?) { lock.withLock { value = s } }
+    func get() -> CloudStreamingSession? { lock.withLock { value } }
 }
 
 /// Пиковый RMS за интервал, потокобезопасно.

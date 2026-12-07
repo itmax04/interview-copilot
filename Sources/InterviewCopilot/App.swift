@@ -497,6 +497,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             listening.recognitionSettingsChanged()
         }
         if !force && s.language != old.language { listening.languageSettingChanged() }
+        if !force && (s.cloudSTTEnabled != old.cloudSTTEnabled || s.cloudSTTChain != old.cloudSTTChain) {
+            listening.cloudSTTSettingsChanged()
+        }
         if force || s.neuralSpeechGate != old.neuralSpeechGate { listening.speechGateSettingChanged() }
         if force || s.ownerVoiceOnly != old.ownerVoiceOnly || s.ownerVoiceThreshold != old.ownerVoiceThreshold
             || s.rehearsalWithInterviewer != old.rehearsalWithInterviewer { listening.voiceSettingsChanged() }
@@ -526,6 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateRecognitionPrompt() {
         guard model.settings.recognitionPromptFromBank else {
             listening.setRecognitionPrompt(nil)
+            listening.setRecognitionKeywords(nil)
             return
         }
         let cards = bank.cards
@@ -534,6 +538,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let extra = [profile.job, profile.resume, profile.stories]
         listening.setRecognitionPrompt { language in
             RecognitionVocabulary.prompt(cards: cards, materials: materials, extraTexts: extra, language: language)
+        }
+        listening.setRecognitionKeywords { language in
+            RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra, language: language)
         }
     }
 
