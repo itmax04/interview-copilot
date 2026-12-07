@@ -408,7 +408,8 @@ public struct TurnDetector: Sendable {
     private mutating func firePending(at t: Double) -> Turn? {
         endGlue()
         guard !pending.isEmpty else { return nil }
-        return fire(text: pendingText, speechEnd: lastSpeechEnd ?? t, at: t, forced: false, fromPending: true, byManual: true)
+        // COPILOT-27 R-08: явное нажатие клавиши/кнопки ответа всегда ставит `forced: true`, запрещая отказ «—» («Не вопрос»).
+        return fire(text: pendingText, speechEnd: lastSpeechEnd ?? t, at: t, forced: true, fromPending: true, byManual: true)
     }
 
     /// Ручной режим: ожидающее нажатие (R-03) или страховка по «?» (R-06). Никаких других ходов.
@@ -472,14 +473,15 @@ public struct TurnDetector: Sendable {
         text.split { $0.isWhitespace }.filter { $0.contains { $0.isLetter || $0.isNumber } }.count
     }
 
-    /// Служебные слова, после которых фраза обычно продолжается (uk / ru / en).
+    /// Служебные слова и хезитации, после которых фраза обычно продолжается (uk / ru / en).
     static let continuationWords: Set<String> = [
         // ru
         "и", "а", "но", "или", "что", "чтобы", "который", "которая", "которое", "которые", "когда", "если", "потому",
         "как", "где", "в", "на", "с", "со", "по", "о", "об", "про", "для", "к", "у", "из", "от", "это", "так",
+        "э", "ээ", "эээ", "мм", "например",
         // uk
         "і", "й", "та", "але", "або", "що", "щоб", "який", "яка", "яке", "які", "коли", "якщо", "тому", "де", "до",
-        "з", "зі", "із", "від", "для", "про", "це",
+        "з", "зі", "із", "від", "для", "про", "це", "чи", "тобто", "наприклад", "зокрема", "е", "ее", "еее", "ем",
         // en
         "and", "or", "but", "so", "that", "which", "who", "when", "if", "because", "the", "a", "an", "to", "of",
         "in", "on", "at", "for", "with", "about", "your", "my", "is", "are", "was", "were", "how", "what",

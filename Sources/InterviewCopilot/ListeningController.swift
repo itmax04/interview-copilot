@@ -177,14 +177,14 @@ final class ListeningController {
         }
     }
 
-    /// Голос проверяется в режиме «Микрофон Mac» и в ответе владельца на ИИ-собеседовании (R-01, Q13).
-    /// Репетиция с собеседником — только в «Микрофон Mac» вне ИИ-собеседования: проверка включена и без «Только мой голос».
+    /// Голос проверяется только в репетиции с собеседником и в ответе кандидата на ИИ-собеседовании (COPILOT-27 R-06):
+    /// в режиме «Микрофон / Громкая связь» голос экзаменатора или телефона не блокируется как «чужой голос».
     private func updateVoiceGateActive() {
         let selfTestMic = testSource == nil && source == .microphone
         let micChannel = selfTestMic || interviewRoute == .owner
         let rehearsal = model.settings.rehearsalWithInterviewer && selfTestMic && interviewRoute == nil
         voiceGate.update {
-            $0.active = (model.settings.ownerVoiceOnly || rehearsal) && micChannel
+            $0.active = (rehearsal && selfTestMic) || (model.settings.ownerVoiceOnly && interviewRoute == .owner)
             $0.routeBySpeaker = rehearsal
         }
         // Вердикты прошлого режима или источника не должны решать судьбу новых реплик.

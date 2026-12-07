@@ -2,46 +2,49 @@ import Foundation
 import Testing
 @testable import CopilotCore
 
-/// COPILOT-26 P-04 (R-01, R-08 storage, AC-01): по умолчанию автоответ выключен; старый ключ не читается.
-@Suite("Ручной режим по умолчанию — COPILOT-26 R-01")
+/// COPILOT-27 R-07: по умолчанию автоответ включён («Auto Answer On» как в ParakeetAI); старые ключи `autoGenerate` и `autoAnswer` игнорируются.
+@Suite("Auto Answer On по умолчанию — COPILOT-27 R-07")
 struct ManualDefaultTests {
-    @Test func newSessionConfigIsManual() {
-        #expect(SessionConfig().autoGenerate == false)
+    @Test func newSessionConfigIsAutoAnswerOn() {
+        #expect(SessionConfig().autoGenerate == true)
+        #expect(SessionConfig().language == .uk)
     }
 
-    @Test func encodesUnderCodingKeyAutoAnswer() throws {
+    @Test func encodesUnderCodingKeyAutoAnswerV2() throws {
         var c = SessionConfig()
-        c.autoGenerate = true
+        c.autoGenerate = false
         let json = try #require(String(data: JSONEncoder().encode(c), encoding: .utf8))
-        #expect(json.contains("\"autoAnswer\":true"))
+        #expect(json.contains("\"autoAnswerV2\":false"))
         #expect(!json.contains("\"autoGenerate\""))
     }
 
-    @Test func oldKeyIgnored() throws {
-        // Старый файл с autoGenerate:true (владелец включал автоответ раньше) читается как выключенный.
-        let old = Data(#"{"type":"regular","autoGenerate":true}"#.utf8)
-        let c = try JSONDecoder().decode(SessionConfig.self, from: old)
-        #expect(c.autoGenerate == false)
-        #expect(c.type == .regular)
+    @Test func oldKeysIgnoredDefaultingToAutoOn() throws {
+        let old1 = Data(#"{"type":"regular","autoGenerate":false}"#.utf8)
+        let c1 = try JSONDecoder().decode(SessionConfig.self, from: old1)
+        #expect(c1.autoGenerate == true)
+        #expect(c1.type == .regular)
+
+        let old2 = Data(#"{"type":"interview","autoAnswer":false}"#.utf8)
+        let c2 = try JSONDecoder().decode(SessionConfig.self, from: old2)
+        #expect(c2.autoGenerate == true)
     }
 
     @Test func newKeyDecodes() throws {
-        let on = try JSONDecoder().decode(SessionConfig.self, from: Data(#"{"autoAnswer":true}"#.utf8))
+        let on = try JSONDecoder().decode(SessionConfig.self, from: Data(#"{"autoAnswerV2":true}"#.utf8))
         #expect(on.autoGenerate == true)
-        let off = try JSONDecoder().decode(SessionConfig.self, from: Data(#"{"autoAnswer":false}"#.utf8))
+        let off = try JSONDecoder().decode(SessionConfig.self, from: Data(#"{"autoAnswerV2":false}"#.utf8))
         #expect(off.autoGenerate == false)
     }
 
     @Test func savedFileNotRewritten() throws {
-        // Загрузка настроек со старым lastSessionConfig не пишет файл обратно (Q4).
         let suite = "com.itmax04.interviewcopilot.tests.manualdefault.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let old = Data(#"{"lastSessionConfig":{"type":"interview","autoGenerate":true}}"#.utf8)
+        let old = Data(#"{"lastSessionConfig":{"type":"interview","autoAnswer":false}}"#.utf8)
         defaults.set(old, forKey: SettingsStore.defaultsKey)
         let store = SettingsStore(defaults: defaults)
         let loaded = store.load()
-        #expect(loaded.lastSessionConfig?.autoGenerate == false)
+        #expect(loaded.lastSessionConfig?.autoGenerate == true)
         #expect(defaults.data(forKey: SettingsStore.defaultsKey) == old)
     }
 

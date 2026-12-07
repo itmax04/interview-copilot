@@ -162,8 +162,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let questionAudioRetentionRange = 1...90
     /// Нейросетевая проверка речи Silero (COPILOT-05 R-02): шум без речи не становится репликой. Нужна модель.
     public var neuralSpeechGate = true
-    /// Только голос владельца в микрофоне (COPILOT-05 R-03): нужен записанный образец голоса.
-    public var ownerVoiceOnly = true
+    /// COPILOT-27 R-06: в режиме «Микрофон / Громкая связь» чужие голоса (экзаменатор в комнате или телефон) не блокируются.
+    /// Фильтр «Только мой голос» остаётся только для ответа кандидата в ИИ-собеседовании, если включён вручную.
+    public var ownerVoiceOnly = false
     /// Репетиция с собеседником в «Микрофон Mac»: чужой голос — вопросы и подсказки, голос владельца — ответы без ⌃⌥A.
     /// Выключено: по умолчанию вопросы читает сам владелец, чужие голоса — серым (COPILOT-05 Q13). Нужен образец голоса.
     public var rehearsalWithInterviewer = false
@@ -279,10 +280,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
             s.schemaVersion = 7
         }
         if s.schemaVersion < 8 {
-            // COPILOT-27 R-02/R-03: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка.
+            // COPILOT-27 R-02/R-03/R-06: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка и чужого голоса в комнате.
             if s.language == .auto { s.language = .uk }
             if !s.recognitionPromptFromBank { s.recognitionPromptFromBank = true }
             if s.languageFilter { s.languageFilter = false }
+            if s.ownerVoiceOnly { s.ownerVoiceOnly = false }
             s.schemaVersion = 8
         }
         return s

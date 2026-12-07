@@ -27,3 +27,12 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md).
 - Tests: `Tests/CopilotCoreTests/CloudSTTTests.swift` (6 new tests).
 - Checks: `swift build` PASS (0 warnings in changed files); `swift test --filter "CloudSTTTests|KeychainStoreTests|ParakeetParitySTTTests"` PASS (15/15 tests in 3 suites).
 - Next: P-04 (smart `Auto Answer On` default, guaranteed `forced: true` press, 1-click audio source mode, ParakeetAI session hotkeys).
+
+## P-04 — Smart `Auto Answer On` default, 1-click audio source mode & ParakeetAI session hotkeys (2026-12-07; base commit 9c32247)
+- `SessionConfig.swift`, `PanelModel.swift`, `App.swift`: enabled `autoGenerate = true` by default under new coding key `"autoAnswerV2"` so upgrades migrate cleanly to `Auto Answer On`, and enabled `setAllowShortFollowUps(true)` at session start.
+- `TurnDetector.swift`: marked manual `press` turns (`firePending`) with `forced: true` so single-press manual Answer triggers never return `—` ("not a question"); expanded `continuationWords` with Ukrainian/Russian spoken hesitations (`ну`, `отже`, `тобто`, `власне`, `взагалі`).
+- `AudioSourceResolver.swift`, `AppSettings.swift`, `ListeningController.swift`, `PanelModel.swift`, `App.swift`: added `QuickAudioMode` (`call`, `microphone`, `allSystem`), wired 1-click `onSelectAudioMode`, defaulted `ownerVoiceOnly = false` (`schemaVersion = 8`), and disabled `ownerVoiceOnly` filtering when `audioSource == .microphone` so room/speakerphone examiners are never dropped as `"чужой голос"`.
+- `HotkeyCenter.swift`: aligned `HotkeyBinding.sessionDefaults` with ParakeetAI (`⌘↩` Answer, `⌘H` Screenshot, `⌘B` Toggle panel, `⌘R` Clear transcript, `⇧⌘Space` Chat, `⌘←`/`⌘→` Prev/Next) while preserving `COPILOT-26` single-key `answerKey` (`⌥` / F-key).
+- Tests: updated `ManualDefaultTests.swift`, `TurnDetectorManualTests.swift`, `SessionTests.swift`, and `OverlayTests.swift`.
+- Checks: `swift test --filter "ManualDefaultTests|TurnDetectorTests|TurnGlueTests|HotkeyTests|AudioSourceResolverTests|OverlayTests|SettingsStoreTests|SessionTests|SessionLifecycleAuditTests|OwnerMicToggleTests"` PASS (131/131 tests); `scripts/run-evals.sh turn turn-glue turn-manual` PASS (`premature=0`, `missed=0`).
+- Next: P-05 (compact Groq prompt, topics without `?`, ParakeetAI answer card format, Groq multi-model turbo chain).

@@ -88,7 +88,12 @@ final class PanelModel {
     var sessionTimer: String?
     var planNotice: String?
     var callDetected: String?
-    var autoGenerate = false
+    var autoGenerate = true
+    /// Режим источника звука в 1 клик (COPILOT-27 R-06): Звонок / Микрофон / Весь Mac.
+    var quickAudioMode: QuickAudioMode = .call
+    var onSelectAudioMode: ((QuickAudioMode) -> Void)?
+    /// Короткий бейдж активного движка STT («Deepgram», «Speechmatics», «Groq Cloud», «Local»).
+    var activeSTTBadge = "Local"
     /// Указания на сессию, добавленные из чата (видны значками, снимаются кликом).
     var sessionNotes: [String] = []
 
@@ -152,7 +157,7 @@ final class PanelModel {
     var onRemoveSessionNote: ((Int) -> Void)?
     var onToggleAuto: (() -> Void)?
     var onSelectLanguage: ((RecognitionLanguage) -> Void)?
-    var language: RecognitionLanguage = .auto
+    var language: RecognitionLanguage = .uk
     var onZoom: ((Int) -> Void)?
     var onNextScreen: (() -> Void)?
     var onToggleCollapse: (() -> Void)?

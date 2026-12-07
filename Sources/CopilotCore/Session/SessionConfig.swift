@@ -34,9 +34,9 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var firstProvider: ProviderID?
     /// Указания на эту сессию — важнее инструкций профиля и общих (Q7).
     public var instructions = ""
-    /// Автоответ (Q4, COPILOT-26 R-01): отвечать на найденные вопросы самому; выключено (по умолчанию) — ответ по клавише или кнопке «Ответить».
-    /// Хранится под ключом `autoAnswer`: старый ключ `autoGenerate` при чтении игнорируется, сохранённые файлы не переписываются.
-    public var autoGenerate = false
+    /// Автоответ (COPILOT-27 R-07): включён по умолчанию («Auto Answer On» как в ParakeetAI).
+    /// Хранится под ключом `autoAnswerV2`, чтобы новые сессии стартовали с включённым автоответом, сохраняя ручной выбор в будущем.
+    public var autoGenerate = true
     /// Сохранять расшифровку и ответы в историю.
     public var saveTranscript = true
     /// Разбор после End (Q15).
@@ -91,8 +91,8 @@ public struct SessionConfig: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case type, profileID, company, jobDescription, language, firstProvider, instructions
-        /// Raw key `autoAnswer` (COPILOT-26 F-7); the old `autoGenerate` key is not in this enum, so it is ignored.
-        case autoGenerate = "autoAnswer"
+        /// Raw key `autoAnswerV2` (COPILOT-27 R-07); legacy `autoGenerate` and `autoAnswer` keys are ignored so Auto Answer On is default.
+        case autoGenerate = "autoAnswerV2"
         case saveTranscript, reviewAfterEnd, plannedMinutes, style
     }
 

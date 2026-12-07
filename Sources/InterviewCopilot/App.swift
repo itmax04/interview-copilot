@@ -590,8 +590,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.answerButtonHidden = liveSession.isActive && liveSession.config.type == .mock   // R-11f
         panelModel.answerKeyLabel = answerKeyLabel()
         panelModel.answerKeyName = model.settings.answerKeyName
-        panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? false)
+        panelModel.autoGenerate = liveSession.isActive ? liveSession.config.autoGenerate : (model.settings.lastSessionConfig?.autoGenerate ?? true)
         panelModel.language = model.settings.language
+        panelModel.quickAudioMode = QuickAudioMode.from(model.settings.audioSource)
+        panelModel.activeSTTBadge = listening.activeSTTBadge
         panelModel.sessionNotes = liveSession.notes
         // Ответы живут в истории панели и после конца сессии — общее состояние только про слушание.
         if let progress = onboarding.state.overallProgress {
@@ -711,15 +713,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         liveSession.start(config)
     }
 
-    /// Быстрый старт в 1 клик (без 3 шагов мастера): универсальный захват любого звонка на Mac + микрофон.
+    /// Быстрый старт в 1 клик (без 3 шагов мастера): использует выбранный пользователем режим источника («Звонок» / «Микрофон» / «Весь Mac»).
     private func quickStartSession(type: SessionType, profileID: String?) {
-        // Всегда слушаем весь системный звук + микрофон (если нет разрешения записи экрана — микрофон),
-        // чтобы не привязываться к конкретной звонилке: работает и с Meet, и с Zoom/Telegram/Teams/FaceTime/телефоном.
-        model.settings.audioSource = Permissions.screenCaptureGranted ? .allSystem : .microphone
+        let desiredMode = panelModel.quickAudioMode
+        if desiredMode == .microphone || !Permissions.screenCaptureGranted {
+            model.settings.audioSource = .microphone
+        } else {
+            model.settings.audioSource = desiredMode.setting(preserving: model.settings.audioSource)
+        }
         var config = wizard.defaultConfig()
         config.type = type
         config.profileID = profileID ?? bank.activeID
-        // Автоответ не форсируется (COPILOT-26 R-01): берётся из мастера по умолчанию — выключено.
+        config.language = model.settings.language
         config.saveTranscript = true
         workspaceModel.quickSessionType = type
         panelModel.quickSessionType = type
@@ -747,7 +752,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         listening.setHintWaitsForWhisper(PreciseQuestionMode.waits(mode: model.settings.preciseQuestion, session: c.type, language: c.language))
         memory.reset()
         turns.endGlue()
-        turns.setAllowShortFollowUps(false)
+        // COPILOT-27 R-07: отбрасываем пустой бэкченнел («добре, дякую», «ага») и поддерживаем короткие уточнения с первого же хода.
+        turns.setAllowShortFollowUps(c.type == .exam || c.type == .interview)
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)
@@ -992,6 +998,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.refreshUI()
         }
         panelModel.onSelectLanguage = { [weak self] lang in self?.model.settings.language = lang }
+        panelModel.onSelectAudioMode = { [weak self] mode in
+            guard let self else { return }
+            self.model.settings.audioSource = mode.setting(preserving: self.model.settings.audioSource)
+        }
         panelModel.onZoom = { [weak self] step in
             guard let self else { return }
             let z = step == 0 ? 1 : self.model.settings.panelZoom + Double(step) * 0.1

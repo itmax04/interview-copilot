@@ -75,13 +75,14 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
     public static let cmd = UInt32(cmdKey)
     public static let cmdShift = UInt32(cmdKey | shiftKey)
 
-    /// Схема ParakeetAI — только во время сессии (решение владельца Q10): вне сессии ⌘-сочетания не перехватываются.
+    /// Схема ParakeetAI — только во время сессии (COPILOT-27 R-08): вне сессии ⌘-сочетания не перехватываются.
     /// ⌃⌥-сочетания действуют всегда.
     public static let sessionDefaults: [HotkeyAction: HotkeyBinding] = [
         .answerNow: HotkeyBinding(keyCode: UInt32(kVK_Return), modifiers: cmd),
-        .screenshot: HotkeyBinding(keyCode: UInt32(kVK_Return), modifiers: cmdShift),
+        .screenshot: HotkeyBinding(keyCode: UInt32(kVK_ANSI_H), modifiers: cmd),
+        .togglePanel: HotkeyBinding(keyCode: UInt32(kVK_ANSI_B), modifiers: cmd),
         .chat: HotkeyBinding(keyCode: UInt32(kVK_Space), modifiers: cmdShift),
-        .clearTranscript: HotkeyBinding(keyCode: UInt32(kVK_Delete), modifiers: cmdShift),
+        .clearTranscript: HotkeyBinding(keyCode: UInt32(kVK_ANSI_R), modifiers: cmd),
         .previousAnswer: HotkeyBinding(keyCode: UInt32(kVK_LeftArrow), modifiers: cmd),
         .nextAnswer: HotkeyBinding(keyCode: UInt32(kVK_RightArrow), modifiers: cmd),
         .toggleMic: HotkeyBinding(keyCode: UInt32(kVK_ANSI_M), modifiers: cmdShift),

@@ -9,7 +9,7 @@ struct TurnDetectorTestsManual {
         return nil
     }
 
-    @Test func pressFiresWholePendingAsUnforcedManualTurn() {
+    @Test func pressFiresWholePendingAsForcedManualTurn() {
         var d = TurnDetector(manual: true)
         d.interviewerStartedSpeaking(at: 0)
         d.interviewerStoppedSpeaking(at: 2000)
@@ -19,7 +19,7 @@ struct TurnDetectorTestsManual {
         d.phraseFinal("Почему вы выбрали проект?", speechEnd: 4000)
         let turn = fired(d.press(at: 4500))
         #expect(turn?.text == "Расскажите о себе. Почему вы выбрали проект?")
-        #expect(turn?.forced == false)
+        #expect(turn?.forced == true)
         #expect(turn?.manual == true)
         #expect(d.pendingText.isEmpty)
     }
