@@ -149,7 +149,7 @@ public enum FollowUpDetector {
         "ответственность", "какая ответственность", "а ответственность", "порядок", "какой порядок", "субъекты",
         "структура", "какая структура", "а какая структура", "а структура", "методы", "какие методы", "а какие методы",
         "виды", "какие виды", "а какие виды", "полномочия", "какие полномочия", "а полномочия", "санкции", "какие санкции", "а какие санкции",
-        "в зависимости от", "а в зависимости от", "в чем особенность", "в чём особенность", "особенность", "особенности",
+        "в зависимости от", "а в зависимости от", "зависит от", "а зависит от", "в чем особенность", "в чём особенность", "особенность", "особенности",
         "классифицируйте их", "назовите их",
         "обоснуйте", "уточните", "конкретнее", "а конкретнее", "подробнее", "а подробнее", "пример", "приведите пример",
         "чем отличается", "в чем разница", "в чём разница", "а разница", "а в этом случае", "а в каком случае", "а если наоборот",
@@ -164,7 +164,7 @@ public enum FollowUpDetector {
         "ознаки", "а ознаки", "відповідальність", "яка відповідальність", "а відповідальність", "суб'єкти", "суб’єкти",
         "структура", "яка структура", "а яка структура", "а структура", "методи", "які методи", "а які методи",
         "види", "які види", "а які види", "повноваження", "які повноваження", "а повноваження", "санкції", "які санкції", "а які санкції",
-        "залежно від", "а залежно від", "у чому особливість", "в чому особливість", "особливість", "особливості",
+        "залежно від", "а залежно від", "залежить від", "а залежить від", "у чому особливість", "в чому особливість", "особливість", "особливості",
         "класифікуйте їх", "назвіть їх",
         "обґрунтуйте", "уточніть", "конкретніше", "а конкретніше", "детальніше", "а детальніше", "приклад", "наведіть приклад",
         "чим відрізняється", "у чому різниця", "в чому різниця", "а різниця", "а у цьому випадку", "а в цьому випадку",
@@ -173,6 +173,27 @@ public enum FollowUpDetector {
         "why", "what if", "and if", "how about", "what about", "complexity", "time complexity", "and the complexity",
         "can you do better", "can it be faster", "could you optimize", "any other way", "explain", "and memory",
         "exceptions", "any exceptions", "what exceptions", "example", "give an example", "elaborate", "clarify",
+        "depends on", "which article",
+    ]
+
+    /// Одиночные существительные-аспекты: без «а » / «які / какие» они являются уточнением ТОЛЬКО как короткое 1-словное перебивание
+    /// («Стаття?», «Винятки?», «Повноваження?», «Строки?») или с анафорой («Підстави цього?»), но НЕ как заголовок самостоятельного билета
+    /// («Повноваження суду апеляційної інстанції», «Порядок ухвалення судових рішень», «Види цивільних договорів», COPILOT-28 R-05).
+    static let bareAspectNouns: Set<String> = [
+        "статья", "исключения", "сроки", "срок", "последствия", "основания", "условия", "признаки", "ответственность",
+        "порядок", "субъекты", "структура", "методы", "виды", "полномочия", "санкции", "особенность", "особенности",
+        "сложность", "пример",
+        "стаття", "винятки", "термін", "терміни", "наслідки", "підстави", "умови", "ознаки", "відповідальність",
+        "суб'єкти", "суб’єкти", "методи", "види", "повноваження", "санкції", "особливість", "особливості",
+        "складність", "приклад",
+        "exceptions", "example", "complexity",
+    ]
+
+    /// Короткие вопросительные слова для эллиптических доп. вопросов экзаменатора (≤ 3 слов: «Яка форма?», «Коли подається?», «Чи оскаржується?»).
+    static let examShortInterrogatives: Set<String> = [
+        "який", "яка", "яке", "які", "чия", "чий", "чиє", "чиї", "хто", "ким", "кому", "коли", "де", "куди", "звідки", "скільки", "чи",
+        "какой", "какая", "какое", "какие", "кто", "кем", "когда", "где", "куда", "откуда", "сколько",
+        "which", "who", "whom", "when", "where", "how",
     ]
 
     /// Явный новый предмет — не уточнение, даже если начинается похоже («а как вы работаете в команде?»).
@@ -188,15 +209,29 @@ public enum FollowUpDetector {
     static let anaphoricMarkers = [
         "это", "этом", "этого", "этой", "эта", "эту", "эти", "их", "тут", "здесь", "него", "нее", "неё", "них", "таком случае", "этом случае",
         "це", "цьому", "цього", "цієї", "ця", "цю", "ці", "їх", "тут", "нього", "неї", "них", "такому випадку", "цьому випадку",
-        "this", "that", "here", "in that case", "them",
+        "this", "that", "here", "in that case", "them", "it", "its",
     ]
+
+    /// Убирает внутренние возвратные обороты заглавий билетов («Судові рішення та їх перегляд», «Договоры и их виды»),
+    /// где «їх» / «их» относится к существительному внутри самой фразы, а не к прошлому вопросу.
+    private static func withoutInternalReflexive(_ padded: String) -> String {
+        var cleaned = padded
+        for pattern in [" та їх ", " і їх ", " и их ", " and their "] {
+            if let r = cleaned.range(of: pattern), cleaned[..<r.lowerBound].contains(where: \.isLetter) {
+                cleaned.replaceSubrange(r, with: " ")
+            }
+        }
+        return cleaned
+    }
 
     /// Начало фразы-вопроса, открывающей новый билет («назвіть…», «що таке…», «what is…»; COPILOT-17 R-03).
     /// Только в начале фразы и только с предметом после него: «а що таке це в цьому випадку?» и «назвіть їх» остаются уточнениями.
     static let newTicketOpeners = [
-        "назвіть", "перелічіть", "охарактеризуйте", "розкрийте", "що таке", "що називається", "дайте характеристику",
-        "назовите", "перечислите", "раскройте", "что такое", "что называется",
-        "what is", "what are", "name the", "define", "describe", "explain",
+        "назвіть", "перелічіть", "охарактеризуйте", "розкрийте", "що таке", "що такі", "ще таки", "що називається", "дайте характеристику",
+        "які бувають", "які існують", "розкажіть про", "розкажіть будь ласка",
+        "назовите", "перечислите", "раскройте", "что такое", "что называется", "какие бывают", "какие существуют",
+        "расскажите о", "расскажите про", "расскажите пожалуйста",
+        "what is", "what are", "name the", "define", "describe", "explain", "tell me about",
     ]
 
     /// Явный старт нового экзаменационного билета (не уточнение, даже если короткий).
@@ -212,35 +247,54 @@ public enum FollowUpDetector {
         if topicShiftMarkers.contains(where: { padded.contains(" " + $0) }) { return false }
         // Самое длинное подходящее начало; новый предмет ищется только после него («can you do better» — уточнение).
         if let start = starts.filter({ t == $0 || t.hasPrefix($0 + " ") || t.hasPrefix($0 + ",") }).max(by: { $0.count < $1.count }) {
-            let rest = " " + t.dropFirst(start.count) + " "
-            return !newTopicMarkers.contains { rest.contains(" " + $0) }
+            let restRaw = String(t.dropFirst(start.count)).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let rest = " " + restRaw + " "
+            if newTopicMarkers.contains(where: { rest.contains(" " + $0) }) { return false }
+            if bareAspectNouns.contains(start), !restRaw.isEmpty {
+                let anaphoricScan = withoutInternalReflexive(rest)
+                return anaphoricMarkers.contains { anaphoricScan.contains(" " + $0 + " ") }
+            }
+            return true
         }
         // Короткая реплика со ссылкой на текущую тему («а в этом случае?», «що про це каже закон?», «класифікуйте їх…»).
         if words <= 11, !newTopicMarkers.contains(where: { padded.contains(" " + $0) }) {
-            if anaphoricMarkers.contains(where: { padded.contains(" " + $0 + " ") }) { return true }
+            let anaphoricScan = withoutInternalReflexive(padded)
+            if anaphoricMarkers.contains(where: { anaphoricScan.contains(" " + $0 + " ") }) { return true }
         }
         return false
     }
 
-    /// Уточняющий детектор для режима «Экзамен» (при наличии активного билета):
-    /// любой короткий вопрос ≤ 8 слов без маркера смены билета считается уточнением к активной теме.
+    /// Уточняющий детектор для режима «Экзамен» (при наличии активного билета, COPILOT-28 R-05):
+    /// самостоятельные назывные билеты («Заочне рішення та його перегляд», «Повноваження суду апеляційної інстанції», «Ухвали суду»)
+    /// открывают НОВЫЙ билет; уточнением считаются только явные доп. вопросы, анафоры и короткие эллиптические перебивания.
     public static func isExamFollowUp(_ question: String) -> Bool {
         let t = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        let words = t.split(whereSeparator: { $0.isWhitespace }).count
+        let tokens = t.split(whereSeparator: { $0.isWhitespace })
+        let words = tokens.count
         guard words > 0 else { return false }
         let padded = " " + t + " "
         if topicShiftMarkers.contains(where: { padded.contains(" " + $0) }) { return false }
         if newTicketMarkers.contains(where: { padded.contains(" " + $0) }) { return false }
         if startsNewTicket(t) { return false }
         if isFollowUp(question) { return true }
-        return words <= 8 && !newTopicMarkers.contains(where: { padded.contains(" " + $0) })
+        if words <= 5, (t.hasPrefix("а ") || t.hasPrefix("і ") || t.hasPrefix("и ") || t.hasPrefix("and ")),
+           !newTopicMarkers.contains(where: { padded.contains(" " + $0) }) {
+            return true
+        }
+        if words <= 3, let first = tokens.first, examShortInterrogatives.contains(String(first)),
+           !newTopicMarkers.contains(where: { padded.contains(" " + $0) }) {
+            return true
+        }
+        return false
     }
 
-    /// COPILOT-17 R-03: фраза начинается с вопросного зачина и после него есть предмет (≥ 2 слов, без указательных слов).
+    /// COPILOT-17 R-03: фраза начинается с вопросного зачина и после него есть предмет (≥ 1–2 слов, без указательных слов).
     static func startsNewTicket(_ normalized: String) -> Bool {
         guard let opener = newTicketOpeners.first(where: { normalized.hasPrefix($0 + " ") }) else { return false }
         let rest = " " + normalized.dropFirst(opener.count) + " "
-        guard rest.split(whereSeparator: { $0.isWhitespace }).count >= 2 else { return false }
-        return !anaphoricMarkers.contains { rest.contains(" " + $0 + " ") }
+        let restWords = rest.split(whereSeparator: { $0.isWhitespace }).count
+        guard restWords >= 2 else { return false }
+        let anaphoricScan = withoutInternalReflexive(rest)
+        return !anaphoricMarkers.contains { anaphoricScan.contains(" " + $0 + " ") }
     }
 }
