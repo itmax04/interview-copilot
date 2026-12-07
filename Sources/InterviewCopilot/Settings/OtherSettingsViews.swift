@@ -65,6 +65,7 @@ struct ModelsSettingsView: View {
                 TextField("DeepSeek", text: $model.settings.modelIDs.deepseek)
                 TextField("Anthropic", text: $model.settings.modelIDs.anthropic)
                 TextField("Groq", text: $model.settings.modelIDs.groq)
+                TextField("Groq (запасная)", text: $model.settings.modelIDs.groqBackup)
                 TextField("Cerebras", text: $model.settings.modelIDs.cerebras)
                 TextField("Свой API", text: $model.settings.modelIDs.custom)
             }
@@ -160,9 +161,9 @@ struct AudioSettingsView: View {
                 Text("Подсказка запускается сразу по быстрому тексту Parakeet. Через 2–3 с строку в расшифровке заменяет текст Whisper large-v3-turbo с закреплённым языком: украинский не сползает в русский, термины пишутся правильно. Нужен файл модели turbo; если Mac тормозит на созвоне — выключите второй переключатель.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Toggle("Облачное распознавание речи на канале вопросов (Deepgram / Speechmatics / Groq Whisper)", isOn: $model.settings.cloudSTTEnabled)
             Toggle("Подсказывать распознаванию формулировки из базы вопросов", isOn: $model.settings.recognitionPromptFromBank)
-                .disabled(model.settings.recognitionBackend == .parakeet)
-            Text("Для Whisper, экспериментально: на сжатом звуке помогает одним фразам и мешает другим.")
+            Text("Передаёт предметные термины и лексику вашего профиля (кириллица + английские IT-термины) в облачное и локальное распознавание.")
                 .font(.footnote).foregroundStyle(.secondary)
             VStack(alignment: .leading) {
                 Text("Пауза конца вопроса T: \(model.settings.pauseThresholdMs) мс")

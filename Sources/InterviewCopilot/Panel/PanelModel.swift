@@ -72,6 +72,15 @@ final class PanelModel {
         self.partial = partial
     }
 
+    /// Непрерывная живая строка собеседника (как в ParakeetAI, COPILOT-27 R-11): предыдущие слова не исчезают, когда начинается следующая фраза.
+    var tickerText: String {
+        var chunks = lines.filter { $0.filtered == nil }.map(\.text)
+        if let partial, !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            chunks.append(partial)
+        }
+        return chunks.joined(separator: "  ·  ")
+    }
+
     // Задача со скриншота (COPILOT-09 R-15): миниатюры снимков; голосовые уточнения относятся к ней.
     var taskImages: [Data] = []
     var taskSolved = false
@@ -161,6 +170,7 @@ final class PanelModel {
     var onZoom: ((Int) -> Void)?
     var onNextScreen: (() -> Void)?
     var onToggleCollapse: (() -> Void)?
+    var onHidePanel: (() -> Void)?
     var onTogglePrivate: (() -> Void)?
     var onCheckVisibility: (() -> Void)?
     var onOwnerAnswer: (() -> Void)?

@@ -46,3 +46,15 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md).
 - Tests: updated `AnswerStyleTests.swift`, `OutputSanityGuardTests.swift`, `PromptBuilderTests.swift`, `QuestionBoundsPromptTests.swift`, `ExamScenarioChecksTests.swift`, `ExamFollowUpTests.swift`, `LLMTests.swift`, `MultiKeyTests.swift`, and `SettingsStoreTests.swift`.
 - Checks: 157/157 targeted prompt/guard/chain tests PASS; `scripts/run-evals.sh memory exam-followup materials` PASS.
 - Next: P-06 (ParakeetAI overlay layout, continuous horizontal live transcript ticker, status/auto-answer toggle bar, and Cloud STT Keys settings UI).
+
+## P-06 — ParakeetAI overlay layout, continuous live transcript ticker & Cloud STT Settings UI (2026-12-07; base commit 603f491)
+- `AppModel.swift`, `KeysSettingsView.swift`, `OtherSettingsViews.swift`, `App.swift`:
+  - Added Keychain-backed STT key management (`hasSTTKey`, `sttKeyStatus`, `checkingSTT`, `extraSTTSlots`, `saveSTTKey`, `addExtraSTTKey`, `deleteSTTKey`, `checkSTTKey`) with automatic live reload of `CloudStreamingSession` / `GroqWhisperRecognizer` (`onSTTKeysChange`).
+  - Added the `Облачное распознавание речи (STT)` section in `Settings → Keys` (with `cloudSTTEnabled`, automatic Groq Cloud Whisper status badge, and Deepgram Nova-3 / Speechmatics multi-key rows), plus `Groq (запасная)` in `Settings → Models` and enabled profile vocabulary toggle across all backends in `Settings → Audio`.
+- `PanelView.swift`, `PanelModel.swift`, `Modes.swift`, `UISnapshots.swift`:
+  - Redesigned the overlay to match ParakeetAI: compact header with active STT badge (`Deepgram` / `Speechmatics` / `Groq Cloud` / `Local`), 1-click Audio Source (`Звонок` / `Микрофон` / `Весь Mac`) and `UK / RU / EN` language switchers (both on `NoSessionView` and during live sessions), `⌘B` hide button, and removal of the redundant `«Слышу: …»` line.
+  - Replaced the disappearing single-phrase view with a continuous horizontal auto-scrolling live transcript ticker (`PanelModel.tickerText` + `ScrollView(.horizontal)` anchored to `.trailing`, expandable into clickable `PhraseRow` sentences).
+  - Replaced passive `DetectionChip` with interactive `StatusAndAutoBar` (`• Автоответ Вкл` / `• Автоответ Выкл` / `⟳ Готовлю ответ…` / `• Вопрос найден` 1-click toggle + `Очистить ⌘R`).
+- `Resources/en.lproj/Localizable.strings`: added English translations for all 27 new UI keys.
+- Checks: `scripts/check-localization.sh` PASS (0 missing, 0 format mismatches); `LocalizationTests|OverlayTests` PASS.
+- Next: P-07 (documentation updates, full verification suite, signed `dist/InterviewCopilot.app` build, UI snapshot check).

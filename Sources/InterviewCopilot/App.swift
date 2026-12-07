@@ -191,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applySettings(force: true)
 
         model.onChange = { [weak self] in self?.settingsChanged() }
+        model.onSTTKeysChange = { [weak self] in self?.listening.cloudSTTSettingsChanged() }
         listening.onChange = { [weak self] in self?.refreshUI() }
         listening.onLevels = { [weak self] in
             guard let self, self.liveSession.isActive, self.panel.isVisible else { return }
@@ -1018,6 +1019,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.panel.setCollapsed(!self.panelModel.collapsed)
         }
+        panelModel.onHidePanel = { [weak self] in self?.togglePanel() }
         panelModel.onTogglePrivate = { [weak self] in
             guard let self else { return }
             self.model.settings.panelHiddenFromCapture.toggle()

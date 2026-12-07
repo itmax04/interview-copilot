@@ -22,6 +22,7 @@ enum UISnapshots {
         try? secrets.set("synthetic-key-0000", for: .groq)
         try? secrets.set("synthetic-key-0000", for: .gemini)
         try? secrets.set("synthetic-key-0001", for: .groq, slot: 2)   // второй ключ Groq — строка «Ключ 2»
+        try? secrets.setSTT("synthetic-stt-0000", for: .deepgram)
         let model = AppModel(settingsStore: SettingsStore(defaults: UserDefaults(suiteName: suite)!), secrets: secrets)
         model.settings.onboardingCompleted = true
         let listening = ListeningController(model: model)
@@ -453,7 +454,7 @@ enum UISnapshots {
         }
         func session(_ m: PanelModel) {
             listening(m); m.state = .listening; m.sessionActive = true; m.sessionTimer = "12:40"
-            m.micLevel = -32; m.callLevel = -24
+            m.micLevel = -32; m.callLevel = -24; m.activeSTTBadge = "Deepgram"
         }
         @discardableResult
         func answer(_ m: PanelModel, _ q: String, _ text: String, source: String, latency: Double) -> (entry: Int, version: Int) {
