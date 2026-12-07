@@ -191,52 +191,254 @@ public enum QuestionBankWriter {
     }
 }
 
-/// Подсказка для распознавания речи из базы, материалов и текстов профиля: формулировки вопросов, предметные термины
-/// на нужном языке (кириллица) и технические IT-термины (латиница), не длиннее `limit` символов.
+/// Живой словарь текущей сессии (COPILOT-28 R-04): хранит предмет/дисциплину звонка и последние чисто восстановленные темы вопросов,
+/// чтобы облачный и локальный STT на лету подхватывал новые разделы (например, переход от материального права к процессуальному).
+public final class LiveSessionVocabulary: @unchecked Sendable {
+    private let lock = NSLock()
+    private var subject: String = ""
+    private var topics: [String] = []
+    public static let maxTopics = 14
+
+    public init() {}
+
+    public func reset(subject: String = "") {
+        let clean = Self.cleanPhrase(subject)
+        lock.withLock {
+            self.subject = clean
+            self.topics.removeAll()
+        }
+    }
+
+    public func setSubject(_ subject: String) {
+        let clean = Self.cleanPhrase(subject)
+        lock.withLock { self.subject = clean }
+    }
+
+    public func recordTopic(_ rawTopic: String) {
+        let clean = Self.cleanPhrase(rawTopic)
+        guard clean.count >= 3 else { return }
+        let clipped = clean.count > 90 ? String(clean.prefix(90)).trimmingCharacters(in: .whitespacesAndNewlines) : clean
+        let lower = clipped.lowercased()
+        lock.withLock {
+            topics.removeAll { $0.lowercased() == lower }
+            topics.append(clipped)
+            if topics.count > Self.maxTopics {
+                topics.removeFirst(topics.count - Self.maxTopics)
+            }
+        }
+    }
+
+    public func snapshot() -> (subject: String, recentTopics: [String]) {
+        lock.withLock { (subject, topics) }
+    }
+
+    private static func cleanPhrase(_ s: String) -> String {
+        s.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// Подсказка для распознавания речи из базы, материалов, предмета сессии и живых тем разговора: предметные термины
+/// на нужном языке (кириллица) и технические IT-термины (латиница), не длиннее `limit` символов (COPILOT-28 R-04).
 public enum RecognitionVocabulary {
-    public static func prompt(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
-                              language: String, limit: Int = 400) -> String {
+    private static let conversationalStopwords: Set<String> = [
+        "розкажіть", "будь", "ласка", "знаєте", "таке", "такі", "бувають", "охарактеризуйте", "поясніть", "назвіть",
+        "який", "яких", "якою", "якої", "яким", "які", "чого", "чому", "коли", "можна", "треба", "між", "про", "для",
+        "расскажите", "пожалуйста", "знаете", "такое", "бывают", "объясните", "назовите", "какой", "какие", "каких",
+        "между", "этого", "этом", "також", "также", "можуть", "могут", "може", "может", "бути", "быть", "інших", "інші",
+        "tell", "about", "yourself", "what", "which", "explain", "describe", "how", "does", "work", "works", "difference",
+    ]
+
+    public static func prompt(cards: [BankCard],
+                              materials: [String] = [],
+                              extraTexts: [String] = [],
+                              sessionSubject: String = "",
+                              recentTopics: [String] = [],
+                              language: String,
+                              limit: Int = 800) -> String {
         func lang(_ q: String) -> String {
             if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
             if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }
             return "en"
         }
-        var out = ""
+        let cleanSubject = sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTopics = recentTopics.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+
+        var matchedQuestions: [String] = []
         for card in cards {
-            for q in card.questions where lang(q) == language {
+            if let q = card.questions.first(where: { lang($0) == language }) ?? card.questions.first {
+                if lang(q) == language { matchedQuestions.append(q) }
+            }
+        }
+
+        // Компактные банки (≤ 4 карточек без темы/сессии) или узкий лимит — сохраняем полные формулировки вопросов.
+        if cleanSubject.isEmpty && cleanTopics.isEmpty && (matchedQuestions.count <= 4 || limit <= 120) {
+            var out = ""
+            for q in matchedQuestions {
                 let next = out.isEmpty ? q : out + " " + q
                 if next.count > limit { return out }
                 out = next
-                break // по одной формулировке на карточку — шире словарь
+            }
+            let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60)
+            for term in terms {
+                if out.localizedCaseInsensitiveContains(term) { continue }
+                let next = out.isEmpty ? term : out + ", " + term
+                if next.count > limit { break }
+                out = next
+            }
+            return out
+        }
+
+        // Полноразмерный банк (до 90+ карточек) и/или активный предмет сессии:
+        // 1) предмет сессии и последние восстановленные темы (в начале промпта),
+        // 2) уникальные редкие предметные термины со ВСЕХ карточек банка (без обрезки на 4-й карточке),
+        // 3) ключевые термины из конспектов/материалов и латинские технические термины.
+        var out = ""
+        var seen = Set<String>()
+        func appendItem(_ raw: String) -> Bool {
+            let item = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !item.isEmpty else { return true }
+            let lower = item.lowercased()
+            if seen.contains(lower) || out.localizedCaseInsensitiveContains(item) { return true }
+            let next = out.isEmpty ? item : out + ", " + item
+            if next.count > limit { return false }
+            out = next
+            seen.insert(lower)
+            for tok in tokenizeDomainWords(item, language: language) { seen.insert(tok.lowercased()) }
+            return true
+        }
+
+        if !cleanSubject.isEmpty {
+            let clipped = cleanSubject.count > min(140, limit) ? String(cleanSubject.prefix(min(140, limit))) : cleanSubject
+            _ = appendItem(clipped)
+        }
+        for topic in cleanTopics.reversed().prefix(8) {
+            let clipped = topic.count > 80 ? String(topic.prefix(80)) : topic
+            if !appendItem(clipped) { break }
+        }
+
+        // Собираем предметные слова по каждой карточке и их документную частоту (df), чтобы сначала гарантированно
+        // взять редкие сигнатурные термины из КАЖДОЙ карточки от #1 до #N (например, карточка №85 из 90).
+        var perCardWords: [[String]] = []
+        var docFreq: [String: Int] = [:]
+        for card in cards {
+            let sourceQuestions = card.questions.filter { lang($0) == language }
+            let texts = sourceQuestions.isEmpty ? card.questions : sourceQuestions
+            let answerLead = String(card.answer.prefix(160))
+            var cardUnique: [String] = []
+            var cardSeen = Set<String>()
+            for t in texts + [answerLead] {
+                for w in tokenizeDomainWords(t, language: language) {
+                    let k = w.lowercased()
+                    if cardSeen.insert(k).inserted {
+                        cardUnique.append(w)
+                        docFreq[k, default: 0] += 1
+                    }
+                }
+            }
+            if !cardUnique.isEmpty { perCardWords.append(cardUnique) }
+        }
+        // Сортируем слова внутри каждой карточки: самые редкие в банке и самые длинные (термины) — первыми.
+        let rankedPerCard: [[String]] = perCardWords.map { words in
+            words.sorted { a, b in
+                let dfa = docFreq[a.lowercased(), default: 99]
+                let dfb = docFreq[b.lowercased(), default: 99]
+                if dfa != dfb { return dfa < dfb }
+                return a.count > b.count
             }
         }
-        let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60)
-        for term in terms {
-            if out.localizedCaseInsensitiveContains(term) { continue }
-            let next = out.isEmpty ? term : out + ", " + term
-            if next.count > limit { break }
-            out = next
+        // Раунд-робин по всем карточкам (проход 1 — по 1 сигнатурному термину с каждой карточки, проход 2 — по второму и т.д.).
+        var stopped = false
+        for pass in 0..<4 where !stopped {
+            var addedInPass = false
+            for words in rankedPerCard {
+                guard pass < words.count else { continue }
+                // Ищем следующее ещё не добавленное слово этой карточки.
+                if let candidate = words.dropFirst(pass).first(where: { !seen.contains($0.lowercased()) }) {
+                    addedInPass = true
+                    if !appendItem(candidate) { stopped = true; break }
+                }
+            }
+            if !addedInPass { break }
+        }
+
+        if !stopped {
+            let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts,
+                                 sessionSubject: cleanSubject, recentTopics: cleanTopics,
+                                 language: language, maxCount: 90)
+            for term in terms {
+                if !appendItem(term) { break }
+            }
         }
         return out
     }
 
+    private static func tokenizeDomainWords(_ text: String, language: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        func flush() {
+            defer { current = "" }
+            let trimmed = current.trimmingCharacters(in: CharacterSet(charactersIn: "-–—"))
+            guard trimmed.count >= 4, trimmed.count <= 34 else { return }
+            let lower = trimmed.lowercased()
+            guard !conversationalStopwords.contains(lower) else { return }
+            if language == "en" {
+                guard lower.unicodeScalars.allSatisfy({ ($0.value >= 0x61 && $0.value <= 0x7A) || $0 == "-" }) else { return }
+            } else {
+                let hasCyr = lower.unicodeScalars.contains(where: { $0.value >= 0x0400 && $0.value <= 0x04FF })
+                let hasLat = lower.unicodeScalars.allSatisfy({ ($0.value >= 0x61 && $0.value <= 0x7A) || $0 == "-" })
+                guard hasCyr || hasLat else { return }
+            }
+            result.append(trimmed)
+        }
+        for ch in text {
+            if ch.isLetter || ch == "-" {
+                current.append(ch)
+            } else if !current.isEmpty {
+                flush()
+            }
+        }
+        if !current.isEmpty { flush() }
+        return result
+    }
+
     /// Список ключевых терминов профиля (для Deepgram `keyterm`, Speechmatics `additional_vocab` и Whisper `initial_prompt`).
     public static func keywords(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
+                                sessionSubject: String = "", recentTopics: [String] = [],
                                 language: String, maxCount: Int = 60) -> [String] {
         var combined: [String] = []
         var seen = Set<String>()
         func appendUnique(_ term: String) {
             let clean = term.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard clean.count >= 2, clean.count <= 40 else { return }
+            guard clean.count >= 2, clean.count <= 45 else { return }
             let key = clean.lowercased()
             if seen.insert(key).inserted { combined.append(clean) }
         }
-        let allSources = extraTexts + materials + cards.flatMap { $0.questions + [$0.answer] }
+        if !sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            appendUnique(sessionSubject)
+            for w in tokenizeDomainWords(sessionSubject, language: language) { appendUnique(w) }
+        }
+        for topic in recentTopics.reversed().prefix(8) {
+            appendUnique(topic)
+            for w in tokenizeDomainWords(topic, language: language) { appendUnique(w) }
+        }
+        var allSources: [String] = [sessionSubject]
+        allSources.append(contentsOf: recentTopics)
+        allSources.append(contentsOf: extraTexts)
+        allSources.append(contentsOf: materials)
+        for card in cards {
+            allSources.append(contentsOf: card.questions)
+            allSources.append(card.answer)
+        }
         let asciiPrompt = VocabularyPrompt.build(texts: allSources)
         if !asciiPrompt.isEmpty {
             for item in asciiPrompt.components(separatedBy: ", ") { appendUnique(item) }
         }
-        for term in topMaterialTerms(materials: materials + extraTexts, language: language, maxTerms: maxCount) {
+        var matSources: [String] = []
+        matSources.append(contentsOf: materials)
+        matSources.append(contentsOf: extraTexts)
+        for term in topMaterialTerms(materials: matSources, language: language, maxTerms: maxCount) {
             appendUnique(term)
             if combined.count >= maxCount { break }
         }

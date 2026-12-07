@@ -163,6 +163,15 @@ final class PanelController {
         panel.setFrame(frame, display: true)
     }
 
+    /// Вне сессии оверлей разрешает ввод в поле «Предмет или тема» (при `becomesKeyOnlyIfNeeded = true` кнопки фокус не забирают);
+    /// во время живой сессии клавиатура разрешена строго только при открытом чате (AC-09).
+    func setInSession(_ active: Bool) {
+        panel.inSession = active
+        if active, !panel.allowsKey {
+            panel.resignKey()
+        }
+    }
+
     /// Чат: на время ввода панель принимает клавиатуру (не активируя приложение — звонок остаётся активным).
     func setChatFocus(_ on: Bool) {
         panel.allowsKey = on
@@ -208,8 +217,9 @@ final class PanelController {
 
 /// Панель, которая не становится главным окном и не активирует приложение.
 final class CopilotPanel: NSPanel {
-    /// Клавиатура — только пока открыт чат (COPILOT-09 R-10); иначе панель не забирает фокус у звонка (AC-09).
+    /// Клавиатура в живой сессии — только пока открыт чат (COPILOT-09 R-10); вне сессии разрешён фокус поля темы (при `becomesKeyOnlyIfNeeded`).
     var allowsKey = false
+    var inSession = false
     override var canBecomeMain: Bool { false }
-    override var canBecomeKey: Bool { allowsKey }
+    override var canBecomeKey: Bool { allowsKey || !inSession }
 }

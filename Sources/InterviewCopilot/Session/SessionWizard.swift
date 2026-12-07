@@ -425,6 +425,10 @@ struct SessionWizardView: View {
                     Text("Из профиля берутся инструкции и материалы; резюме и вопросы — нет.").font(.system(size: 11)).foregroundStyle(IC.secondary)
                 }
             }
+            field("Предмет или тема") {
+                TextField("Например: Цивільне право та процес / System Design", text: $state.config.subject)
+                    .textFieldStyle(.roundedBorder)
+            }
             if state.config.type == .interview {
                 if state.showJobLink || !state.jobLink.isEmpty {
                     field("Ссылка на вакансию") {

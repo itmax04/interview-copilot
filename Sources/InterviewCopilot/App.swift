@@ -537,11 +537,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let materials = bank.materialTexts
         let profile = bank.profile
         let extra = [profile.job, profile.resume, profile.stories]
+        let vocab = sessionVocabulary
         listening.setRecognitionPrompt { language in
-            RecognitionVocabulary.prompt(cards: cards, materials: materials, extraTexts: extra, language: language)
+            let snap = vocab.snapshot()
+            return RecognitionVocabulary.prompt(cards: cards, materials: materials, extraTexts: extra,
+                                                sessionSubject: snap.subject, recentTopics: snap.recentTopics,
+                                                language: language)
         }
         listening.setRecognitionKeywords { language in
-            RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra, language: language)
+            let snap = vocab.snapshot()
+            return RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra,
+                                                  sessionSubject: snap.subject, recentTopics: snap.recentTopics,
+                                                  language: language)
         }
     }
 
@@ -696,6 +703,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Память интервью (COPILOT-06)
 
     let memory = InterviewMemory()
+    let sessionVocabulary = LiveSessionVocabulary()
 
     private func saveMemory() {
         sessions.updateExchanges(memory.all)
@@ -725,6 +733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var config = wizard.defaultConfig()
         config.type = type
         config.profileID = profileID ?? bank.activeID
+        config.subject = panelModel.quickSubject.trimmingCharacters(in: .whitespacesAndNewlines)
         config.language = model.settings.language
         config.saveTranscript = true
         workspaceModel.quickSessionType = type
@@ -747,6 +756,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.settings.useProfile = c.type == .interview || c.type == .mock || c.type == .exam
         if model.settings.language != c.language { model.settings.language = c.language }
         model.settings.lastSessionConfig = c.defaultsForNext()
+        panelModel.quickSubject = c.subject
+        sessionVocabulary.reset(subject: c.subject)
+        updateRecognitionPrompt()
+        panel.setInSession(true)
         listening.sessionStartedAt = Date()
         listening.resetOwnerMic()
         resetVoiceClarify()
@@ -788,6 +801,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.sessionHotkeysFailed = []
         answers.clearTask()
         if panelModel.chatOpen { panelModel.chatOpen = false; panel.setChatFocus(false) }
+        panel.setInSession(false)
         panelModel.detection = panelModel.detection.next(on: .reset)
         turns.stop()
         answers.cancel()
@@ -954,6 +968,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let quickType: SessionType = (initialType == .mock) ? .interview : initialType
         workspaceModel.quickSessionType = quickType
         panelModel.quickSessionType = quickType
+        panelModel.quickSubject = model.settings.lastSessionConfig?.subject ?? ""
         panelModel.quickProfileID = bank.activeID ?? bank.profiles.first?.id ?? ""
         wizard.onTestCall = { [weak self] in self?.handle(MenuAction.practice) }
         workspaceModel.onQuickStart = { [weak self] type, profileID in self?.quickStartSession(type: type, profileID: profileID) }

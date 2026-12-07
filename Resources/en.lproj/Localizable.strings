@@ -1127,3 +1127,6 @@
 "Автоответ Выкл · %@" = "Auto Answer Off · %@";
 "Deepgram Nova-3 (STT) — потоковый WebSocket, console.deepgram.com" = "Deepgram Nova-3 (STT) — streaming WebSocket, console.deepgram.com";
 "Speechmatics (STT) — потоковый WebSocket, portal.speechmatics.com" = "Speechmatics (STT) — streaming WebSocket, portal.speechmatics.com";
+"Предмет или тема (необязательно)" = "Subject or topic (optional)";
+"Предмет или тема" = "Subject or topic";
+"Например: Цивільне право та процес / System Design" = "E.g. Civil Law & Procedure / System Design";

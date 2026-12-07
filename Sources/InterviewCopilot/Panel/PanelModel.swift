@@ -151,6 +151,7 @@ final class PanelModel {
     /// Быстрый старт в 1 клик без 3-шагового мастера: сразу слушает любой звонок на Mac + микрофон.
     var quickSessionType: SessionType = .interview
     var quickProfileID: String = ""
+    var quickSubject: String = ""
     var quickProfiles: [ProfileInfo] = []
     var onQuickStart: ((SessionType, String?) -> Void)?
     var onEndSession: (() -> Void)?

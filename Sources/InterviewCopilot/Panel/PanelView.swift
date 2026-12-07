@@ -503,7 +503,7 @@ private struct OverlayMenu: View {
 // MARK: Без сессии
 
 private struct NoSessionView: View {
-    let model: PanelModel
+    @Bindable var model: PanelModel
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let app = model.callDetected {
@@ -578,6 +578,17 @@ private struct NoSessionView: View {
                 QuickLanguageMenu(model: model)
                 Spacer(minLength: 0)
             }
+            HStack(spacing: 7) {
+                Image(systemName: "tag")
+                    .font(.system(size: max(10, model.fontSize - 3)))
+                    .foregroundStyle(ICDark.secondary)
+                TextField("Предмет или тема (необязательно)", text: $model.quickSubject)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: max(11, model.fontSize - 2)))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
             HStack(spacing: 8) {
                 Button { model.onQuickStart?(model.quickSessionType, model.quickProfileID.isEmpty ? nil : model.quickProfileID) } label: {
                     HStack(spacing: 8) {
