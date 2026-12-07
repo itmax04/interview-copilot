@@ -9,12 +9,11 @@ struct UnderstoodLineTests {
                                   profile: nil, redactPII: false)
     }
 
-    @Test("The hint prompt requires the question line, forbids correction and invention")
-    func hintRequiresLine() {
+    @Test("Default hint prompt uses ParakeetAI bold heading format without «❓» line")
+    func hintOmitsUnderstoodLineByDefault() {
         let s = hint().system
-        #expect(s.contains("the first line is \"❓ \""))
-        #expect(s.contains("do not correct the wording"))
-        #expect(s.contains("without the \"❓\" line"))
+        #expect(!s.contains("❓"))
+        #expect(s.contains("short **bold** topic or question heading"))
     }
 
     @Test("The strong-model path and the screenshot (coding) path are unchanged")
@@ -80,12 +79,13 @@ struct UnderstoodLineTests {
         #expect(UnderstoodLine.state("**❓**\nДеталі") == "malformed")
     }
 
-    @Test("The prompt bans topics from earlier turns or the profile in the line; the experience 'Yes' follows the line")
+    @Test("Explicit understoodLine opt-in still bans earlier topics; default hint keeps compact focus rule")
     func promptRules() {
         let s = hint().system
-        #expect(s.contains("never bring into it a topic, project"))
-        let withProfile = PromptBuilder.system(profile: Profile(name: "p"), redactPII: false, understoodLine: true)
-        #expect(withProfile.contains("Begin the first line of the answer itself (after the"))
+        #expect(s.contains("Answer only what the speaker actually asks or requests"))
+        let optIn = PromptBuilder.system(profile: Profile(name: "p"), redactPII: false, understoodLine: true)
+        #expect(optIn.contains("never bring into it a topic, project"))
+        #expect(optIn.contains("Begin the first line of the answer itself (after the"))
     }
 
     @Test("Eval helpers look at the answer, not at the understood line")
@@ -111,21 +111,38 @@ struct ExamAnswerPromptTests {
         #expect(interview.contains("used as a guide") && interview.contains("expand"))
     }
 
-    @Test func exampleRuleOnlyInExamAC02() {
+    @Test func defaultExamOmitsMandatoryExampleFooterWhileKeepingSafetyRules() {
         let exam = system(.exam)
-        #expect(exam.contains("«**Приклад:**»") && exam.contains("«**Пример:**»") && exam.contains("«**Example:**»"))
+        #expect(!exam.contains("Example line (COPILOT-24 R-03)"))
         #expect(exam.contains("⚠️") && exam.contains(PromptBuilder.noAnswerMarker))
         #expect(!system(.mock).contains("**Приклад:**"))
         #expect(!system(.regular).contains("**Приклад:**"))
+        #expect(PromptBuilder.examQuickRefinements["Пример"]!.contains("**Приклад:**"))
     }
 
-    @Test func examHintHasRoomForTheExampleAC02() {
+    @Test func examHintUsesStandardTokenBudgetAndCapsOversizedContext() {
         func tokens(_ t: SessionType) -> Int {
             PromptBuilder.hintRequest(question: "Що таке позовна давність?", transcript: [], cards: [], baseCard: nil, profile: nil,
                                       redactPII: true, session: SessionPrompt(type: t)).maxTokens
         }
-        #expect(tokens(.exam) >= 600)
+        #expect(tokens(.exam) == AnswerStyle.standard.maxTokens)
         #expect(tokens(.mock) == AnswerStyle.standard.maxTokens)
+
+        // Даже при огромном резюме и 5 больших материалах суммарный размер промпта укладывается в ~1 800 токенов Groq TPM.
+        let hugeProfile = Profile(name: "Big", resume: String(repeating: "SwiftUI PostgreSQL ", count: 300),
+                                  job: String(repeating: "Senior iOS ", count: 300),
+                                  stories: String(repeating: "Payments migration ", count: 250))
+        let bigMaterials = (1...5).map {
+            MaterialHit(source: "doc\($0).md", text: String(repeating: "Цивільне право регулює відносини. ", count: 40), score: 0.8)
+        }
+        let req = PromptBuilder.hintRequest(question: "Позовна давність.", transcript: (1...8).map { "Репліка \($0) " + String(repeating: "слово ", count: 50) },
+                                            cards: [], baseCard: nil, profile: hugeProfile, redactPII: true, materials: bigMaterials)
+        let totalChars = req.system.count + req.messages[0].text.count
+        #expect(totalChars < 13_500)
+        // Обычный ход без гигантского резюме укладывается в ~1 800 токенов (~4,5 симв./токен в английских правилах).
+        let typical = PromptBuilder.hintRequest(question: "Що таке позовна давність?", transcript: ["Добрий день", "Білет 4"],
+                                                cards: [], baseCard: nil, profile: PromptScenarios.sampleProfile, redactPII: true)
+        #expect(typical.system.count + typical.messages[0].text.count < 8_600)
     }
 
     @Test func quickRefinementByTypeAC04() {

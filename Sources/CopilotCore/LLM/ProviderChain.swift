@@ -112,9 +112,9 @@ public struct ProviderChain: Sendable {
     /// Параллельный запуск (R-36): если текущая попытка молчит `hedgeAfter` с, следующая стартует, не дожидаясь таймаута;
     /// показывается та, что первой прислала текст. nil или 0 — строго по очереди.
     public var hedgeAfter: Double?
-    /// Последний шанс (COPILOT-11): когда все попытки отказали, цепочка не сдается, а ждет сброс ближайшего лимита ключа
-    /// не дольше `lastResortMaxWait` с и пробует еще раз с терпеливым таймаутом `lastResortTimeout`. Нужна `health`.
-    public var lastResortMaxWait: Double = 25
+    /// Последний шанс (COPILOT-11, COPILOT-27 R-10): когда все попытки отказали, цепочка ждет сброс ближайшего лимита ключа
+    /// не дольше `lastResortMaxWait` с (4 с вместо прежних 25 с, чтобы карточка не зависала на звонке). Нужна `health`.
+    public var lastResortMaxWait: Double = 4
     public var lastResortTimeout: Double { max(firstTokenTimeout * 3, 12) }
 
     public init(steps: [Step], firstTokenTimeout: Double = 4, health: ProviderHealth? = nil, hedgeAfter: Double? = nil) {
@@ -358,6 +358,14 @@ public enum ChainFactory {
             for k in keys {
                 steps.append(ProviderChain.Step(provider: provider, model: settings.modelIDs.effective(p), key: k.key, keySlot: k.slot,
                                                 minFirstTokenTimeout: floor))
+            }
+            // Запасная модель Groq со своим отдельным лимитом TPM на том же бесплатном ключе (COPILOT-27 R-10).
+            let groqBackup = settings.modelIDs.groqBackup.trimmingCharacters(in: .whitespacesAndNewlines)
+            if p == .groq, !groqBackup.isEmpty, groqBackup != settings.modelIDs.effective(.groq) {
+                for k in keys {
+                    steps.append(ProviderChain.Step(provider: provider, model: groqBackup, key: k.key, keySlot: k.slot,
+                                                    minFirstTokenTimeout: floor))
+                }
             }
             // Запасная модель Gemini сразу после основной: при перегрузке основной ответ всё равно бесплатный.
             let backup = settings.modelIDs.geminiBackup.trimmingCharacters(in: .whitespaces)

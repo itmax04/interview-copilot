@@ -51,8 +51,8 @@ public struct AnswerStyle: Codable, Equatable, Hashable, Sendable {
         var bulletRange: String {
             switch self {
             case .short: "2–3"
-            case .balanced: "2–5"
-            case .detailed: "3–7"
+            case .balanced: "3–5"
+            case .detailed: "4–7"
             }
         }
     }
@@ -92,15 +92,9 @@ public struct AnswerStyle: Codable, Equatable, Hashable, Sendable {
         var rule: String
         switch format {
         case .scriptAndBullets:
-            rule = "- First line: \(subject) in one short sentence in **bold**, so the speaker can start at once. "
-                + "Then \(length.bulletRange) short bullet points with details, at most \(words) words in total. No preamble, no headings."
-            if self == .standard {
-                rule = subject == "the core answer"
-                    ? "- First line: the core answer in one short sentence in **bold**, so the candidate can start speaking at once. "
-                        + "Then 2–5 short bullet points with details, at most 80 words in total. No preamble, no headings."
-                    : "- First line: \(subject) in one short sentence in **bold**. Then 2–5 short bullet points with details, "
-                        + "arguments or numbers, at most 80 words in total. No preamble, no headings."
-            }
+            rule = "- First line: a short **bold** topic or question heading (3–8 words, wrapped in **...**). "
+                + "Second line: \(subject) in one short introductory sentence so the speaker can start talking at once. "
+                + "Then \(length.bulletRange) short bullet points with key facts or details, at most \(words) words in total. No preamble."
         case .bullets:
             rule = "- Only \(length.bulletRange) short bullet points, each line starting with \"- \"; the first bullet is \(subject) "
                 + "in **bold**. At most \(words) words in total. No paragraph of prose, no preamble, no headings."

@@ -98,19 +98,18 @@ struct OutputSanityGuardTests {
 struct OutputSanityGuardKindTests {
     private let noUnderstood = "**Приклад:** позов подає позивач.\n- Це нове формулювання відповіді без службової рядка, достатньої довжини."
 
-    @Test func refineDoesNotRequireUnderstoodLineOthersDo() {
-        #expect(OutputSanityGuard.config(for: .refine, expectedLanguage: "uk").requireUnderstoodLine == false)
-        for kind in [OutputSanityGuard.GenerationKind.hint, .draft, .clarify] {
-            #expect(OutputSanityGuard.config(for: kind, expectedLanguage: "uk").requireUnderstoodLine)
+    @Test func allKindsDisableUnderstoodLineInParakeetFormat() {
+        for kind in [OutputSanityGuard.GenerationKind.hint, .draft, .clarify, .refine] {
+            #expect(OutputSanityGuard.config(for: kind, expectedLanguage: "uk").requireUnderstoodLine == false)
         }
         #expect(OutputSanityGuard.config(for: .refine, expectedLanguage: "uk").expectedLanguage == "uk")
     }
 
-    @Test func answerWithoutUnderstoodLinePassesRefineButNotHint() {
+    @Test func answerWithoutUnderstoodLinePassesBothHintAndRefine() {
         let refine = OutputSanityGuard(config: OutputSanityGuard.config(for: .refine, expectedLanguage: "uk"))
         let hint = OutputSanityGuard(config: OutputSanityGuard.config(for: .hint, expectedLanguage: "uk"))
         #expect(refine.check(noUnderstood, isFinal: true) == nil)
-        #expect(hint.check(noUnderstood, isFinal: true) == .missingUnderstoodLine)
+        #expect(hint.check(noUnderstood, isFinal: true) == nil)
     }
 
     @Test func refineStillRejectsBrokenOutput() {

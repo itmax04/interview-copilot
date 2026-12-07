@@ -36,3 +36,13 @@ Spec: [spec.md](spec.md) · Plan: [plan.md](plan.md).
 - Tests: updated `ManualDefaultTests.swift`, `TurnDetectorManualTests.swift`, `SessionTests.swift`, and `OverlayTests.swift`.
 - Checks: `swift test --filter "ManualDefaultTests|TurnDetectorTests|TurnGlueTests|HotkeyTests|AudioSourceResolverTests|OverlayTests|SettingsStoreTests|SessionTests|SessionLifecycleAuditTests|OwnerMicToggleTests"` PASS (131/131 tests); `scripts/run-evals.sh turn turn-glue turn-manual` PASS (`premature=0`, `missed=0`).
 - Next: P-05 (compact Groq prompt, topics without `?`, ParakeetAI answer card format, Groq multi-model turbo chain).
+
+## P-05 — Compact Groq prompt, topics without `?`, ParakeetAI answer card format & multi-model Groq turbo chain (2026-12-07; base commit 5d27c53)
+- `PromptBuilder.swift`, `AnswerStyle.swift`, `OutputSanityGuard.swift`, `PromptScenarios.swift`:
+  - Generalized `topicQuestionRule` across all modes (`interview`, `mock`, `exam`, `regular`) so standalone topic names/ticket titles without `?` and slightly garbled STT topics are answered rather than returning `—`.
+  - Switched default ParakeetAI answer card format (`AnswerStyle.standard` / `PromptBuilder.hintRequest`) to `**Bold Topic/Question Heading**` → 1 short introductory sentence → `3–5` concise bullet points, disabling the `❓` understood-line marker (`understoodLine: false`, `OutputSanityGuard.requireUnderstoodLine = false`, `earlyBufferChars = 45`) and removing mandatory `**Приклад:**` footers from default exam answers (kept on the `Пример` chip).
+  - Trimmed prompt prose and capped `<profile>`, `<cards>`, `<materials>`, `<transcript>`, `<interview_history>`, and `<earlier_in_interview>` sizes (`PromptBuilder.clipped`) to fit Groq Free-Tier ~1 800-token TPM budgets.
+- `AppSettings.swift`, `ProviderChain.swift` (`ChainFactory`): added `ModelIDs.groqBackup = "llama-3.3-70b-versatile"` per Groq key slot, set `speculativeAnswers = false` and `hedgeAfter = 1.2` (`schemaVersion = 8` migration), and tightened `ProviderChain.lastResortMaxWait` from `25` s to `4` s.
+- Tests: updated `AnswerStyleTests.swift`, `OutputSanityGuardTests.swift`, `PromptBuilderTests.swift`, `QuestionBoundsPromptTests.swift`, `ExamScenarioChecksTests.swift`, `ExamFollowUpTests.swift`, `LLMTests.swift`, `MultiKeyTests.swift`, and `SettingsStoreTests.swift`.
+- Checks: 157/157 targeted prompt/guard/chain tests PASS; `scripts/run-evals.sh memory exam-followup materials` PASS.
+- Next: P-06 (ParakeetAI overlay layout, continuous horizontal live transcript ticker, status/auto-answer toggle bar, and Cloud STT Keys settings UI).

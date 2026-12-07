@@ -57,13 +57,15 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     public var anthropic = "claude-sonnet-5-5"
     /// Groq: gpt-oss-120b — бесплатный тариф 1000 запросов в день (console.groq.com/docs/rate-limits, 2026-10-23).
     public var groq = "openai/gpt-oss-120b"
+    /// Запасная модель Groq со своей отдельной корзиной TPM на бесплатном ключе (COPILOT-27 R-10); пусто — выключено.
+    public var groqBackup = "llama-3.3-70b-versatile"
     public var cerebras = "gpt-oss-120b"
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, cerebras, custom }
+    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -73,6 +75,7 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         deepseek = (try? c.decodeIfPresent(String.self, forKey: .deepseek)) ?? d.deepseek
         anthropic = (try? c.decodeIfPresent(String.self, forKey: .anthropic)) ?? d.anthropic
         groq = (try? c.decodeIfPresent(String.self, forKey: .groq)) ?? d.groq
+        groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
     }
@@ -118,8 +121,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Самые быстрые — первыми (R-36): Groq и Cerebras отвечают за доли секунды, Gemini Free бывает перегружен.
     /// Свой API (COPILOT-04 R-06) — в конце; без адреса и модели пропускается.
     public var chain: [ProviderID] = [.groq, .cerebras, .gemini, .deepseek, .anthropic, .custom]
-    /// Параллельный запуск (R-36): если модель молчит столько секунд, запрос сразу уходит следующей; побеждает первая ответившая.
-    public var hedgeAfter: Double = 1.5
+    /// Параллельный запуск (R-36, COPILOT-27 R-10): если модель молчит столько секунд, запрос сразу уходит следующей; побеждает первая ответившая.
+    public var hedgeAfter: Double = 1.2
     /// Сильная модель для ⌃⌥C и скриншотов (S-05, S-06).
     public var strongProvider: ProviderID = .anthropic
     /// Адрес своего OpenAI-совместимого API (COPILOT-04 R-06), например `https://openrouter.ai/api/v1`. Пусто — не используется.
@@ -149,9 +152,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var pauseThresholdMs: Int = 1000
     /// Пауза после явного вопроса (фраза кончается «?»), мс; не больше T (COPILOT-04 R-02).
     public var questionPauseMs: Int = 600
-    /// Опережающий запрос (COPILOT-04 R-01): модель начинает отвечать, как только готов текст законченной фразы,
-    /// не дожидаясь паузы T. Если собеседник продолжил, запрос отменяется — лишние запросы к модели.
-    public var speculativeAnswers = true
+    /// Опережающий запрос (COPILOT-04 R-01, COPILOT-27 R-10): по умолчанию выключен, чтобы не сжигать бесплатный TPM-лимит Groq на отменённые черновики.
+    public var speculativeAnswers = false
     /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
     public var languageFilter = false
     /// «Точный вопрос (+2 с)» (COPILOT-17 R-06): ждать Whisper перед подсказкой; auto — только экзамен; только для украинского.
@@ -280,11 +282,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             s.schemaVersion = 7
         }
         if s.schemaVersion < 8 {
-            // COPILOT-27 R-02/R-03/R-06: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка и чужого голоса в комнате.
+            // COPILOT-27 R-02/R-03/R-06/R-10: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка и чужого голоса в комнате, бережный расход Groq TPM.
             if s.language == .auto { s.language = .uk }
             if !s.recognitionPromptFromBank { s.recognitionPromptFromBank = true }
             if s.languageFilter { s.languageFilter = false }
             if s.ownerVoiceOnly { s.ownerVoiceOnly = false }
+            if s.hedgeAfter == 1.5 { s.hedgeAfter = 1.2 }
+            if s.speculativeAnswers { s.speculativeAnswers = false }
             s.schemaVersion = 8
         }
         return s

@@ -119,7 +119,7 @@ struct ExamFollowUpTests {
         #expect(user.contains("<active_topic>"))
         #expect(user.contains("Я сказав про загальний строк 3 роки"))
         #expect(user.contains("<stt_warning>"))
-        #expect(user.contains("Format reminder: start line 1 with \"❓ \""))
+        #expect(user.contains("Format reminder: answer ONLY the question or topic extracted from the current utterance"))
         #expect(user.contains("strictly in Ukrainian only"))
     }
 
