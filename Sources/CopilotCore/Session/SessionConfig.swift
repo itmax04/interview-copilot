@@ -29,7 +29,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var profileID: String?
     public var company = ""
     public var jobDescription = ""
-    public var language: RecognitionLanguage = .auto
+    public var language: RecognitionLanguage = .uk
     /// Модель, с которой начинать цепочку (nil — порядок из настроек).
     public var firstProvider: ProviderID?
     /// Указания на эту сессию — важнее инструкций профиля и общих (Q7).

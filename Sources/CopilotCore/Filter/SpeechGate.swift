@@ -54,11 +54,18 @@ public final class SileroSpeechGate: @unchecked Sendable {
     }
 
     public static func isSpeech(_ stats: (max: Float, speechChunks: Int)) -> Bool {
-        stats.speechChunks >= 2 || stats.max >= 0.9
+        stats.speechChunks >= 2 || stats.max >= 0.78
+    }
+
+    /// Усиливает тихую речь (−45…−58 dBFS на созвонах) перед нейросетевым VAD, не поднимая чистую тишину (< silenceDB).
+    public static func normalizedForVAD(_ samples: [Float]) -> [Float] {
+        guard !samples.isEmpty, EnergyVAD.rmsDB(samples[...]) >= WhisperEngine.silenceDB else { return samples }
+        return WhisperEngine.normalized(samples)
     }
 
     private func chunkProbabilities(_ samples: [Float]) -> [Float] {
         guard !samples.isEmpty else { return [] }
+        let prepared = Self.normalizedForVAD(samples)
         lock.lock()
         defer { lock.unlock() }
         let manager = self.manager
@@ -67,7 +74,7 @@ public final class SileroSpeechGate: @unchecked Sendable {
         let box = Box()
         Task.detached(priority: .userInitiated) {
             // Ошибка модели не должна терять вопрос: считаем, что речь есть.
-            if let results = try? await manager.process(samples) { box.value = results.map(\.probability) }
+            if let results = try? await manager.process(prepared) { box.value = results.map(\.probability) }
             done.signal()
         }
         done.wait()

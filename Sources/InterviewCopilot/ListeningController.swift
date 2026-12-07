@@ -435,9 +435,10 @@ final class ListeningController {
         }
     }
 
-    /// Причина отбросить реплику или nil. Тестовый звонок не фильтруется: он меряет само распознавание.
+    /// Причина отбросить реплику или nil. Тестовый звонок и выделенный канал собеседника (.call / .mic) не отбрасываются
+    /// серым фильтром языка (COPILOT-27 R-03): фильтр применяется только на «Всём системном звуке», если он явно включён.
     private func filterReason(_ text: String) -> String? {
-        guard testSource == nil, model.settings.languageFilter else { return nil }
+        guard testSource == nil, model.settings.languageFilter, gateChannel == .allSystem else { return nil }
         let base = model.settings.language
         let gate = LanguageGate(setting: languageLock.effectiveSetting(base), terms: terms)
         guard case .drop(let language) = gate.check(text, channel: gateChannel) else {

@@ -139,10 +139,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Уточнять через Whisper и русский/английский итог — термины и имена (R-37). Подсказку не задерживает: она идёт по быстрому итогу.
     public var whisperReviseAllLanguages = true
     public var audioSource: AudioSourceSetting = .auto
-    /// Подсказывать распознаванию формулировки из базы вопросов (initial prompt). По замеру P-12 на сжатом звуке
-    /// результат смешанный (одни фразы точнее, другие переводятся/повторяются) — выключено по умолчанию.
-    public var recognitionPromptFromBank = false
-    public var language: RecognitionLanguage = .auto
+    /// Подсказывать распознаванию формулировки и предметные термины профиля (COPILOT-27 R-02: включено по умолчанию).
+    public var recognitionPromptFromBank = true
+    public var language: RecognitionLanguage = .uk
     /// Порог паузы T, мс (R-05, COPILOT-15 R-09: 1000, было 700; диапазон 400–1500).
     public var pauseThresholdMs: Int = 1000
     /// Пауза после явного вопроса (фраза кончается «?»), мс; не больше T (COPILOT-04 R-02).
@@ -150,8 +149,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Опережающий запрос (COPILOT-04 R-01): модель начинает отвечать, как только готов текст законченной фразы,
     /// не дожидаясь паузы T. Если собеседник продолжил, запрос отменяется — лишние запросы к модели.
     public var speculativeAnswers = true
-    /// Фильтр языка (COPILOT-05 R-05): реплики на чужом языке — серым, английские термины сохраняются.
-    public var languageFilter = true
+    /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
+    public var languageFilter = false
     /// «Точный вопрос (+2 с)» (COPILOT-17 R-06): ждать Whisper перед подсказкой; auto — только экзамен; только для украинского.
     public var preciseQuestion: PreciseQuestionMode = .auto
     /// Сохранять звук вопросов собеседника на этом Mac (COPILOT-17 R-09); по умолчанию выключено.
@@ -242,7 +241,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     /// Версия схемы настроек: при чтении старых значений по умолчанию они обновляются (см. `migrated()`).
     public var schemaVersion = AppSettings.currentSchema
-    public static let currentSchema = 7
+    public static let currentSchema = 8
 
     public init() {}
 
@@ -275,6 +274,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             if s.pauseThresholdMs == 700 { s.pauseThresholdMs = AppSettings().pauseThresholdMs }
             if s.questionPauseMs == 350 { s.questionPauseMs = AppSettings().questionPauseMs }
             s.schemaVersion = 7
+        }
+        if s.schemaVersion < 8 {
+            // COPILOT-27 R-02/R-03: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка.
+            if s.language == .auto { s.language = .uk }
+            if !s.recognitionPromptFromBank { s.recognitionPromptFromBank = true }
+            if s.languageFilter { s.languageFilter = false }
+            s.schemaVersion = 8
         }
         return s
     }

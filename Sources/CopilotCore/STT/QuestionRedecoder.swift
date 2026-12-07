@@ -37,11 +37,11 @@ public final class QuestionRedecoder: @unchecked Sendable {
         self.config = config
     }
 
-    /// `language` — язык фраз (nil для мультиязычного движка). `turn` и `provisionalWords` — только для метрики.
+    /// `language` — язык сессии/фраз (nil для автоопределения мультиязычного движка). `prompt` — словарь терминов профиля.
     /// `waits: false` — спекулятивный черновик: ожидание Whisper не применяется, бюджет обычный (COPILOT-17 R-07).
     /// `budget` — свой бюджет на этот прогон (COPILOT-23 R-08: голосовой вопрос до 60 с); nil — бюджет из `Config`.
-    public func run(_ audio: QuestionAudio, language: String?, turn: Int, provisionalWords: Int, waits: Bool = true,
-                    budget budgetOverride: Double? = nil) async -> QuestionRedecode? {
+    public func run(_ audio: QuestionAudio, language: String?, prompt: String? = nil, turn: Int, provisionalWords: Int,
+                    waits: Bool = true, budget budgetOverride: Double? = nil) async -> QuestionRedecode? {
         let waitsForWhisper = config.waitsForWhisper && waits
         let budget = budgetOverride ?? ((config.waitsForWhisper && !waits) ? Config().budget : config.budget)
         let started = DispatchTime.now().uptimeNanoseconds
@@ -53,11 +53,13 @@ public final class QuestionRedecoder: @unchecked Sendable {
                 var attempt = 0
                 while true {
                     do {
-                        var r = try recognizer.transcribe(audio.samples, language: language, prompt: nil, reducedContext: false)
-                        if waitsForWhisper, recognizer.revisionNeeded(r, language: language),
-                           let second = try? recognizer.revise(audio.samples, language: HybridRecognizer.revisionLanguage(language: language, text: r.text), prompt: nil) {
-                            r = second
-                            usedWhisper.set()
+                        var r = try recognizer.transcribe(audio.samples, language: language, prompt: prompt, reducedContext: false)
+                        if waitsForWhisper, recognizer.revisionNeeded(r, language: language) {
+                            let revLang = HybridRecognizer.revisionLanguage(language: language, text: r.text)
+                            if let second = try? recognizer.revise(audio.samples, language: revLang, prompt: prompt) {
+                                r = second
+                                usedWhisper.set()
+                            }
                         }
                         once.resume(.success(r))
                         return

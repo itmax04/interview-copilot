@@ -142,8 +142,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
             isBusy: { [weak self] in self?.lock.withLock { self?.utteranceStart != nil } ?? true },
             run: { [weak self] job in
                 guard let self else { return nil }
-                let language = HybridRecognizer.revisionLanguage(language: job.language, text: job.oldText)
-                return try? self.recognizer.revise(job.audio.samples, language: job.language ?? language, prompt: nil)
+                let target = job.language ?? HybridRecognizer.revisionLanguage(language: nil, text: job.oldText)
+                return try? self.recognizer.revise(job.audio.samples, language: target, prompt: self.prompt(for: target))
             },
             apply: { [weak self] job, result in
                 guard let handler = self?.lock.withLock({ self?.onHistoryText }) else { return }
@@ -159,9 +159,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
 
     /// После хода: поставить проход Whisper по звуку вопроса. Нет звука или распознаватель не уточняет — ничего не делает.
     public func submitHistoryPass(utterances: [Int], turn: Int, text: String) {
-        let audio = lock.withLock { historyAudio.first { $0.utterances == utterances }?.audio }
+        let (audio, language) = lock.withLock { (historyAudio.first { $0.utterances == utterances }?.audio, self.language ?? self.lastLanguage) }
         guard let audio else { return }
-        let language = lock.withLock { lastLanguage }
         let probe = Transcription(text: text, language: language ?? "", languageProbabilities: [:], audioSeconds: audio.seconds,
                                   elapsedMs: 0, noSpeechProbability: 0)
         guard recognizer.revisionNeeded(probe, language: language) else { return }
@@ -490,12 +489,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
             Log.metrics.notice("redecode_failed turn=\(turn) reason=no_audio")
             return nil
         }
-        lock.withLock {
+        let (explicit, last) = lock.withLock { () -> (String?, String?) in
             historyAudio.append((utterances, audio))
             if historyAudio.count > 3 { historyAudio.removeFirst() }
+            return (self.language, self.lastLanguage)
         }
-        let language = recognizer.nativeMultilingual ? nil : lock.withLock { lastLanguage }
-        return await redecoder.run(audio, language: language, turn: turn,
+        // COPILOT-27 R-02: явно заданный язык сессии (например, uk) сохраняется при перераспознавании всего вопроса.
+        let language = explicit ?? (recognizer.nativeMultilingual ? nil : last)
+        let promptText = prompt(for: language ?? last)
+        return await redecoder.run(audio, language: language, prompt: promptText, turn: turn,
                                    provisionalWords: provisional.split { $0.isWhitespace }.count, waits: waits, budget: budget)
     }
 

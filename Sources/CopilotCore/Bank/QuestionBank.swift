@@ -191,10 +191,11 @@ public enum QuestionBankWriter {
     }
 }
 
-/// Подсказка для распознавания речи из базы и загруженных материалов: формулировки вопросов и частые термины лекций
-/// на нужном языке, не длиннее `limit` символов. Термины и имена из профиля чаще распознаются верно.
+/// Подсказка для распознавания речи из базы, материалов и текстов профиля: формулировки вопросов, предметные термины
+/// на нужном языке (кириллица) и технические IT-термины (латиница), не длиннее `limit` символов.
 public enum RecognitionVocabulary {
-    public static func prompt(cards: [BankCard], materials: [String] = [], language: String, limit: Int = 400) -> String {
+    public static func prompt(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
+                              language: String, limit: Int = 400) -> String {
         func lang(_ q: String) -> String {
             if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
             if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }
@@ -209,14 +210,37 @@ public enum RecognitionVocabulary {
                 break // по одной формулировке на карточку — шире словарь
             }
         }
-        guard !materials.isEmpty, out.count < limit - 20 else { return out }
-        let terms = topMaterialTerms(materials: materials, language: language)
+        let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60)
         for term in terms {
+            if out.localizedCaseInsensitiveContains(term) { continue }
             let next = out.isEmpty ? term : out + ", " + term
             if next.count > limit { break }
             out = next
         }
         return out
+    }
+
+    /// Список ключевых терминов профиля (для Deepgram `keyterm`, Speechmatics `additional_vocab` и Whisper `initial_prompt`).
+    public static func keywords(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
+                                language: String, maxCount: Int = 60) -> [String] {
+        var combined: [String] = []
+        var seen = Set<String>()
+        func appendUnique(_ term: String) {
+            let clean = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard clean.count >= 2, clean.count <= 40 else { return }
+            let key = clean.lowercased()
+            if seen.insert(key).inserted { combined.append(clean) }
+        }
+        let allSources = extraTexts + materials + cards.flatMap { $0.questions + [$0.answer] }
+        let asciiPrompt = VocabularyPrompt.build(texts: allSources)
+        if !asciiPrompt.isEmpty {
+            for item in asciiPrompt.components(separatedBy: ", ") { appendUnique(item) }
+        }
+        for term in topMaterialTerms(materials: materials + extraTexts, language: language, maxTerms: maxCount) {
+            appendUnique(term)
+            if combined.count >= maxCount { break }
+        }
+        return Array(combined.prefix(maxCount))
     }
 
     /// Частые предметные слова (≥ 4 букв) из загруженных материалов профиля для подсказки STT.

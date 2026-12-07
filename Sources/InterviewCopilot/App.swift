@@ -530,7 +530,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let cards = bank.cards
         let materials = bank.materialTexts
-        listening.setRecognitionPrompt { language in RecognitionVocabulary.prompt(cards: cards, materials: materials, language: language) }
+        let profile = bank.profile
+        let extra = [profile.job, profile.resume, profile.stories]
+        listening.setRecognitionPrompt { language in
+            RecognitionVocabulary.prompt(cards: cards, materials: materials, extraTexts: extra, language: language)
+        }
     }
 
     private func refreshUI() {
