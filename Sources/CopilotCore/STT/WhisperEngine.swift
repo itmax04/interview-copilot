@@ -30,6 +30,8 @@ public struct Transcription: Sendable, Equatable {
     public var noSpeechProbability: Float
     /// Средняя вероятность текстовых токенов — уверенность модели в тексте (сравнение uk/ru).
     public var averageTokenProbability: Float = 0
+    /// Признак того, что текст получен от облачного STT (Groq / Deepgram / Speechmatics): не требует повторного redecode одиночной фразы и фонового локального Whisper.
+    public var isCloud: Bool = false
 }
 
 /// Распознавание речи — абстракция для тестов `StreamingTranscriber` без модели.

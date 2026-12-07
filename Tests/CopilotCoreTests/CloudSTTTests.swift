@@ -106,7 +106,7 @@ struct CloudSTTTests {
         let transport = StubTransport { req in
             let auth = req.value(forHTTPHeaderField: "Authorization") ?? ""
             let bodyStr = String(data: req.httpBody ?? Data(), encoding: .isoLatin1) ?? ""
-            #expect(bodyStr.contains("whisper-large-v3-turbo"))
+            #expect(bodyStr.contains("whisper-large-v3"))
             #expect(bodyStr.contains("name=\"language\"\r\n\r\nuk"))
             if auth == "Bearer gsk_rate_limited" {
                 return (Data("{}".utf8), HTTPURLResponse(url: req.url!, statusCode: 429, httpVersion: nil, headerFields: nil)!)

@@ -7,6 +7,7 @@ public struct QuestionRedecode: Sendable, Equatable {
     public var source: QuestionAudio.Source
     public var audioMs: Int
     public var decodeMs: Int
+    public var isCloud: Bool = false
 }
 
 /// Один проход распознавателя по звуку всего вопроса вместо склейки текстов фраз (R-01, R-05, R-12).
@@ -84,7 +85,7 @@ public final class QuestionRedecoder: @unchecked Sendable {
         case .success(let t) where !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
             let text = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
             Log.metrics.notice("redecode turn=\(turn) audio_ms=\(audioMs) decode_ms=\(elapsedMs) source=\(audio.source.rawValue, privacy: .public) words_provisional=\(provisionalWords) words_final=\(text.split { $0.isWhitespace }.count)")
-            return QuestionRedecode(text: text, language: t.language, source: audio.source, audioMs: audioMs, decodeMs: elapsedMs)
+            return QuestionRedecode(text: text, language: t.language, source: audio.source, audioMs: audioMs, decodeMs: elapsedMs, isCloud: t.isCloud)
         case .success:
             Log.metrics.notice("redecode_failed turn=\(turn) reason=empty audio_ms=\(audioMs) elapsed_ms=\(elapsedMs)")
         case .failure:

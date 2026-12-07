@@ -1,11 +1,73 @@
 import Foundation
 
-/// Кодирование 16 кГц моно PCM Float32 в 16-бит little-endian PCM и WAV в памяти (без записи на диск, COPILOT-27 R-05).
+/// Акустическая подготовка речи перед облачным распознаванием (COPILOT-28 R-01):
+/// 1) ФВЧ 80 Гц убирает низкочастотный гул стола/комнаты и DC-смещение, которые маскируют тихие согласные.
+/// 2) Перцентильная нормализация (95-й перцентиль активной речи → 0.56, не более +28 дБ) с гладким `tanh`-лимитером выше 0.75
+///    поднимает тихие согласные («з-», «п-», «ц-», безударные окончания), даже если в начале фразы был громкий вздох или взрывной пик.
+public enum SpeechClarityProcessor {
+    public static func highPass80Hz(_ samples: [Float], sampleRate: Float = 16_000) -> [Float] {
+        guard !samples.isEmpty else { return [] }
+        let rc: Float = 1.0 / (2.0 * .pi * 80.0)
+        let dt: Float = 1.0 / max(1_000, sampleRate)
+        let alpha: Float = rc / (rc + dt)
+        var out = [Float](repeating: 0, count: samples.count)
+        var prevIn = samples[0]
+        var prevOut: Float = 0
+        for i in 0..<samples.count {
+            let x = samples[i]
+            let y = alpha * (prevOut + x - prevIn)
+            out[i] = y
+            prevIn = x
+            prevOut = y
+        }
+        return out
+    }
+
+    public static func enhance(_ samples: [Float], sampleRate: Float = 16_000) -> [Float] {
+        guard !samples.isEmpty, EnergyVAD.rmsDB(samples[...]) >= WhisperEngine.silenceDB else { return samples }
+        let filtered = highPass80Hz(samples, sampleRate: sampleRate)
+        let step = max(1, filtered.count / 4_096)
+        var active: [Float] = []
+        active.reserveCapacity(min(filtered.count, 4_096))
+        var peak: Float = 0
+        var idx = 0
+        while idx < filtered.count {
+            let a = abs(filtered[idx])
+            if a > peak { peak = a }
+            if a >= 0.0015 { active.append(a) }
+            idx += step
+        }
+        let ref: Float
+        if active.count >= 8 {
+            active.sort()
+            let p95Index = min(active.count - 1, Int(Double(active.count - 1) * 0.95))
+            ref = active[p95Index]
+        } else {
+            ref = peak
+        }
+        guard ref > 1e-5 else { return filtered }
+        let gain = min(25.1, max(1.0, 0.56 / ref))
+        let knee: Float = 0.75
+        let headroom: Float = 0.22
+        var out = [Float](repeating: 0, count: filtered.count)
+        for i in 0..<filtered.count {
+            let scaled = filtered[i] * gain
+            let a = abs(scaled)
+            if a <= knee {
+                out[i] = scaled
+            } else {
+                let compressed = knee + headroom * Float(tanh(Double((a - knee) / headroom)))
+                out[i] = scaled >= 0 ? compressed : -compressed
+            }
+        }
+        return out
+    }
+}
+
+/// Кодирование 16 кГц моно PCM Float32 в 16-бит little-endian PCM и WAV в памяти (без записи на диск, COPILOT-27 R-05 / COPILOT-28 R-01).
 public enum PCM16WAVEncoder {
     public static func pcm16LE(_ samples: [Float], normalize: Bool = false) -> Data {
-        let source = (normalize && EnergyVAD.rmsDB(samples[...]) >= WhisperEngine.silenceDB)
-            ? WhisperEngine.normalized(samples)
-            : samples
+        let source = normalize ? SpeechClarityProcessor.enhance(samples) : samples
         var data = Data(capacity: source.count * 2)
         for s in source {
             let clamped = max(-1.0, min(1.0, s))
@@ -123,12 +185,14 @@ public final class CloudSTTHealth: @unchecked Sendable {
     }
 }
 
-/// Облачный Whisper на Groq (`whisper-large-v3-turbo`) с авто-ротацией всех сохранённых ключей Groq и прозрачным
-/// откатом на локальный движок (Parakeet v3 + Whisper turbo) без потери фразы (COPILOT-27 R-05).
+/// Облачный Whisper на Groq (`whisper-large-v3` с мгновенным резервом `whisper-large-v3-turbo`) с авто-ротацией всех сохранённых ключей Groq
+/// и прозрачным откатом на локальный движок (Parakeet v3 + Whisper turbo) без потери фразы (COPILOT-27 R-05 / COPILOT-28 R-02).
 /// Промежуточные `partial` (`reducedContext == true`) исполняются локально за ~60 мс, не расходуя RPM-квоту Groq.
 public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable {
     public static let endpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
-    public static let defaultModel = "whisper-large-v3-turbo"
+    public static let defaultModel = "whisper-large-v3"
+    public static let turboFallbackModel = "whisper-large-v3-turbo"
+    public static let maxPromptCharacters = 850
 
     public var nativeMultilingual: Bool { fallback.nativeMultilingual }
     private let fallback: SpeechRecognizer
@@ -168,8 +232,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
     }
 
     public func revisionNeeded(_ first: Transcription, language: String?) -> Bool {
-        // Облачный whisper-large-v3-turbo имеет averageTokenProbability == 0.99 (метка ниже): повторный локальный Whisper ему не нужен.
-        if first.averageTokenProbability >= 0.985 { return false }
+        // Облачный whisper-large-v3 / turbo помечается isCloud == true: повторный локальный 5-битный Whisper ему не нужен.
+        if first.isCloud || first.averageTokenProbability >= 0.985 { return false }
         return fallback.revisionNeeded(first, language: language)
     }
 
@@ -199,14 +263,25 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         for entry in ordered {
             let slotID = "groq_stt#\(entry.slot)"
             let started = Date()
-            if let outcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt) {
+            var outcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.defaultModel)
+            var usedModel = Self.defaultModel
+            if case .httpError(let status) = outcome, status == 429 || status == 503 {
+                // На Groq у whisper-large-v3 и whisper-large-v3-turbo раздельные модельные корзины RPM/ASH: пробуем turbo на том же ключе.
+                if let backupOutcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.turboFallbackModel) {
+                    if case .success = backupOutcome {
+                        outcome = backupOutcome
+                        usedModel = Self.turboFallbackModel
+                    }
+                }
+            }
+            if let outcome {
                 switch outcome {
                 case .success(let rawText):
                     health.reportSuccess(slotID)
                     let cleaned = WhisperEngine.clean(rawText)
                     let elapsedMs = Date().timeIntervalSince(started) * 1000
                     let resolvedLang = language ?? ParakeetEngine.language(of: cleaned)
-                    Log.metrics.notice("cloud_stt provider=groq_whisper slot=\(entry.slot) audio_ms=\(Int(audioSeconds * 1000)) stt_ms=\(Int(elapsedMs))")
+                    Log.metrics.notice("cloud_stt provider=groq_whisper model=\(usedModel, privacy: .public) slot=\(entry.slot) audio_ms=\(Int(audioSeconds * 1000)) stt_ms=\(Int(elapsedMs))")
                     onCloudUsed?(true)
                     return Transcription(
                         text: cleaned,
@@ -215,7 +290,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                         audioSeconds: audioSeconds,
                         elapsedMs: elapsedMs,
                         noSpeechProbability: cleaned.isEmpty ? 1 : 0,
-                        averageTokenProbability: 0.99
+                        averageTokenProbability: 0.99,
+                        isCloud: true
                     )
                 case .httpError(let status):
                     health.reportFailure(slotID, status: status)
@@ -236,8 +312,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         case networkError
     }
 
-    private func callGroqSync(wav: Data, key: String, language: String?, prompt: String?) -> CallOutcome? {
-        let request = Self.makeMultipartRequest(wav: wav, key: key, language: language, prompt: prompt, timeout: timeoutSeconds)
+    private func callGroqSync(wav: Data, key: String, language: String?, prompt: String?, model: String = defaultModel) -> CallOutcome? {
+        let request = Self.makeMultipartRequest(wav: wav, key: key, language: language, prompt: prompt, model: model, timeout: timeoutSeconds)
         let sema = DispatchSemaphore(value: 0)
         final class Box: @unchecked Sendable { var value: CallOutcome = .networkError }
         let box = Box()
@@ -284,7 +360,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             addField("language", language.lowercased())
         }
         if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            addField("prompt", String(prompt.prefix(400)))
+            addField("prompt", String(prompt.prefix(maxPromptCharacters)))
         }
         body.append(contentsOf: "--\(boundary)\r\n".utf8)
         body.append(contentsOf: "Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n".utf8)

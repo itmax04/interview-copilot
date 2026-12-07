@@ -100,7 +100,9 @@ public final class StreamingTranscriber: @unchecked Sendable {
     }
     private var redecodeCache: [(utterances: [Int], waited: Bool, result: QuestionRedecode)] = []
     /// Звук последних вопросов для фонового прохода Whisper по истории (R-07): живёт дольше `release` хода, не больше трёх.
-    private var historyAudio: [(utterances: [Int], audio: QuestionAudio)] = []
+    private var historyAudio: [(utterances: [Int], audio: QuestionAudio, isCloud: Bool)] = []
+    /// Фразы, уже распознанные облачным STT (COPILOT-28 R-03): для одиночной фразы не делаем второй холостой HTTP-вызов redecode и не перезаписываем локальным 5-битным Whisper.
+    private var cloudFinals: [(utterance: Int, transcription: Transcription)] = []
     /// Идущие повторные распознавания по списку фраз (не больше четырёх); очищается на паузе вместе с эпохой.
     private var redecodeInFlight: [(id: UUID, utterances: [Int], waits: Bool, task: Task<QuestionRedecode?, Never>)] = []
     private var historyPass: HistoryPassScheduler!
@@ -157,10 +159,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
         lock.withLock { onHistoryText = handler }
     }
 
-    /// После хода: поставить проход Whisper по звуку вопроса. Нет звука или распознаватель не уточняет — ничего не делает.
+    /// После хода: поставить проход Whisper по звуку вопроса. Нет звука, фраза уже из облака или распознаватель не уточняет — ничего не делает.
     public func submitHistoryPass(utterances: [Int], turn: Int, text: String) {
-        let (audio, language) = lock.withLock { (historyAudio.first { $0.utterances == utterances }?.audio, self.language ?? self.lastLanguage) }
-        guard let audio else { return }
+        let (entry, language, allCloud) = lock.withLock {
+            let hit = historyAudio.first { $0.utterances == utterances }
+            let cloud = !utterances.isEmpty && utterances.allSatisfy { u in cloudFinals.contains { $0.utterance == u } }
+            return (hit, self.language ?? self.lastLanguage, cloud)
+        }
+        guard let entry, !entry.isCloud, !allCloud else { return }
+        let audio = entry.audio
         let probe = Transcription(text: text, language: language ?? "", languageProbabilities: [:], audioSeconds: audio.seconds,
                                   elapsedMs: 0, noSpeechProbability: 0)
         guard recognizer.revisionNeeded(probe, language: language) else { return }
@@ -227,7 +234,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // Предыдущие реплики в подсказку не добавляются: на сжатом звуке whisper начинал их повторять (замер P-12).
         _ = recent
         let joined = parts.joined(separator: " ")
-        return joined.isEmpty ? nil : String(joined.suffix(600))
+        return joined.isEmpty ? nil : String(joined.prefix(850))
     }
 
     public func setLanguage(_ code: String?) {
@@ -245,7 +252,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             paused = value
             utteranceStart = nil
             vad.reset()
-            if value { epoch += 1; redecodeInFlight.removeAll() }
+            if value { epoch += 1; redecodeInFlight.removeAll(); cloudFinals.removeAll(); historyAudio.removeAll() }
             return value
         }
         if cancel {
@@ -456,6 +463,21 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // после результата: прогон забрал звук при старте. Общий `Task` не наследует отмену ожидающего.
         // COPILOT-17 R-07: ожидание Whisper только у хода (`release`); черновик его не ждёт и не отравляет кэш — запись без
         // ожидания не годится ходу, который ждёт, а запись с ожиданием годится всем.
+        if utterances.count == 1, let single = utterances.first,
+           let cloud = lock.withLock({ cloudFinals.last(where: { $0.utterance == single })?.transcription }) {
+            let trimmed = cloud.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                if release, turn >= 0 {
+                    let sink = lock.withLock { questionAudioSink }
+                    if let sink, let audio = questionRanges.audio(for: utterances, ring: buffer) {
+                        sink(audio, turn, Int(cloud.elapsedMs), cloud.language)
+                    }
+                }
+                if release { questionRanges.release(utterances: utterances) }
+                return QuestionRedecode(text: trimmed, language: cloud.language, source: .joined,
+                                        audioMs: Int(cloud.audioSeconds * 1000), decodeMs: 0, isCloud: true)
+            }
+        }
         let waits = release && redecoder.waitsForWhisper
         let work: Task<QuestionRedecode?, Never> = lock.withLock {
             if let hit = redecodeCache.first(where: { $0.utterances == utterances && ($0.waited || !waits) })?.result { return Task { hit } }
@@ -476,8 +498,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
             return task
         }
         let result = await work.value
+        if let result, result.isCloud {
+            lock.withLock {
+                if let idx = historyAudio.lastIndex(where: { $0.utterances == utterances }) {
+                    historyAudio[idx].isCloud = true
+                }
+            }
+        }
         if release, turn >= 0, let result {
-            let (audio, sink) = lock.withLock { (historyAudio.last { $0.0 == utterances }?.1, questionAudioSink) }
+            let (audio, sink) = lock.withLock { (historyAudio.last { $0.utterances == utterances }?.audio, questionAudioSink) }
             if let audio, let sink { sink(audio, turn, result.decodeMs, result.language) }
         }
         if release { questionRanges.release(utterances: utterances) }
@@ -490,7 +519,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             return nil
         }
         let (explicit, last) = lock.withLock { () -> (String?, String?) in
-            historyAudio.append((utterances, audio))
+            historyAudio.append((utterances, audio, false))
             if historyAudio.count > 3 { historyAudio.removeFirst() }
             return (self.language, self.lastLanguage)
         }
@@ -593,6 +622,10 @@ public final class StreamingTranscriber: @unchecked Sendable {
             lock.withLock {
                 recentFinals.append((result.language, result.text))
                 if recentFinals.count > 6 { recentFinals.removeFirst() }
+                if result.isCloud {
+                    cloudFinals.append((u, result))
+                    if cloudFinals.count > 16 { cloudFinals.removeFirst() }
+                }
             }
             let emitted = DispatchTime.now().uptimeNanoseconds
             Log.metrics.notice("transcript_final utt=\(u) lang=\(result.language, privacy: .public) audio_ms=\(Int(result.audioSeconds * 1000)) stt_ms=\(Int(result.elapsedMs)) phrase_end_to_final_ms=\(Int((emitted - phraseEnd) / 1_000_000))")
