@@ -355,9 +355,9 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         let g = waitingGate(checker, sink: sink, sleeper: sleeper)
         await g.submit(turn(1, "Расскажите про индексы"))
         #expect(sink.answered.isEmpty)
-        #expect(sleeper.requested == [PendingQuestionText.autoAnswerAfter])
         sleeper.fire()
         await g.autoAnswerWait?.value
+        #expect(sleeper.requested == [PendingQuestionText.autoAnswerAfter])
         #expect(sink.answered.count == 1)
         #expect(sink.answered[0].id == 1)
         #expect(sink.answered[0].cleanQuestion == "Расскажите про индексы")
@@ -448,21 +448,27 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
     }
 }
 
-/// Test sleeper: every `sleep` waits until `fire()`; records the requested intervals.
+/// Test sleeper: `sleep` waits until `fire()` (the deadline passed); after `fire()` every sleep returns at once, so the
+/// order of `fire()` and the wait task's start does not matter. Records the requested intervals.
 final class ManualSleeper: @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var asked: [TimeInterval] = []
-    private var fired = 0
+    private var passed = false
     var requested: [TimeInterval] { lock.withLock { asked } }
     func sleep(_ seconds: TimeInterval) async {
         await withCheckedContinuation { c in
-            lock.withLock { asked.append(seconds); waiting.append(c) }
+            let now = lock.withLock { () -> Bool in
+                asked.append(seconds)
+                if passed { return true }
+                waiting.append(c)
+                return false
+            }
+            if now { c.resume() }
         }
     }
-    /// Resumes every sleeper waiting now.
     func fire() {
-        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in let w = waiting; waiting = []; return w }
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in passed = true; let w = waiting; waiting = []; return w }
         all.forEach { $0.resume() }
     }
 }

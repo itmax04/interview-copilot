@@ -294,6 +294,9 @@ final class OnceBox<T>: @unchecked Sendable {
 public struct PendingQuestionText: Sendable, Equatable {
     public static let maxAge: TimeInterval = 90
     public static let maxChars = 600
+    /// P-07 (owner decision 2026-12-08): «Жду продолжения» без нового хода собеседника столько секунд — ожидающий
+    /// текст отвечается сам (fail-open), как вопрос.
+    public static let autoAnswerAfter: TimeInterval = 6
 
     private var phrases: [(text: String, at: Date)] = []
 
@@ -339,11 +342,17 @@ public final class QuestionGate {
     private var token = 0
     /// Текст хода, чья проверка ещё идёт: если придёт следующий ход, он станет частью ожидающего текста.
     private var inFlight: String?
+    private let sleep: @Sendable (TimeInterval) async -> Void
+    /// P-07: ожидание после `incomplete`; ответ — только если за это время ничего не изменилось (тот же `waitToken`).
+    public private(set) var autoAnswerWait: Task<Void, Never>?
+    private var waitToken = 0
 
-    public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() }) {
+    public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
+                sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
         self.checker = checker
         self.context = context
         self.now = now
+        self.sleep = sleep
     }
 
     static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
@@ -352,6 +361,7 @@ public final class QuestionGate {
 
     /// Clear, пауза, новая сессия (сдвиг `generation`): ожидающий текст и незавершённая проверка забываются.
     public func reset() {
+        cancelAutoAnswer()
         token += 1
         inFlight = nil
         pending.clear()
@@ -359,6 +369,8 @@ public final class QuestionGate {
     }
 
     public func submit(_ turn: Turn) async {
+        // P-07: любой новый ход отменяет автоответ — дальше решает его проверка (или он сам, если ручной).
+        cancelAutoAnswer()
         // R-09: ручной ход — владелец попросил ответ.
         if turn.manual || turn.forced {
             deliver(turn, clean: nil)
@@ -403,7 +415,34 @@ public final class QuestionGate {
                 pending.append(newText, at: now())
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
+                if r.verdict == .incomplete { armAutoAnswer(turn, answeredContext: answeredContext) }
             }
+        }
+    }
+
+    private func cancelAutoAnswer() {
+        waitToken += 1
+        autoAnswerWait?.cancel()
+        autoAnswerWait = nil
+    }
+
+    /// P-07: `incomplete` и 6 с без нового хода — ожидающий текст отвечается как вопрос (fail-open: лучше ответить
+    /// на начало фразы, чем потерять вопрос). Продолжение уже отвеченного вопроса сохраняет склеенный заголовок, как fail-open.
+    private func armAutoAnswer(_ turn: Turn, answeredContext: String?) {
+        cancelAutoAnswer()
+        let mine = waitToken
+        let wait = PendingQuestionText.autoAnswerAfter
+        let sleep = sleep
+        autoAnswerWait = Task { @MainActor [weak self] in
+            await sleep(wait)
+            guard let self, mine == self.waitToken, !Task.isCancelled else { return }
+            self.autoAnswerWait = nil
+            self.waitToken += 1   // один раз
+            let text = self.pending.text(at: self.now())
+            guard !text.isEmpty else { return }
+            Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
+            self.onStatus(.question)
+            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil)
         }
     }
 
