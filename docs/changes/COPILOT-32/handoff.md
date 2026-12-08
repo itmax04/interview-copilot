@@ -491,3 +491,18 @@ in the log. No push.
   than 6 s without a delivered turn gets the auto-answer, and the later turn glues onto it as a continuation (one
   exchange, rebuilt hint) — the owner's rule «losing a question is worse».
 - Default sleeper uses `Task.sleep`; a cancelled wait returns early and the `waitToken` check drops it.
+
+## Data loss found (2026-12-08, parent session) — `swift test` wipes the owner's question audio
+- The whole `~/Library/Application Support/InterviewCopilot/question-audio` folder (3 calls of 2026-12-08: question
+  turns + discarded clips) disappeared at ~19:31 while no app was running (PID 37888 exited 19:14:42); a test run was
+  active (`swiftpm-testing-helper` 19:30:44). Not in the Trash; Time Machine destination not mounted.
+- Cause (pre-existing since COPILOT-17 `b8f018a`, 2026-11-23): `SessionController.deleteAll()`
+  (`Sources/InterviewCopilot/History/SessionController.swift:20-25`) calls `QuestionAudioStore().deleteAll()` and
+  `StoreDirectory.deleteAll(AppPaths.sttBakeoff)` with the **default real directories**. The test
+  `SessionLifecycleAuditTests.ownerOnlySessionPersistsUntilDeleted(deleteAll: true)` gives `SessionController` a temp
+  `SessionStore`, but the audio and bake-off wipes still hit the owner's real folders. Every `swift test` run deletes
+  them (also `stt-bakeoff`).
+- Fix needed (next step, before any further `swift test` on this Mac): inject the question-audio and bake-off
+  directories into `SessionController` (defaults = `AppPaths`), pass temp dirs in the test, plus a guard test that
+  `swift test` never touches `AppPaths` (e.g. set `INTERVIEWCOPILOT_HOME` to a temp dir for the whole test process).
+  The bench on owner recordings (option 2) needs new recordings after the fix.
