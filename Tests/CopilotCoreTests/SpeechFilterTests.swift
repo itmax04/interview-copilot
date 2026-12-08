@@ -150,17 +150,15 @@ struct SpeechGateTests {
 
 @Suite("Микрофон: шум комнаты и выдумки Whisper — COPILOT-05, живой лог 2026-10-23")
 struct MicrophoneNoiseTests {
-    /// Шум у микрофона −50 dBFS (комната): со старым порогом (−62) открывал реплику, с порогом микрофона — нет.
-    @Test func roomNoiseDoesNotOpenUtteranceWithMicrophoneThreshold() {
-        // Амплитуда ~0,0045 ≈ −47 dBFS по пику, RMS ниже: уровень шума комнаты из лога (−46…−58).
-        let room = EnergyVADTests.tone(ms: 1500, amplitude: 0.0045)
-        let quiet = EnergyVADTests.noise(ms: 3000, amplitude: 0.0001)
-        var callVAD = EnergyVAD(config: StreamingTranscriber.Config().vad)
-        _ = callVAD.process(quiet)
-        #expect(callVAD.process(room).contains(true))
+    /// Постоянный шум у микрофона −50 dBFS (комната). COPILOT-29 R-02: абсолютный пол −55 dBFS пропускает бормотание
+    /// −43…−50 dBFS, а постоянный фон отсекает адаптивный порог «шум + 10 дБ», когда шум заполнил окно оценки (3 с).
+    @Test func steadyRoomNoiseIsRejectedByAdaptiveFloorWithMicrophoneThreshold() {
+        // Амплитуда ~0,0045 ≈ −47 dBFS по пику, RMS ≈ −50 dBFS: уровень шума комнаты из лога (−46…−58).
+        let room = EnergyVADTests.tone(ms: 4000, amplitude: 0.0045)
         var micVAD = EnergyVAD(config: StreamingTranscriber.microphoneVAD)
-        _ = micVAD.process(quiet)
-        #expect(!micVAD.process(room).contains(true))
+        _ = micVAD.process(room)
+        // Фон длится дольше окна шума: он больше не речь.
+        #expect(!micVAD.process(EnergyVADTests.tone(ms: 1500, amplitude: 0.0045)).contains(true))
         // Голос рядом с микрофоном (−25…−30 dBFS) по-прежнему речь.
         #expect(micVAD.process(EnergyVADTests.tone(ms: 1000, amplitude: 0.05)).contains(true))
     }

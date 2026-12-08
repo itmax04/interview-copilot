@@ -27,7 +27,7 @@ public final class SileroSpeechGate: @unchecked Sendable {
             .appendingPathComponent(modelFile).appendingPathComponent("coremldata.bin").path)
     }
 
-    public static func load(from modelsDirectory: URL, threshold: Float = 0.5) throws -> SileroSpeechGate {
+    public static func load(from modelsDirectory: URL, threshold: Float = defaultThreshold) throws -> SileroSpeechGate {
         let url = modelsDirectory.appendingPathComponent(modelFolder).appendingPathComponent(modelFile)
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndNeuralEngine
@@ -47,14 +47,38 @@ public final class SileroSpeechGate: @unchecked Sendable {
         return (probabilities.max() ?? 0, probabilities.filter { $0 >= threshold }.count)
     }
 
-    /// Речь — если её хотя бы 2 куска (≈ 0,5 с) или один кусок с уверенностью ≥ 0,9. Одиночный всплеск шума
-    /// (живой лог 2026-10-23: короткие отрезки 0,66–1,2 с превращались в «Дякую!») — не речь.
+    /// COPILOT-29 R-03: порог куска 0,35 (был 0,5) — тихие и невнятные слоги у Silero часто 0,35–0,5.
+    public static let defaultThreshold: Float = 0.35
+    /// Локальное распознавание: речь — если хотя бы один кусок с вероятностью ≥ 0,38 (было: 2 куска ≥ 0,5 или 0,78).
+    public static let localAcceptMax: Float = 0.38
+    /// Облачный STT: отбрасывается только явный не-речевой шум.
+    public static let cloudRejectBelow: Float = 0.25
+    /// Облачный STT: отрезок не короче 600 мс с речевой энергией не отбрасывается никогда (живой тест COPILOT-29:
+    /// 5 реальных фраз 0,78–1,78 с ушли в `filtered reason=vad`).
+    public static let cloudKeepMinMs = 600
+    public static let cloudKeepMinDB: Float = -60
+
     public func isSpeech(_ samples: [Float]) -> Bool {
         Self.isSpeech(speechStats(samples))
     }
 
+    /// Решение для канала с учётом облачного STT (`cloudSTT == true` — Groq / Deepgram / Speechmatics).
+    public func accepts(_ samples: [Float], cloudSTT: Bool) -> Bool {
+        let durationMs = samples.count / 16
+        let energy = samples.isEmpty ? -120 : EnergyVAD.rmsDB(samples[...])
+        if cloudSTT, durationMs >= Self.cloudKeepMinMs, energy >= Self.cloudKeepMinDB { return true }
+        return Self.accepts(speechStats(samples), durationMs: durationMs, energyDB: energy, cloudSTT: cloudSTT)
+    }
+
     public static func isSpeech(_ stats: (max: Float, speechChunks: Int)) -> Bool {
-        stats.speechChunks >= 2 || stats.max >= 0.78
+        stats.max >= localAcceptMax
+    }
+
+    /// Чистое правило (тестируется без модели). Короткие ложные «Дякую!» на шуме дальше ловит `HallucinationFilter`.
+    public static func accepts(_ stats: (max: Float, speechChunks: Int), durationMs: Int, energyDB: Float, cloudSTT: Bool) -> Bool {
+        guard cloudSTT else { return isSpeech(stats) }
+        if durationMs >= cloudKeepMinMs, energyDB >= cloudKeepMinDB { return true }
+        return stats.max >= cloudRejectBelow
     }
 
     /// Усиливает тихую речь (−45…−58 dBFS на созвонах) перед нейросетевым VAD, не поднимая чистую тишину (< silenceDB).

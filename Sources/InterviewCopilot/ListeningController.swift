@@ -488,16 +488,20 @@ final class ListeningController {
         return speechGate == nil ? "Загружаю Silero…" : "Silero загружена"
     }
 
-    /// Порог громкости и сбалансированный захват хвоста фразы (hangoverMs = 400 мс), чтобы не срезать окончания и не добавлять лишнюю паузу.
+    /// Порог громкости и захват хвоста фразы: COPILOT-29 R-02 — `hangoverMs = 460`, чтобы тихие окончания не откусывались.
+    static let liveHangoverMs = 460
+    /// COPILOT-29 R-02: 0,45 с до срабатывания VAD — первые согласные («з-», «п-», «а-») попадают в звук фразы.
+    static let livePreRoll = 0.45
+
     private static let liveCallVAD: EnergyVAD.Config = {
         var c = StreamingTranscriber.Config().vad
-        c.hangoverMs = 400
+        c.hangoverMs = liveHangoverMs
         return c
     }()
 
     private static let liveMicrophoneVAD: EnergyVAD.Config = {
         var c = StreamingTranscriber.microphoneVAD
-        c.hangoverMs = 400
+        c.hangoverMs = liveHangoverMs
         return c
     }()
 
@@ -508,7 +512,8 @@ final class ListeningController {
 
     private func applySpeechGate() {
         let gate = model.settings.neuralSpeechGate && testSource == nil ? speechGate : nil
-        transcriber?.setSpeechGate(gate.map { g in { @Sendable samples in g.isSpeech(samples) } })
+        let cloudSTT = cloudSTTActiveFlag
+        transcriber?.setSpeechGate(gate.map { g in { @Sendable samples in g.accepts(samples, cloudSTT: cloudSTT.value) } })
     }
 
     private var transcriber: StreamingTranscriber?
@@ -954,11 +959,14 @@ final class ListeningController {
     private var cloudStream: CloudStreamingSession?
     private let cloudStreamBox = CloudStreamBox()
     private let cloudEnabledFlag = LockedFlag()
+    /// COPILOT-29 R-03: облачный STT реально работает на канале вопросов (Groq / Deepgram / Speechmatics) — мягкое правило Silero.
+    private let cloudSTTActiveFlag = LockedFlag()
     private var cloudStreamGeneration = 0
     private(set) var activeSTTBadge: String = "Local"
 
     private func syncCloudEnabledFlag() {
         cloudEnabledFlag.set(testSource == nil && model.settings.cloudSTTEnabled)
+        if !cloudEnabledFlag.value { cloudSTTActiveFlag.set(false) }
     }
 
     /// Язык распознавания из настроек (R-03).
@@ -992,6 +1000,7 @@ final class ListeningController {
         } else {
             next = "Local"
         }
+        cloudSTTActiveFlag.set(next != "Local")
         if activeSTTBadge != next {
             activeSTTBadge = next
             onChange?()
@@ -1131,7 +1140,7 @@ final class ListeningController {
         case .success(let engine):
             var config = StreamingTranscriber.Config()
             config.finalReducedContext = reducedContext
-            config.preRoll = 0.38
+            config.preRoll = Self.livePreRoll
             config.vad = source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD
             let deliveryEpoch = self.deliveryEpoch
             let secrets = model.secrets
@@ -1155,7 +1164,8 @@ final class ListeningController {
             t.setLanguage(testSource == nil ? model.settings.language.whisperCode : nil)
             t.setPromptProvider(testSource == nil ? promptProvider : nil)
             let gate = model.settings.neuralSpeechGate && testSource == nil ? speechGate : nil
-            t.setSpeechGate(gate.map { g in { @Sendable samples in g.isSpeech(samples) } })
+            let cloudSTT = cloudSTTActiveFlag
+            t.setSpeechGate(gate.map { g in { @Sendable samples in g.accepts(samples, cloudSTT: cloudSTT.value) } })
             let voiceGate = self.voiceGate
             t.setVoiceGate { samples in voiceGate.check(samples) }
             let enhancerBox = self.enhancerBox
@@ -1186,7 +1196,8 @@ final class ListeningController {
             }
             ot.setLanguage(model.settings.language.whisperCode)
             ot.setPromptProvider(testSource == nil ? promptProvider : nil)
-            ot.setSpeechGate(gate.map { g in { @Sendable samples in g.isSpeech(samples) } })
+            // Канал владельца распознаётся локально: строгое локальное правило Silero.
+            ot.setSpeechGate(gate.map { g in { @Sendable samples in g.accepts(samples, cloudSTT: false) } })
             // Эхо интервьюера из динамиков и чужие голоса отсекает отпечаток голоса (решение исполнителя, этап 4).
             ot.setVoiceGate { samples in voiceGate.check(samples, ignoringActive: true, allowRouting: false) }
             ot.setPaused(!ownerActive.value)

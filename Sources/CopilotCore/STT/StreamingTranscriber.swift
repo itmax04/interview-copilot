@@ -187,9 +187,11 @@ public final class StreamingTranscriber: @unchecked Sendable {
 
     /// Детектор для источника «Микрофон Mac» (COPILOT-05): шум комнаты у микрофона −46…−58 dBFS, голос рядом −25…−30 dBFS.
     /// Порог −62 dBFS (тихий звук Meet) открывал реплики на шуме, и Whisper превращал их в слова («Дякую!»).
+    /// COPILOT-29 R-02: −45 dBFS резал бормотание и безударные окончания (−41…−48 dBFS в комнате −70 dBFS), поэтому
+    /// абсолютный пол −55 dBFS, а над постоянным шумом комнаты порог поднимает адаптивный `noiseFloor + margin`.
     public static let microphoneVAD: EnergyVAD.Config = {
         var c = Config().vad
-        c.minSpeechDB = -45
+        c.minSpeechDB = -55
         return c
     }()
 
