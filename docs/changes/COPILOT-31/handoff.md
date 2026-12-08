@@ -1,6 +1,6 @@
 # COPILOT-31: Handoff
 
-ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from COPILOT-30 `ac6e8b0`) · Status: **in progress**
+ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from COPILOT-30 `ac6e8b0`) · Status: **ready for the owner retest**
 
 ## Goal
 Spec R-01…R-06, AC-01…AC-05: the Whisper prompt cannot pull a confident decode toward unrelated bank words (decided by
@@ -92,7 +92,30 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   `SpeechLevel` / `SpeechLevelTracker`, no `GroqWhisperRecognizer.promptLogLine`, no `setPartialSpeechCheck`,
   no `setSpeechGate(withLevel:)`, no `sessionSpeechDB:` argument (plus follow-on type-inference errors).
 
-## Next (state at `8aac96b`)
+- Review fixes N1/N5 (`dc4aa2b`): `swift build` PASS, `PromptBiasPartialTests` 14/14 PASS (12 + 2 controls; the
+  sound-tag control runs both paths).
+- P-05 full pipeline run 1 on `5fe4b50`: **FAIL** (EXIT=1) — `swift test` and all evals PASS, `secret-scan` printed
+  «0 findings», then the chain stopped without error text; the checking session had stopped its own run at that point,
+  so `check-localization` was most likely interrupted. Superseded by run 4 (same scripts, newer HEAD).
+- Run 2 on `dc4aa2b`: **FAIL** — 1 of 825 tests, `TurnRedecodeTests` «A pass over the budget…» (1.71 s vs < 1.0 s
+  wall-clock), PASS 3/3 alone. Run 3: **FAIL** — 3 wall-clock asserts (`TurnRedecodeTests` 2.58 s, `OwnerAnswerRedecodeTests`
+  1.22 s vs 0.7, `ChainResilienceTests` 3.31 s vs 2.0); machine load average ≈ 10 on 8 cores from other apps. None of
+  these suites is touched by COPILOT-31 (same pattern as COPILOT-29 run 1).
+- Run 4 on `dc4aa2b`, `swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`:
+  **PASS** (EXIT=0) — 825 tests in 128 suites, evals PASS (filter-text 236/236, exam-followup 58/58, memory 8/8 0/2,
+  materials 23/24), secret-scan 0 findings, l10n 1008 keys 0 missing 0 format mismatches, release build signed, `OK: dist/InterviewCopilot.app`.
+- Desktop copy (`ditto --noextattr --noqtn`) + `codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`: PASS.
+- Independent review: closed (approve with fixes; N1/N5 applied, N2/N3/N4/N6 accepted — see «Executor decisions»).
+- Not verified: AC on live audio (owner retest); the stt-prompt eval did not reproduce the bank substitution on
+  synthetic audio, so R-03 is backed by the eval ranking only; wall-clock timing tests stay load-sensitive (pre-existing).
+
+## Next (state at `dc4aa2b`)
+Owner retest of the Desktop app: (1) no grey live text on sniffs/coughs/noise; (2) no bank-word substitutions in
+confident questions; (3) log lines `groq_prompt call=… bytes= terms= sentences= hash=` on every Groq call and
+`speech_gate … level= quiet=`; (4) quiet-short noise does not reach Groq. Then the owner decides on merge/PR. No push.
+
+<!-- previous Next (state at 8aac96b) kept below for history -->
+
 Done: P-03/P-04 (`5fe4b50`), docs (`8aac96b`: ARCHITECTURE paragraph + index row, AGENTS §10, evals/README `stt-prompt`).
 1. P-05 full pipeline on `5fe4b50` (run 1): `swift test` and evals up to `materials` PASS when last seen, still RUNNING; output →
    `/private/tmp/claude-501/-Users-macbook-Developer-interview-copilot/bd99595c-e3be-4015-a6bc-c8d73e9c6d1f/scratchpad/pipeline1.txt`
