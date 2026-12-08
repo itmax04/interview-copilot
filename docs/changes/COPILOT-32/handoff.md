@@ -451,3 +451,15 @@ in the log. No push.
 - Desktop: app was not running (`pgrep -x InterviewCopilot` exit 1). Replaced `~/Desktop/InterviewCopilot.app` from `dist/` (ditto --noextattr --noqtn); `codesign --verify --deep --strict` exit 0; `cmp` of the executable against `dist/` identical.
 - Not verified here: gpt-oss-20b latency vs the 1.2 s budget (AC-02 NOT RUN); live question check (retest 3 by the owner).
 - Next: owner retest 3 (pill «Проверяю…» → verdict, one hint per split question, clean heading); owner runs `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b`. No push.
+
+## H-03 retest 3 audit (PID 37888, Desktop build `4609d7f`, 2026-12-08 19:10:53–19:14:29, numbers only)
+- **Question check ran live: 17/17 verdicts, 0 fail-open** (`openai/gpt-oss-20b`): 12 `question`, 3 `incomplete`,
+  2 `not_question`. Latency 137–592 ms, p50 386 ms, p90 ≈ 553 ms (R-06 targets p50 ≤ 400, p90 ≤ 800, budget 1.2 s: met).
+- Turns: 10 turns, 18 `turn_end` (8 glued continuations, 1 forced), 13 hint starts. Glues absorbed without a new hint:
+  turn 4 (continuation `incomplete`), turn 8 (continuation `not_question`); turn 8 fragment `incomplete` → continuation
+  `question` = one hint. Retest 2 (no check): 8 glues → 7 extra hint starts; here 8 glues → 4.
+- Turn 2 `incomplete` was followed by forced turn 3 (answer key) — likely the owner answering a question held on
+  «Жду продолжения» (review #3); owner to confirm.
+- Noise: 30 filtered (29 `hallucination` after Groq, 1 `nonverbal`), 30 discarded clips saved; 4 `vocal_trim`
+  (breathing, cough+breathing, sneeze, snoring+laughter); 0 `mic_foreign`.
+- Not checked from the log (no text by design): whether clean headings and term corrections were right — owner's view.
