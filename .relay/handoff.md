@@ -1,5 +1,6 @@
 # Handoff pointer
 
+- Newest: COPILOT-31 retest 2 (PID 49273) audited in the handoff: owner passed the live check; outro rule and quiet-short drop work; left: 2 single-word thanks + 1 laughter tag > 2.5 s after low_confidence retries, 1 confident misrecognition. Next: owner decides on the low_confidence follow-up and merge/PR. No push.
 - Newest: `docs/changes/COPILOT-31/handoff.md` — retest audit (PID 43975): 2 thanks-for-watching filler finals on 6010/7790 ms clips passed both length caps; fix `73e7982` drops multi-word outro phrases at any length. Open: utt 3 quiet filler passed while the session level had < 3 finals. Full pipeline PASS on `73e7982`, Desktop copy codesign PASS. No push.
 - Newest: `docs/changes/COPILOT-31/handoff.md` (branch `feat/copilot-31-prompt-bias-partials`, HEAD after `dc4aa2b`): R-01…R-06 implemented, review closed (N1 stale-partial re-check, N5 positive controls applied), full pipeline PASS on `dc4aa2b` (run 4, `--no-parallel`; runs 2–3 had load-flaky wall-clock tests in untouched suites), Desktop copy codesign PASS. Status ready for the owner retest. No push.
 

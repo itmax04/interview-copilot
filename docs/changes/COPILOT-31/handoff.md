@@ -107,6 +107,28 @@ Hypothesis confirmed: both filler finals were longer than 2.5 s (filter cap) and
 rule applied. Open, not fixed: utt 3 (−54.8 dBFS, 20.5 dB below utt 1) passed because the session level needs 3 finals
 (`level=-`); it glued 3 junk words into the first question. Candidate follow-up: a level from the first final.
 
+## Retest 2 audit (PID 49273, Desktop app on `5c10d3b`, 2026-12-08 09:51–09:57, numbers only)
+Owner verdict: live check passed, questions recognised much better, one question misrecognised. All STT via Groq
+`whisper-large-v3`; 20 finals, 16 turns, 1 owner self-test final.
+- Outro rule works: `filtered reason=hallucination` on clips longer than both old caps — utt 7 (6430 ms, −41.3 dBFS,
+  only the new rule can drop it), utt 18 (3910 ms), utt 4 (2830 ms); 11 hallucination drops in total. No multi-word
+  outro final reached the screen.
+- Quiet-short pre-drop (R-06): 13 clips `quiet=1 keep=0` (910–1590 ms, −48.8…−60.1 dBFS), none sent to Groq.
+- Remaining fillers (all finals, all after a Groq `low_confidence` retry):
+  | utt | class | audio_ms | dBFS | Silero max/mean/chunks | level | retry | result |
+  |---|---|---|---|---|---|---|---|
+  | 2 | single-word thanks | 4950 | −39.9 | 0.71/0.10/2 | – | noprompt_won (avg_logprob −0.47) | final, provisional turn 1 had 7 words, joined redecode (13090 ms) cut it to 5 |
+  | 5 | single-word thanks | 5250 | +0.8 (clipped) | 0.57/0.11/2 | – | noprompt_won (−0.47) | same |
+  | 40 | laughter sound tag | 3010 | −38.0 | 0.68/0.28/6 | −35.0 | context_won (−0.90) | final, no turn |
+  Single-word thanks and sound tags keep the 2.5 s cap by design (`73e7982`); all three were > 2.5 s.
+- Misrecognised question: utt 22 (turn 8), 3150 ms, −34.5 dBFS, Silero 1.00/0.81/11, `groq_prompt first` terms=3
+  hash ad47aaac, no low_confidence — a confident near-sounding word substitution (not a bank term); the interviewer
+  repeated it, utt 23 decoded correctly.
+- Latency: `phrase_end_to_final_ms` 1136–1801 for turns 2–16 (first two turns 7079 / 10661 during warm-up and the
+  joined redecode).
+- Candidate follow-up (not done): drop a single-word thanks / sound-tag final of any length when Groq flagged it
+  `low_confidence` (all 3 above), keeping the 2.5 s cap otherwise.
+
 ## Checks
 - Retest fix `73e7982`: `swift build` PASS; `swift test` 826 tests — 825 PASS, 1 FAIL `TurnRedecodeTests` wall-clock
   (1.20 s vs < 1.0, load ≈ 7), PASS alone with `SpeechFilterTests` / `SoundTagFilterTests` (39/39). New test red before the fix (6 issues).
