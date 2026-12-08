@@ -41,9 +41,9 @@ public enum HallucinationFilter {
         "sniffs", "sniffing", "sighs", "applause",
     ]
 
-    /// Междометия без слов: «шшш», «тсс», «кхм», «хм», «гм», «ммм», «ху», «пф», «апчхи», «кхе» (кириллица и латиница).
+    /// Междометия без слов: «шшш», «тсс», «кхм», «хм», «гм», «ммм», «ху», «пф», «апчхи», «кхе», «ахем» (кириллица и латиница).
     static let interjection = try! NSRegularExpression(
-        pattern: #"^(ш{2,}|тс+|кх+м+|кх+е+|х+м+|г+м+|м{2,}|х+у+|пф+|апчх+и+|sh{2,}|hm+|m{3,}|ahem|achoo)$"#)
+        pattern: #"^(ш{2,}|тс+|кх+м+|кх+е+|х+м+|г+м+|м{2,}|х+у+|пф+|апчх+и+|а+хем|sh{2,}|hm+|m{3,}|ahem|achoo)$"#)
 
     /// Начала титров субтитров; дальше — имя или сайт.
     static let creditPrefixes = [
@@ -60,20 +60,36 @@ public enum HallucinationFilter {
         let words = normalized.split(separator: " ")
         if audioSeconds <= maxCreditSeconds, words.count <= 8, creditPrefixes.contains(where: normalized.hasPrefix) { return true }
         if outroPhrases.contains(normalized) { return true }
+        if isInterjectionOnly(words) { return true }
         guard audioSeconds <= maxAudioSeconds || lowConfidence else { return false }
         if phrases.contains(normalized) { return true }
         return words.allSatisfy { isSoundTag(String($0)) }
     }
 
+    /// COPILOT-31 retest 3: реплика только из междометий («кхм-кхм-кхм» на кашле, 3,35 с, уверенная расшифровка) —
+    /// не вопрос при любой длине. Пометки звуков («Сміх») остаются под порогом: длинный клип с ними бывает речью.
+    static func isInterjectionOnly(_ words: [Substring]) -> Bool {
+        !words.isEmpty && words.allSatisfy { isInterjection(String($0)) }
+    }
+
     static func isSoundTag(_ word: String) -> Bool {
         let w = word.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard !w.isEmpty else { return false }
-        return soundEvents.contains(w)
-            || interjection.firstMatch(in: w, range: NSRange(w.startIndex..., in: w)) != nil
+        return soundEvents.contains(w) || isInterjection(w)
     }
+
+    static func isInterjection(_ word: String) -> Bool {
+        let w = word.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !w.isEmpty else { return false }
+        return interjection.firstMatch(in: w, range: NSRange(w.startIndex..., in: w)) != nil
+    }
+
+    /// Дефисы и тире — разделители слов (COPILOT-31 retest 3): «кхм-кхм» → «кхм кхм», а не одно слово «кхмкхм».
+    static let wordDashes = CharacterSet(charactersIn: "-‐‑‒–—")
 
     static func normalize(_ text: String) -> String {
         text.lowercased()
+            .components(separatedBy: wordDashes).joined(separator: " ")
             .components(separatedBy: CharacterSet.letters.union(.whitespaces).union(CharacterSet(charactersIn: ".")).inverted).joined()
             .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ".")))
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")

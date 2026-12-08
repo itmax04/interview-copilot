@@ -99,6 +99,15 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   (`SpeechFilterTests.lowConfidenceFillerIsDroppedAtAnyLength`, `PerfectSTTClarityTests.cloudLowConfidenceFlag`).
   Evidence: retest 2 utt 2 / 5 / 40 (4950 / 5250 / 3010 ms), every one with `groq_whisper low_confidence`. Grey
   partials are local and carry no flag; they keep the earlier gating.
+- **Retest 3 fix 1: hyphens and dashes split words, and an interjection-only final is dropped at any length.**
+  `HallucinationFilter.normalize` turns `- ‐ ‑ ‒ – —` into spaces (it used to delete them, which glued three «кхм»
+  into one word the `interjection` regex could not match); `isLikely` drops a text whose every word is an interjection
+  before the 2.5 s cap; «ахем» joins the regex. Sound-event words («Сміх») keep the 2.5 s cap unless low-confidence:
+  the existing `SoundTagFilterTests.realShortSpeechIsKept` expects `!isLikely("Сміх", 3.0)`, so only interjections —
+  which are never a question — lose the cap. Evidence: retest 3 utt 12 (3350 ms, −21.0 dBFS, confident decode, above
+  the cap). Kept: a hyphenated word in a question («купівлі-продажу», «будь-ласка», «що-небудь»), an interjection
+  followed by words, «Хмара-хмара» (`SoundTagFilterTests.hyphenatedInterjectionsAreDropped`). Grey partials go through
+  the same `isLikely` and get the same rule.
 
 ## Retest audit (PID 43975, Desktop app on `dc4aa2b`, 2026-12-08 09:39–09:40, numbers only)
 Groq `whisper-large-v3`, cloud for every utterance; no local STT finals. Grey partials are not logged, so only finals

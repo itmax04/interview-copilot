@@ -35,6 +35,25 @@ struct SoundTagFilterTests {
         #expect(!HallucinationFilter.isLikely("Сміх", audioSeconds: 3.0))
     }
 
+    @Test("COPILOT-31 retest 3: hyphenated interjections are dropped at any length, hyphenated words are kept")
+    func hyphenatedInterjectionsAreDropped() {
+        // utt 12 ретеста 3: кашель записан тремя «кхм» через дефис, 3,35 с, уверенная расшифровка.
+        for text in ["Кхм-кхм-кхм.", "Кхе-кхе", "Хм-хм", "ахем", "Ахем!", "Кхм, кхм", "Хм… хм-хм."] {
+            for seconds in [1.1, 3.35, 6.0] {
+                #expect(HallucinationFilter.isLikely(text, audioSeconds: seconds), "\(text) \(seconds)")
+            }
+        }
+        // Слово через дефис в вопросе — не междометие; пометка звука без низкой уверенности — только до 2,5 с.
+        for text in ["Що таке договір купівлі-продажу?", "Будь-ласка, повторіть питання", "Хм, а що таке сервітут?",
+                     "Кхм-кхм, наступне питання", "Хмара-хмара", "Що-небудь ще?"] {
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 3.35), "\(text)")
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 1.1), "\(text)")
+        }
+        #expect(!HallucinationFilter.isLikely("Сміх-сміх", audioSeconds: 3.35))
+        #expect(HallucinationFilter.isLikely("Сміх-сміх", audioSeconds: 1.1))
+        #expect(HallucinationFilter.isLikely("Сміх-сміх", audioSeconds: 3.35, lowConfidence: true))
+    }
+
     @Test("R-03: subtitle credits are dropped up to 6 s, questions about subtitles are kept")
     func subtitleCreditsAreDropped() {
         #expect(HallucinationFilter.isLikely("Субтитрувальниця А. Петренко", audioSeconds: 2.8))
