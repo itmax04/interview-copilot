@@ -15,8 +15,10 @@ public enum HallucinationFilter {
         // uk
         "дякую", "дякую за перегляд", "дякую за увагу", "дякую за підписку", "підписуйтесь на канал",
         "субтитри створено спільнотою amara.org", "продовження буде",
+        "увага на екран", // COPILOT-31 retest 4: заполнитель трёх ретестов (1,1–2,2 с), никогда не вопрос
         // ru
         "спасибо", "спасибо за просмотр", "спасибо за внимание", "продолжение следует", "подписывайтесь на канал",
+        "внимание на экран",
         "субтитры сделал dimatorzok", "редактор субтитров а.семкин корректор а.егорова", "субтитры создавал dimatorzok",
         // en
         "thank you", "thanks for watching", "thank you for watching", "please subscribe", "you", "bye",
@@ -55,6 +57,9 @@ public enum HallucinationFilter {
     /// `lowConfidence` — облачный STT сам пометил расшифровку неуверенной (COPILOT-31 retest 2): одиночная благодарность
     /// или пометка звука тогда выдумка при любой длине отрезка (в живом логе — 3,0–5,3 с шума).
     public static func isLikely(_ text: String, audioSeconds: Double, lowConfidence: Bool = false) -> Bool {
+        // COPILOT-31 retest 4: итог из одной пунктуации («.» на первом клипе 852 мс) — не речь при любой длине.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ !CharacterSet.alphanumerics.contains($0) }) { return true }
         let normalized = normalize(text)
         guard !normalized.isEmpty else { return false }
         let words = normalized.split(separator: " ")

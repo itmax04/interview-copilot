@@ -118,6 +118,15 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   (2370 ms, −51.0) if it came next; from the 3rd final the median is as before. Thresholds (2400 ms, 20 dB, 1000 ms)
   unchanged — no new evidence for them. Partial gating uses the same `speechLevel.level`, so it also applies from the
   2nd utterance; `gateReceivesSessionLevel` now expects `nil` only for the first gate call.
+- **Retest 4 fix A: a text with no letter or digit is a hallucination at any length.** `HallucinationFilter.isLikely`
+  returns true for a non-empty text made only of punctuation/symbols; an empty text still returns false (handled earlier
+  by the transcriber, `SpeechFilterTests` line «`!isLikely("", 0.5)`» kept). Digits count as content («2?», «1990»).
+  Evidence: retest 4 utt 1 (852 ms, −57.3 dBFS, first clip, level unknown) emitted a «.» final that joined turn 1.
+  Applies to grey partials too (same `isLikely`). Test: `SpeechFilterTests.punctuationOnlyTextIsDropped`.
+- **Retest 4 fix B: the uk/ru «attention on screen» filler joins the multi-word outro phrases (dropped at any length).**
+  Evidence: retest 1 utt 3 (1970 ms), retest 3 utt 5 (1130 ms), retest 4 utt 8 (2170 ms, −43.6 dBFS, only 10.9 dB below
+  the level, so quiet-short cannot catch it; it became turn 2 and started a hint). Whole-text match only — a question
+  that contains the phrase plus more words is kept. Test: `SpeechFilterTests.attentionOnScreenFillerIsDroppedAtAnyLength`.
 
 ## Retest audit (PID 43975, Desktop app on `dc4aa2b`, 2026-12-08 09:39–09:40, numbers only)
 Groq `whisper-large-v3`, cloud for every utterance; no local STT finals. Grey partials are not logged, so only finals

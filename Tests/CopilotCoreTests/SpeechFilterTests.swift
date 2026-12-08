@@ -190,6 +190,30 @@ struct MicrophoneNoiseTests {
         #expect(!HallucinationFilter.isLikely("Дякую за увагу до деталей: назвіть строки позовної давності", audioSeconds: 6))
     }
 
+    /// COPILOT-31 retest 4: «увага на екран» — фраза-заполнитель трёх ретестов (1,1–2,2 с, не тихая), никогда не вопрос.
+    @Test func attentionOnScreenFillerIsDroppedAtAnyLength() {
+        for text in ["Увага на екран!", "увага на екран", "Внимание на экран.", "Внимание на экран!"] {
+            for seconds in [1.13, 2.17, 6.0] {
+                #expect(HallucinationFilter.isLikely(text, audioSeconds: seconds), "\(text) \(seconds)")
+            }
+        }
+        #expect(!HallucinationFilter.isLikely("Увага на екран: що таке сервітут?", audioSeconds: 3))
+        #expect(!HallucinationFilter.isLikely("Що видно на екрані?", audioSeconds: 2))
+        #expect(!HallucinationFilter.isLikely("Увага", audioSeconds: 1))
+    }
+
+    /// COPILOT-31 retest 4: первый клип сессии (852 мс) Groq расшифровал одной точкой — итог без букв и цифр не речь.
+    @Test func punctuationOnlyTextIsDropped() {
+        for text in [".", "...", "…", "?", "!", " . ", "-", "—", "?!", "*"] {
+            #expect(HallucinationFilter.isLikely(text, audioSeconds: 0.85), "\(text)")
+            #expect(HallucinationFilter.isLikely(text, audioSeconds: 5), "\(text)")
+        }
+        #expect(!HallucinationFilter.isLikely("", audioSeconds: 0.85))      // пустой текст отсекается раньше
+        for text in ["2?", "1990", "5.", "Ні.", "А?", "№ 3?"] {
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 0.85), "\(text)")
+        }
+    }
+
     /// COPILOT-31 retest 2: одиночное «спасибо» (4,95 и 5,25 с) и пометка смеха (3,0 с) прошли порог 2,5 с, но Groq
     /// сам пометил их неуверенными. С флагом неуверенности такие реплики отбрасываются при любой длине.
     @Test func lowConfidenceFillerIsDroppedAtAnyLength() {
