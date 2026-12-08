@@ -139,6 +139,11 @@ rule applied. Open, not fixed: utt 3 (−54.8 dBFS, 20.5 dB below utt 1) passed 
 - Re-check of the Desktop copy later the same day: **FAIL** («resource fork, Finder information, or similar
   detritus»; macOS had added `com.apple.provenance` attributes, app not running); `dist/` still PASS. Recopied with the
   same `ditto` command → `codesign --verify --deep --strict`: PASS.
+- Cause of the repeated Desktop FAIL (checked after `5c10d3b`): the Desktop is an iCloud Drive (File Provider) folder —
+  files carry `com.apple.fileprovider.fpfs#P`, and after the copy the sync adds `com.apple.FinderInfo` to
+  `Contents/Frameworks/whisper.framework` and `llama.framework` («Disallowed xattr com.apple.FinderInfo»). `dist/` stays
+  PASS. Not a build defect; a strict-verify PASS on the Desktop only holds right after the copy. Owner's choice: keep
+  the retest copy outside iCloud-synced folders (e.g. `~/Applications`) or run `dist/InterviewCopilot.app`.
 - Independent review: closed (approve with fixes; N1/N5 applied, N2/N3/N4/N6 accepted — see «Executor decisions»).
 - Not verified: AC on live audio (owner retest); the stt-prompt eval did not reproduce the bank substitution on
   synthetic audio, so R-03 is backed by the eval ranking only; wall-clock timing tests stay load-sensitive (pre-existing).
