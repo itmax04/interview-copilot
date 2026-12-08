@@ -189,6 +189,21 @@ struct MicrophoneNoiseTests {
         #expect(!HallucinationFilter.isLikely("Дякую за перегляд, а тепер скажіть, що таке позовна давність?", audioSeconds: 7.79))
         #expect(!HallucinationFilter.isLikely("Дякую за увагу до деталей: назвіть строки позовної давності", audioSeconds: 6))
     }
+
+    /// COPILOT-31 retest 2: одиночное «спасибо» (4,95 и 5,25 с) и пометка смеха (3,0 с) прошли порог 2,5 с, но Groq
+    /// сам пометил их неуверенными. С флагом неуверенности такие реплики отбрасываются при любой длине.
+    @Test func lowConfidenceFillerIsDroppedAtAnyLength() {
+        #expect(HallucinationFilter.isLikely("Дякую!", audioSeconds: 4.95, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Дякую!", audioSeconds: 5.25, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Сміх", audioSeconds: 3.01, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Thank you.", audioSeconds: 6, lowConfidence: true))
+        // Уверенная расшифровка — прежний порог 2,5 с.
+        #expect(!HallucinationFilter.isLikely("Дякую!", audioSeconds: 4.95))
+        #expect(!HallucinationFilter.isLikely("Сміх", audioSeconds: 3.01, lowConfidence: false))
+        // Неуверенный настоящий вопрос не трогаем.
+        #expect(!HallucinationFilter.isLikely("Дякую, а що таке позовна давність?", audioSeconds: 4.95, lowConfidence: true))
+        #expect(!HallucinationFilter.isLikely("А в чому полягає його суть?", audioSeconds: 3, lowConfidence: true))
+    }
 }
 
 @Suite("Отпечаток голоса — COPILOT-05 R-03")

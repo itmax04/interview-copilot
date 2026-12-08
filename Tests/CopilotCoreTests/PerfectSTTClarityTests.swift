@@ -268,6 +268,24 @@ struct PerfectSTTClarityTests {
         #expect(confidentCalls.all.count == 1)
     }
 
+    @Test("COPILOT-31 retest 2: the cloud transcription carries whether the first Groq decode was low-confidence")
+    func cloudLowConfidenceFlag() throws {
+        let store = InMemorySecretStore([.groq: "gsk_primary"])
+        let audio = EnergyVADTests.tone(ms: 900, amplitude: 0.12)
+        let unsure = StubTransport { req in
+            Self.ok(req, #"{"text":"Дякую!","segments":[{"start":0,"end":1,"avg_logprob":-0.47,"compression_ratio":0.8,"no_speech_prob":0.09}]}"#)
+        }
+        let low = try GroqWhisperRecognizer(fallback: LocalStub(), secrets: store, transport: unsure, health: CloudSTTHealth())
+            .transcribe(audio, language: "uk", prompt: "Тест.", reducedContext: false)
+        #expect(low.isCloud && low.isLowConfidence)
+        let sure = StubTransport { req in
+            Self.ok(req, #"{"text":"Дякую!","segments":[{"start":0,"end":1,"avg_logprob":-0.1,"compression_ratio":1.0,"no_speech_prob":0.01}]}"#)
+        }
+        let high = try GroqWhisperRecognizer(fallback: LocalStub(), secrets: store, transport: sure, health: CloudSTTHealth())
+            .transcribe(audio, language: "uk", prompt: "Тест.", reducedContext: false)
+        #expect(high.isCloud && !high.isLowConfidence)
+    }
+
     // MARK: AC-05 — слипшиеся доп. вопросы, активная тема, экзамен без ложного «—»
 
     @Test("AC-05: glued «Адруха» / «Адруга стаття» and ordinal transitions are follow-ups for both detectors")

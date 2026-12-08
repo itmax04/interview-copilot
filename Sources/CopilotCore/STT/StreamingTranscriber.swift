@@ -608,7 +608,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             let result = try finalTranscription(audio, language: lang, epoch: scheduledEpoch)
             let seconds = Double(audio.count) / Double(buffer.sampleRate)
             // Выдумки Whisper на тишине и шуме («Дякую!», «Спасибо за просмотр») — как отброшенный шум (COPILOT-05).
-            if HallucinationFilter.isLikely(result.text, audioSeconds: seconds) {
+            if HallucinationFilter.isLikely(result.text, audioSeconds: seconds, lowConfidence: result.isLowConfidence) {
                 Log.metrics.notice("filtered reason=hallucination utt=\(u) audio_ms=\(Int(seconds * 1000))")
                 discard(u, phraseEnd)
                 return

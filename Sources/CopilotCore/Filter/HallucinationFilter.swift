@@ -52,13 +52,15 @@ public enum HallucinationFilter {
         "subtitles by",
     ]
 
-    public static func isLikely(_ text: String, audioSeconds: Double) -> Bool {
+    /// `lowConfidence` — облачный STT сам пометил расшифровку неуверенной (COPILOT-31 retest 2): одиночная благодарность
+    /// или пометка звука тогда выдумка при любой длине отрезка (в живом логе — 3,0–5,3 с шума).
+    public static func isLikely(_ text: String, audioSeconds: Double, lowConfidence: Bool = false) -> Bool {
         let normalized = normalize(text)
         guard !normalized.isEmpty else { return false }
         let words = normalized.split(separator: " ")
         if audioSeconds <= maxCreditSeconds, words.count <= 8, creditPrefixes.contains(where: normalized.hasPrefix) { return true }
         if outroPhrases.contains(normalized) { return true }
-        guard audioSeconds <= maxAudioSeconds else { return false }
+        guard audioSeconds <= maxAudioSeconds || lowConfidence else { return false }
         if phrases.contains(normalized) { return true }
         return words.allSatisfy { isSoundTag(String($0)) }
     }

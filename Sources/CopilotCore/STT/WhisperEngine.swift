@@ -32,6 +32,8 @@ public struct Transcription: Sendable, Equatable {
     public var averageTokenProbability: Float = 0
     /// Признак того, что текст получен от облачного STT (Groq / Deepgram / Speechmatics): не требует повторного redecode одиночной фразы и фонового локального Whisper.
     public var isCloud: Bool = false
+    /// COPILOT-31: первая расшифровка Groq была неуверенной (`WhisperResult.isLowConfidence`), даже если повтор её заменил.
+    public var isLowConfidence: Bool = false
 }
 
 /// Распознавание речи — абстракция для тестов `StreamingTranscriber` без модели.

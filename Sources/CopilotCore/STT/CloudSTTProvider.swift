@@ -557,7 +557,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                         elapsedMs: elapsedMs,
                         noSpeechProbability: cleaned.isEmpty ? 1 : best.noSpeechForGuard,
                         averageTokenProbability: 0.99,
-                        isCloud: true
+                        isCloud: true,
+                        isLowConfidence: first.isLowConfidence
                     )
                 case .httpError(let status):
                     health.reportFailure(slotID, status: status)
