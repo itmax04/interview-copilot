@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-06 in progress — review fixed (`608081a`); full checks on `608081a` and the Desktop copy pending; then H-03 owner retest**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **ready for owner retest (H-03)** — review fixed (`608081a`), full checks PASS on `608081a`, signed app on the Desktop
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -339,9 +339,15 @@ P-06 — full checks, independent review (relay-review), signed app on the Deskt
   nil…» (1.014 s vs 1.0 s budget); pipeline stopped there (EXIT=1). Not a code failure (same flake as COPILOT-31/P-01e).
 - Run 2 on `c51e491` (`--no-parallel`): stopped by the executor after the evals stage to apply the review fixes (tests
   and evals had passed; secret-scan/l10n/build not reached).
-- Run 3 on `608081a` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`):
-  output `/private/tmp/claude-501/s/763059578883/scratchpad/pipeline3.txt` (last line `EXIT=<n>`) — **result NOT
-  RECORDED yet**; if the file is missing or incomplete, rerun.
+- Run 3 on `608081a` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`),
+  my run: `/private/tmp/claude-501/s/069842155377/scratchpad/pipeline-p06.txt` — **EXIT=0** — evidence of record:
+  - tests: 919 tests in 143 suites PASS (`--no-parallel`);
+  - evals: all PASS (filter-text 236/236, exam-followup 58/58, turn-manual PASS, bank top1 94.9%, materials AC-05 PASS, memory PASS);
+  - secret-scan: exit 0 (script prints no summary line);
+  - l10n: 1017 keys, 1024 translations, 0 missing, 0 format mismatches;
+  - build-app: `dist/InterviewCopilot.app` built, Authority=InterviewCopilot.
+- Extra run: the earlier scratchpad log `/private/tmp/claude-501/s/763059578883/scratchpad/pipeline3.txt` (same command on `608081a`) also ends `EXIT=0`, 919 tests PASS (verified by file read).
+- Desktop copy: app not running (`pgrep -x InterviewCopilot` empty) → `~/Desktop/InterviewCopilot.app` replaced via `ditto --noextattr --noqtn`; `codesign --verify --deep --strict` PASS.
 - `swift test --filter "ForeignMicRoute|VocalSound|QuestionGate|QuestionCheck"`: PASS 48 after the fixes (new tests red
   before the fixes).
 - `swift run -c release copilot-eval noise-bench --classifier on` on the fix: partial 1/12, final 0/12, glued 1/8,
@@ -389,13 +395,11 @@ llama-3.1-8b-instant` и `… --model openai/gpt-oss-20b` (выбор модел
 | AC-04 | PASS (code) / live NOT RUN | P-02 diagnosis + ForeignMicRouteTests (+ Auto resolved, P-06) |
 | AC-05 | PASS (synthetic) / local NOT RUN | P-03 baseline |
 | AC-06 | PASS | P-04 numbers, unchanged after P-06 fix |
-| AC-07 | PENDING | pipeline run 3 on `608081a` + Desktop copy/codesign not yet recorded |
+| AC-07 | PASS | run 3 on `608081a`: EXIT=0, 919 tests, evals, l10n 0 missing, build; Desktop copy + codesign PASS (see Checks) |
 | AC-08 | NOT RUN | owner, H-03 |
 | AC-09 | PASS (unit) / live NOT RUN | P-01 |
 | AC-10 | PASS | P-03 (terms stay out of the Whisper prompt) |
 
 ### Next
-Record pipeline run 3 result (or rerun with `--no-parallel`); if PASS: app not running → `rm -rf
-~/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app &&
-codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`; set AC-07; status → ready for owner retest (H-03);
-report to the owner in Russian. No push.
+Owner H-03 retest (checklist above) on the Desktop app. Open owner items: review #3 (auto-answer a stuck `incomplete`
+after ~6 s), profile keywords sent to Groq, AC-02 Groq eval commands, optional ffmpeg. No push.
