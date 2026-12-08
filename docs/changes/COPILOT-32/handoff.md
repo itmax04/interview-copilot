@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **H-03 retest 1 audited: owner passed; question check never ran (retired Groq model) — fixed `99b2acb`; needs full checks, Desktop copy, retest 2** — review fixed (`608081a`), full checks PASS on `608081a`, signed app on the Desktop
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **ready for owner decision: PR to main** — P-08 (R-22, 4 s auto-answer) live call PID 22089 audited 2026-12-08: owner passed, 0 key presses; full checks PASS on `ecb8b16`, signed app on the Desktop. Earlier history below.
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -395,8 +395,10 @@ llama-3.1-8b-instant` и `… --model openai/gpt-oss-20b` (выбор модел
 | AC-04 | PASS (code) / live NOT RUN | P-02 diagnosis + ForeignMicRouteTests (+ Auto resolved, P-06) |
 | AC-05 | PASS (synthetic) / local NOT RUN | P-03 baseline |
 | AC-06 | PASS | P-04 numbers, unchanged after P-06 fix |
-| AC-07 | PASS | run 3 on `608081a`: EXIT=0, 919 tests, evals, l10n 0 missing, build; Desktop copy + codesign PASS (see Checks) |
-| AC-08 | NOT RUN | owner, H-03 |
+| AC-07 | PASS | latest on `ecb8b16` (P-08e): EXIT=0, 939 tests, evals, l10n 0 missing, build; Desktop copy + codesign PASS |
+| AC-08 | PASS (owner) | live call PID 22089 on the P-08 build: 0 key presses, 12 hints from 12 answered turns, the 2-word `not_question` not answered; owner: «замечаний больше не заметил» (see «P-08 live call audit») |
+| AC-11 | PASS (unit + live) | P-07 tests; live: 1 `incomplete` → `auto_after_wait` ms=4000 (4 s after R-22(d)) |
+| AC-12 | PASS (unit + live) / Groq eval NOT RUN | P-08 tests; live: 0 manual turns, long `not_question` auto-answered, 2-word turn reached the check; `copilot-eval question-check` needs the owner's key |
 | AC-09 | PASS (unit) / live NOT RUN | P-01 |
 | AC-10 | PASS | P-03 (terms stay out of the Whisper prompt) |
 
@@ -615,3 +617,30 @@ owner had to press the answer key; three questions were judged wrong (two near t
 Owner's next call, then audit by numbers («проверь последний лог»): auto turns vs forced presses, `not_question`
 count, `auto_after_wait` (ms=4000), 2-word turns reaching the check. Owner runs the two Groq evals (AC-12, commands
 above). Merge/PR is the owner's decision. No push.
+
+## P-08 live call audit (PID 22089, Desktop build `ecb8b16`, 2026-12-08 22:03:39–22:07:56, numbers only)
+Owner's remark (paraphrased): no more misses noticed; junk showed up in the live text but never became an answer.
+
+- **Question check: 15 log lines, 13 verdicts + 2 `auto_after_wait`, 0 fail-open, 0 timeouts** (`openai/gpt-oss-20b`):
+  10 `question`, 1 `incomplete`, 2 `not_question`. ms (13 verdicts): p50 499, p90 546 (nearest rank), min 172, max 561.
+- **`auto_after_wait`: 2, both ms=4000** — (a) turn 3: glued 2-word continuation of an answered question got
+  `incomplete`, answered 4.1 s later with the glue heading (`turn_glued rebuild=replaced`); (b) turn 10: a 17-word
+  `not_question` armed the R-22 safety net and was answered 4.1 s later.
+- **Turns: 13 `turn_end`, 0 forced, 0 `answer_press`** (owner pressed the key 0 times; previous call: 4); 1 glued
+  continuation (turn 3). **Hint starts (`first_token`): 12** = turns 1–11 + the turn-3 rebuild; the only turn without a
+  hint is turn 12.
+- **2-word turns reaching the check: 1** (turn 12, 2 words) → `not_question`, no hint, no key press in the 19 s left
+  before the log ended. `not_question` total 2: turn 10 (auto-answered), turn 12 (not answered, no press).
+- Hint LLM: 0 rate limits, 0 `turn_stall`, 0 drafts.
+- Noise: 12 `filtered` (8 `vad`, 2 `hallucination`, 2 `nonverbal`); 3 `vocal_trim`; 0 `mic_foreign`.
+- Recordings: 25 clips in `question-audio` with prefix `2026-12-08T22-04-08` = 13 question turns (12 turns + 1 glued
+  part) + 12 discarded (`d*`), all `call` channel.
+- **Owner's claim confirmed by numbers**: junk was filtered before turns (12 `filtered`) and the one short
+  `not_question` got no answer; every answer came from a `question` verdict or an auto-answer. Partial text is not
+  logged, so «junk in partials» cannot be counted — only that none of it became a turn with a hint. Whether turn 10
+  (17 words, `not_question` → auto-answered) was a real question is the owner's: no complaint reported.
+
+### Next
+Owner decision: push the branch and open a PR to `main` (no push until the owner says yes). Owner may still run the
+two Groq evals (AC-02/AC-12, commands in «P-08»).
+
