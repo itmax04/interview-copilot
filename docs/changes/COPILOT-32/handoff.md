@@ -508,3 +508,21 @@ in the log. No push.
   directories into `SessionController` (defaults = `AppPaths`), pass temp dirs in the test, plus a guard test that
   `swift test` never touches `AppPaths` (e.g. set `INTERVIEWCOPILOT_HOME` to a temp dir for the whole test process).
   The bench on owner recordings (option 2) needs new recordings after the fix.
+
+### Data-loss fix (2026-12-08, side session)
+- `bede42e` red guard test `AppPathsIsolationTests` (failed: `AppPaths.root` = the real Application Support folder in
+  the test process). `d4637da` fix:
+  - `SessionController.init(store:questionAudio:sttBakeoff:)` — the folders `deleteAll()` wipes are injected
+    (defaults `QuestionAudioStore()` / `AppPaths.sttBakeoff`); `SessionLifecycleAuditTests` passes temp dirs;
+    new `deleteAllWipesOnlyInjectedFolders`.
+  - Safety net in `AppPaths`: in a test process (`xctest`, `swiftpm-testing-helper`, `*PackageTests`, XCTest env, a
+    loaded `.xctest` bundle) and without `INTERVIEWCOPILOT_HOME`, `root` is a per-run temp dir
+    (`$TMPDIR/InterviewCopilot-tests-<pid>-<uuid>`); `models` stays the real `models` folder (read-only, tests need it).
+- Executor decision: the guard lives in `AppPaths`, not in the test target — Swift Testing has no global setup that
+  runs before every test, so setting `INTERVIEWCOPILOT_HOME` from the tests could not be guaranteed to run first.
+- Checks on `d4637da`: `swift build` PASS; `swift test --no-parallel` PASS (931 tests, EXIT=0). Canary
+  `question-audio/canary.txt` and `stt-bakeoff/canary.txt` created in the real folder before the run — both survived,
+  `ls -la` of the real root unchanged; canaries and the two empty folders removed afterwards. Full pipeline (evals,
+  secret-scan, l10n, build-app) NOT RUN for this fix.
+- Lost data: the 3 owner calls of 2026-12-08 (question turns + discarded clips) are gone; Time Machine not checked
+  (destination not mounted). The owner-recording bench needs new recordings.

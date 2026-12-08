@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-32 data-loss fix — `swift test` no longer wipes the owner's `question-audio`/`stt-bakeoff`: `bede42e` red guard test, `d4637da` fix (`SessionController` takes its wipe folders; `AppPaths.root` is a temp dir in a test process). `swift test --no-parallel` 931 PASS, real-folder canary survived. Owner's 2026-12-08 recordings are lost (Time Machine not checked); bench needs new recordings. Full pipeline NOT RUN for this fix. No push.
+
 - Paused 2026-12-08 evening (owner left, Mac closed): P-07 auto-answer session `copilot32-p07-autoanswer` — tests committed `92d87de`, implementation and docs since committed (see P-07 line below). Gate measurement `copilot32-local-gate-ben` runs in its own worktree/branch `…copilot-32-local-gate-bench`, commits per step there. On return: tell each session «продолжай». No push.
 
 - Newest: COPILOT-32 P-07 done (R-21/AC-11, auto-answer a stuck `incomplete` after 6 s): `92d87de` red tests, `8b2c440` `QuestionGate` wait, `9f08b60` spec/plan. Full checks PASS on `9f08b60` (928 tests, evals, secret-scan, l10n 0 missing, build, EXIT=0); Desktop copy + codesign PASS. Live check NOT RUN — owner's next call: a hanging lead-in answered ~6 s later, a continuation within 6 s still one answer. Open: local-first Groq gate (separate session), merge/PR decision. No push.
