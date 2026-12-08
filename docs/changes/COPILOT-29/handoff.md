@@ -1,6 +1,6 @@
 # COPILOT-29: Handoff
 
-ID: COPILOT-29-handoff · Branch: `feat/copilot-29-perfect-stt-clarity` (from `61a6528`) · HEAD `e1d61c6` · Status: **in progress (final checks + Desktop copy left)**
+ID: COPILOT-29-handoff · Branch: `feat/copilot-29-perfect-stt-clarity` (from `61a6528`) · HEAD `98a1327` (checks) · Status: **ready_for_review**
 
 ## Goal
 Owner brief 2026-12-08 (spec R-01…R-09, AC-01…AC-06): clean STT on quiet, slurred and glued speech while keeping
@@ -52,8 +52,20 @@ see `<active_topic>`, prompt tells the model to ignore it when the question has 
 - At `e1d61c6`: `swift test` 805 tests — 803 PASS, 2 timing tests FAIL under load (`TurnRedecodeTests` «A pass over the budget gives nil…»,
   `OwnerAnswerRedecodeTests` «…speculative draft does not wait for Whisper…», 0.72 s vs 0.7 s) while a release build ran in the
   background; both suites rerun alone 3×: PASS 17/17. Not touched by this change.
-- Full pipeline on `ac79154` was started in the background; its result was not read (superseded). **Full pipeline on `e1d61c6`: NOT RUN.**
-- Desktop copy + `codesign --verify --deep --strict`: NOT RUN.
+- Full pipeline on `ac79154` was started in the background; its result was not read (superseded).
+- **Final full pipeline on `98a1327` (2026-12-08)** — `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`:
+  - Run 1: **FAIL** at `swift test` — «805 tests in 126 suites failed after 16.300 seconds with 3 issues» (load average ~6):
+    `OwnerAnswerRedecodeTests` «…speculative draft does not wait for Whisper…» (1.88 s vs < 0.7), `OwnerAnswerRedecodeTests`
+    «…a stalled Whisper does not stall the question…» (2.31 s vs < 1.5), `ChainResilienceTests.dailyLimitIsNotWaitedFor` (2.49 s vs < 2.0).
+    All three are wall-clock timing tests in code this change does not touch. The pipeline stopped there.
+  - Rerun alone `swift test --filter "OwnerAnswerRedecodeTests|ChainResilienceTests|TurnRedecodeTests"` 3×: **PASS** 26/26 each time.
+  - Run 2 (whole pipeline again, nothing else running): **PASS**, exit 0. `swift test`: 805/805 passed. Evals: turn 36/42/21 cases
+    premature 0 missed 0; bank top1 94.9 % top3 100 % false 0/12; filter-text 236/236; exam-followup 58/58; memory 8/8, 0/2;
+    materials 23/24, unrelated 2/8 — all PASS. `secret-scan.sh`: PASS. `check-localization.sh`: 1008 keys, 0 missing, 0 format
+    mismatches — PASS. `build-app.sh`: «OK: …/dist/InterviewCopilot.app» — PASS.
+  - Note: the timing tests stay flaky under CPU load (now three of them); a follow-up could widen their budgets or use a test clock.
+- Desktop copy: `rm -rf … && ditto --noextattr --noqtn dist/InterviewCopilot.app /Users/macbook/Desktop/InterviewCopilot.app &&
+  codesign --verify --deep --strict /Users/macbook/Desktop/InterviewCopilot.app` — **PASS** (exit 0, no output).
 - Live owner test: NOT RUN (owner's).
 
 ## Open
@@ -61,7 +73,6 @@ see `<active_topic>`, prompt tells the model to ignore it when the question has 
 - No push / PR yet (CLAUDE.md: push only with the owner's permission).
 
 ## Next
-1. Run on `e1d61c6` (nothing else running): `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`.
-2. `rm -rf /Users/macbook/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn /Users/macbook/Developer/interview-copilot/dist/InterviewCopilot.app /Users/macbook/Desktop/InterviewCopilot.app && codesign --verify --deep --strict /Users/macbook/Desktop/InterviewCopilot.app`.
-3. Record results here, set Status `ready_for_review`, update `plan.md` status, commit. No push without the owner's permission.
-4. Owner: live test (latency must stay ~1.7–2.2 s; watch `groq_whisper low_confidence` and `filtered reason=vad` in the log).
+1. Owner: review and live test (latency must stay ~1.7–2.2 s; watch `groq_whisper low_confidence` and `filtered reason=vad` in the log).
+2. Optional: audio evals `scripts/run-evals.sh filter voice` with local models (NOT RUN).
+3. Push / PR only with the owner's permission.

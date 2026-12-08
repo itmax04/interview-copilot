@@ -1,6 +1,6 @@
 # COPILOT-29: Plan — Perfect STT clarity
 
-ID: COPILOT-29-plan · Status: **in progress** · Date: 2026-12-08 · Spec: [spec.md](spec.md)
+ID: COPILOT-29-plan · Status: **ready_for_review** · Date: 2026-12-08 · Spec: [spec.md](spec.md)
 
 No owner checkpoints (`H-…`) inside the plan: the owner brief fixed every value. The live check after delivery is the owner's.
 

@@ -1,6 +1,6 @@
 # Handoff pointer
 
-- Newest: `docs/changes/COPILOT-29/handoff.md` (branch `feat/copilot-29-perfect-stt-clarity` from COPILOT-28 `61a6528`): linear STT clarity filter, softer VAD/Silero, sentence Whisper prompt, verbose_json retry, joined audio, glued follow-ups, exam «—» rule. P-01…P-07 committed; full checks, review and Desktop copy in progress. No push.
+- Newest: `docs/changes/COPILOT-29/handoff.md` (branch `feat/copilot-29-perfect-stt-clarity` from COPILOT-28 `61a6528`): linear STT clarity filter, softer VAD/Silero, sentence Whisper prompt, verbose_json retry, joined audio, glued follow-ups, exam «—» rule. P-01…P-07 + review fixes committed; full pipeline PASS on `98a1327` (run 2; run 1 had 3 load-flaky timing tests, PASS alone), Desktop copy passes codesign. Status ready_for_review; next: owner live test. No push.
 - Newest: `docs/changes/COPILOT-26/handoff.md` (branch `feat/copilot-26-one-key-answer` from `main` 9bfa721, which holds
   COPILOT-21…25): one key answers the question, manual mode by default, «?» safety net after ~2 s. Intent, spec (R-01…R-14),
   plan (P-01…P-10) written; P-01…P-08 done (P-08: docs — ARCHITECTURE turn flow and key monitor, AGENTS glossary and optional
