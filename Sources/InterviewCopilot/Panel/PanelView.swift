@@ -865,27 +865,49 @@ private struct StatusAndAutoBar: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @ViewBuilder private var statusPill: some View {
-        if let notice = model.answerNotice {
-            ICStatusPill(text: notice, color: IC.amber, size: size)
-        } else {
-            switch model.detection.display(answerWaiting: waiting) {
-            case .preparing:
-                ICStatusPill(text: "Готовлю ответ…", color: IC.accent, spinner: true, size: size)
-            case .checking:
-                ICStatusPill(text: "Проверяю…", color: IC.amber, size: size)
-            case .detected:
-                ICStatusPill(text: "Вопрос найден", color: IC.green, size: size)
-            case .notQuestion:
-                ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.manualAnswer ? (model.answerKeyName ?? model.hotkey(.answerNow)) : model.hotkey(.answerNow)),
+        Group {
+            if let notice = model.answerNotice {
+                ICStatusPill(text: notice, color: IC.amber, size: size)
+            } else if let check = model.questionCheck {
+                questionCheckPill(check).transition(.opacity)
+            } else {
+                detectionPill
+            }
+        }
+        // COPILOT-32 R-07: плашка проверки гаснет плавно; при Reduce Motion — сразу.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: model.questionCheck)
+    }
+
+    /// COPILOT-32 R-07: проверка вопроса последнего автоматического хода.
+    @ViewBuilder private func questionCheckPill(_ check: QuestionCheckStatus) -> some View {
+        switch check {
+        case .checking: ICStatusPill(text: L("Проверяю…"), color: IC.amber, size: size)
+        case .question: ICStatusPill(text: L("Вопрос"), color: IC.green, size: size)
+        case .incomplete: ICStatusPill(text: L("Жду продолжения"), color: IC.accent, size: size)
+        case .notQuestion: ICStatusPill(text: L("Не вопрос"), color: IC.neutral, size: size)
+        }
+    }
+
+    @ViewBuilder private var detectionPill: some View {
+        switch model.detection.display(answerWaiting: waiting) {
+        case .preparing:
+            ICStatusPill(text: "Готовлю ответ…", color: IC.accent, spinner: true, size: size)
+        case .checking:
+            ICStatusPill(text: "Проверяю…", color: IC.amber, size: size)
+        case .detected:
+            ICStatusPill(text: "Вопрос найден", color: IC.green, size: size)
+        case .notQuestion:
+            ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.manualAnswer ? (model.answerKeyName ?? model.hotkey(.answerNow)) : model.hotkey(.answerNow)),
+                         color: Color(hex: 0xA1A1AA), size: size)
+        case .hidden:
+            if model.autoGenerate {
+                ICStatusPill(text: L("Автоответ Вкл"), color: IC.green, size: size)
+            } else {
+                ICStatusPill(text: L("Автоответ Выкл · %@", model.answerKeyName ?? model.hotkey(.answerNow)),
                              color: Color(hex: 0xA1A1AA), size: size)
-            case .hidden:
-                if model.autoGenerate {
-                    ICStatusPill(text: L("Автоответ Вкл"), color: IC.green, size: size)
-                } else {
-                    ICStatusPill(text: L("Автоответ Выкл · %@", model.answerKeyName ?? model.hotkey(.answerNow)),
-                                 color: Color(hex: 0xA1A1AA), size: size)
-                }
             }
         }
     }

@@ -1136,3 +1136,5 @@
 "Через запятую: Kubernetes, судочинство, CQRS" = "Comma-separated: Kubernetes, judicial procedure, CQRS";
 "Помогают проверке вопроса узнать термин, который распознался с ошибкой. Постоянные термины — в профиле, раздел «Термины»." = "They help the question check recognise a misheard term. Permanent terms live in the profile, section “Terms”.";
 "Термины, аббревиатуры и имена — по одному в строке. После « — » можно перечислить, как их слышит распознавание: «судочинство — свадочинство». Проверка вопроса исправляет такие ошибки в заголовке вопроса." = "Terms, abbreviations and names — one per line. After “ — ” list how recognition mishears them: “судочинство — свадочинство”. The question check fixes such errors in the question heading.";
+"Жду продолжения" = "Waiting for more";
+"Не вопрос" = "Not a question";
