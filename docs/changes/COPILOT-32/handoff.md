@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **intent approved, spec/plan not written**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **spec + plan written, waiting for owner H-01**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -36,11 +36,18 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 - `saveQuestionAudio` saves only question turns — discarded noise is not saved; the bench needs that.
 - Parakeet agreement check: untested idea; risk of losing quiet uk questions.
 
+## Spec and plan (2026-12-08)
+- `spec.md`: R-01…R-09 question check (verdicts question+clean / incomplete / not_question; pending text 90 s / 600
+  chars; fail-open on error/429/timeout; 1.2 s budget; Groq small model `groqCheck`, candidates `llama-3.1-8b-instant`,
+  `openai/gpt-oss-20b`; pill «Проверяю…» → «Вопрос» / «Жду продолжения» / «Не вопрос»; clean heading; manual turns
+  bypass), R-10/R-11 leak, R-12/R-13 bench, R-14/R-15 window-trimming classifier, R-16 Parakeet agreement; AC-01…AC-08.
+- `plan.md`: P-01 (a–e) question check → P-02 leak → P-03 bench (H-02 before downloads) → P-04 classifier →
+  P-05 Parakeet → P-06 checks + owner retest (H-03).
+- Executor decisions: fail-open (answer on raw text) on any check failure, because a lost question is worse; manual
+  turns skip the check; draft adopted only after a `question` verdict; pending window and budget numbers are defaults
+  for H-01.
+- Checks: documents only — `swift build`/`swift test` NOT RUN (no code changed).
+
 ## Next
-Stage «spec + plan» (standard): write `spec.md` (R-…, AC-…) and `plan.md` in this order — P-01 question check
-(`TurnController.emit` → check → `AnswerController`; states question / incomplete / not a question; clean question as
-heading; status pill strings via `L(…)` + en.lproj; turn eval cases for junk, fragment + continuation, real question;
-latency budget measured), P-02 leak diagnosis (owner's cough as the interviewer's question in «Звонок» mode),
-P-03 bench with local recordings of discarded segments, P-04 window-trimming classifier, P-05 Parakeet agreement on
-the bench, P-06 owner retest. H-checkpoint for the owner on spec/plan. Owner action meanwhile: enable «Сохранять аудио
-вопросов на этом Mac» on the next calls. No push.
+**H-01:** owner approves spec/plan (questions listed in plan «Owner checkpoints»). Then P-01a (failing tests,
+standard tier). Owner action meanwhile: enable «Сохранять аудио вопросов на этом Mac» on the next calls. No push.

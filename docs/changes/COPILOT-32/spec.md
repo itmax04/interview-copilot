@@ -1,0 +1,112 @@
+# COPILOT-32: Spec — question check, owner-sound leak, noise bench and classifier
+
+ID: COPILOT-32-spec · Status: **draft, waiting for owner (H-01)** · Date: 2026-12-08 · Intent: [intent.md](intent.md)
+
+Order follows the owner's decision: the question check (R-01…R-09) comes first; the leak (R-10, R-11), the bench
+(R-12, R-13), the classifier (R-14, R-15) and the Parakeet agreement check (R-16) follow. «Losing a question is worse
+than an occasional junk line» decides every ambiguous case below.
+
+## Requirements
+
+### Question check (ParakeetAI-style)
+- **R-01 (Check step):** an automatic interviewer turn delivered by `TurnController` (after redecode, the text that
+  today goes to `AnswerController.handle`) first goes through a question check. The check input is the **pending text**
+  (R-03) plus the new turn's text, and — when the turn is a glued continuation of an answered question — that answered
+  question as read-only context. The check returns exactly one verdict:
+  - `question` + `clean` — a clean question text: the interviewer's question as one sentence (or a few), merged from
+    the pending phrases, without filler words, sound words, ASR junk and repeated lead-ins; the language of the
+    original; terms kept as heard (no translation, no new facts, no answer);
+  - `incomplete` — a lead-in or a fragment that is likely to be continued (keep the text, wait);
+  - `not_question` — junk, small talk, acknowledgements, the interviewer's own monologue without a request.
+- **R-02 (What starts an answer):** only `question` starts an answer. The answer request, the bank/material match, the
+  follow-up detection and the history entry use `clean` instead of the raw transcript. `incomplete` and
+  `not_question` start nothing: the previous answer, its heading and its version stay as they are, no version is
+  cancelled, no draft is adopted.
+- **R-03 (Pending text):** text since the last answered question. `incomplete` and `not_question` turns are appended
+  (the model, not the code, decides that a `not_question` phrase may still be a lead-in). The pending text is cleared
+  when a `question` verdict starts an answer, on Clear/pause (the `generation` bump), and drops phrases older than
+  **90 s** or beyond **600 characters** (oldest first). A fragment followed by its continuation produces **one** answer,
+  not two (no answer on the fragment, so the glue-regeneration path is not taken).
+- **R-04 (Bias to «question»):** the check prompt states that missing a real question is worse than answering junk;
+  when in doubt between `question` and anything else it answers `question`. Any failure — network error, HTTP 429,
+  timeout (R-06), unparsable output, an empty `clean` — **fails open**: the turn is answered as today on the raw text,
+  and the log says why (R-08). A failed check never drops a turn.
+- **R-05 (Model and limits):** the check uses Groq with a small fast model, chosen by the executor from the eval
+  (R-09) among Groq production models (candidates: `llama-3.1-8b-instant`, `openai/gpt-oss-20b` with
+  `reasoning_effort: low`; the choice and numbers go to the handoff). Separate model ID in `AppSettings.ModelIDs`
+  (`groqCheck`), existing Groq key slots; no new provider, no new dependency. On 429 the check honours
+  `Retry-After`/`RetryHint`: for that window the check is skipped (fail-open, `reason=rate_limited`) instead of
+  retrying inside the latency budget. Without a Groq key the check is off and turns are answered as today.
+- **R-06 (Latency budget):** the check adds at most **1.2 s** to the turn → answer start; at 1.2 s it is abandoned
+  (fail-open, `reason=timeout`). Target p50 ≤ 400 ms, p90 ≤ 800 ms on the eval. Output is limited to a short JSON
+  (≤ 200 tokens). The check runs after redecode, so its text is the final one; the speculative draft (`DraftGate`,
+  `prefetch`) is adopted only after a `question` verdict and only when the draft text equals `clean` or the raw text
+  of the same turn.
+- **R-07 (Status pill and heading):** the overlay/panel shows a status pill for the latest automatic turn:
+  «Проверяю…» while the check runs → «Вопрос» (answer starts) / «Жду продолжения» (`incomplete`) /
+  «Не вопрос» (`not_question`). The pill fades after 2 s for `not_question`, stays while `incomplete` is pending, and
+  is replaced by the answer for `question`; fail-open shows no verdict pill. The answer heading is `clean`
+  (`AnswerHistory.begin`/`applyGlue` receive `clean`); the raw transcript lines stay in the transcript. Strings are
+  single Russian literals through `L(…)` with English translations in `Resources/en.lproj/Localizable.strings`;
+  colours via `ICDark` (overlay) and `IC` (window); the fade respects Reduce Motion.
+- **R-08 (Log):** `question_check turn=<id> verdict=question|incomplete|not_question|fail_open reason=<-|timeout|rate_limited|http|parse|no_key>
+  model=<id> ms=<n> pending_words=<n> clean_words=<n>` (`Log.metrics`). Never the text.
+- **R-09 (Scope):** manual turns (answer key, `turn.forced`, `turn.manual`), the owner's voice question
+  (`handleOwnerQuestion`), voice input, screenshots and chat bypass the check — the owner asked for an answer. Exam
+  mode uses the same check; an exam ticket topic counts as `question`.
+
+### Owner-sound leak in «Звонок» mode
+- **R-10 (Leak diagnosis):** the cause of the owner's cough/sniff appearing as the interviewer's question in «Звонок»
+  mode is found from logs and code, not guessed: which channel produced the final (`owner_final`, call channel
+  finals, `filtered reason=…`, `turn_end`), whether the capture is limited to the call app's process, whether
+  `TurnDetector` glues owner-mic finals into the interviewer turn, whether the call app returns the owner's audio.
+  The diagnosis with evidence goes to the handoff.
+- **R-11 (Leak fix):** the found cause is fixed so that owner-mic audio never becomes interviewer text in «Звонок»
+  mode; a regression test reproduces the found path with synthetic events.
+
+### Bench
+- **R-12 (Discarded-segment recording):** a local, opt-in setting (off by default, next to «Сохранять аудио вопросов
+  на этом Mac») also keeps segments that the pipeline discarded (`filtered reason=…`) and junk finals, with a
+  numbers-only sidecar (reason, duration, dBFS, Silero score, classifier labels — no text), same storage folder and
+  retention as question audio, never in the repository.
+- **R-13 (Bench and metrics):** `copilot-eval noise-bench` replays a labeled set — synthetic (open noise clips +
+  `say` questions mixed with noise, downloaded/generated into a git-ignored folder with SHA256 pinned) and local
+  (owner recordings outside the repository, path given at run time) — through the real STT path and reports two
+  numbers together: **noise → text** (partials, finals, glued into a question, cloud calls spent) and **questions
+  lost or damaged** (quiet/short ru/uk questions dropped or with junk words inside). Baseline numbers before P-04.
+
+### Classifier
+- **R-14 (Window trimming):** the Apple SoundAnalysis classifier (draft `VocalSoundClassifier.swift`) labels windows;
+  nonverbal windows (cough, sneeze, sniff, breathing, laughter family, gasp, sigh, hiccup) are **cut out** of the
+  segment audio before recognition instead of deciding for the whole segment. A segment that is all nonverbal is
+  dropped (`filtered reason=nonverbal`); a cough next to a question keeps the question and drops the cough.
+- **R-15 (No loss):** on the bench R-14 loses **no** question that the baseline keeps, and grey partials use the
+  same decision as finals.
+- **R-16 (Parakeet agreement, candidate):** local Parakeet hearing almost nothing while Whisper returns a phrase marks
+  a hallucination. Adopted only if the bench shows no loss of quiet ru/uk questions; otherwise documented and dropped.
+
+## Acceptance criteria
+- **AC-01 (Check logic):** Swift Testing tests (synthetic data, `MockTransport`) show: verdict parsing and fail-open
+  on error/429/timeout/garbage (R-04…R-06); pending text accumulation, 90 s / 600-char trimming and clearing (R-03);
+  fragment + continuation → exactly one answer with `clean` as heading (R-02, R-07); manual turns bypass (R-09);
+  draft adopted only after `question` (R-06). They fail before the change.
+- **AC-02 (Check eval):** `copilot-eval question-check` over `evals/question-check/cases.jsonl` (synthetic ru/uk/en:
+  junk finals, sound words, lead-in + continuation, small talk, real questions incl. short and quiet-style ones, exam
+  topics) runs against live Groq for each candidate model; the handoff has, per model: real questions classified
+  `question` (target **100 %**, at least ≥ 98 %), junk classified `not_question`/`incomplete`, `clean` keeping all
+  terms, p50/p90 latency. Without a key the eval is NOT RUN, not invented.
+- **AC-03 (UI):** pill states shown in `UISnapshots` (light/dark window, dark overlay); `scripts/check-localization.sh`
+  PASS.
+- **AC-04 (Leak):** diagnosis with log/code evidence in the handoff; regression test for the found path (R-11).
+- **AC-05 (Bench):** `copilot-eval noise-bench` baseline numbers (both metrics) in the handoff; the local part runs on
+  the owner's recordings only if the owner has made them, otherwise NOT RUN.
+- **AC-06 (Classifier):** bench numbers after R-14 vs baseline — noise → text lower, questions lost not higher
+  (R-15). R-16 decision with numbers.
+- **AC-07 (Pipeline):** full checks PASS; signed app rebuilt and copied to the Desktop; `codesign --verify --deep
+  --strict` PASS.
+- **AC-08 (Owner retest):** the owner's live call — junk and fragments get «Не вопрос»/«Жду продолжения», real
+  questions are answered under a clean heading, no own cough as a question in «Звонок» mode — owner's.
+
+## Out of scope
+Raising loudness thresholds or shortening VAD; buying or adding a cloud STT provider; a voiceprint for single
+background talkers; new dependencies beyond system frameworks (Groq is already a provider).
