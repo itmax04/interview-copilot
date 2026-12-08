@@ -78,12 +78,20 @@ the spec lacks: start the check on the streaming partial before the cloud final 
 AC-02/AC-12 Groq eval: NOT RUN (no `GROQ_API_KEY` in this session).
 
 ## Next
-1. **Crash (blocks P-01 close):** clean `main` `7bfe82d` in a scratch worktree: `swift test --no-parallel` **PASS 939 tests /
-   145 suites**, EXIT=0 (one run). Branch with P-01b: 3/3 runs crash (`freed pointer was not the last allocation`,
-   signal 6, random test, also with the new suites skipped) → most likely P-01b. Suspects: three new optional fields
-   on `Turn` (bigger value captured in async closures / task frames — a Swift task-allocator issue), `QuestionGate.stamp`
-   closure, `makeConsumer(requestedAt:)`. Bisect: revert one hunk at a time (e.g. keep timing in a side table keyed by
-   turn id instead of on `Turn`), run `swift test --no-parallel` 2–3× each. Scratch worktree removed.
+1. **Crash — bisect done 2026-12-08 (blocks P-01 close).** `swift test --no-parallel`, same `.build`, logs in the old
+   session scratchpad (gone after cleanup):
+   - `main` sources in the branch's build dir: **PASS 939** → not a stale build, the code triggers it.
+   - Branch minus app changes (`AnswerController`, `TurnController` = main): crash. Minus `HintTimingTests.swift`: crash.
+     Minus `QuestionCheck.swift` changes: crash.
+   - **Only `TurnDetector.swift` from the branch (3 optional fields on `Turn`), everything else = main: crash.**
+   - Boxing the 3 fields into one `final class TurnStamps` reference (Turn grows 8 bytes): still crash (2/2).
+   → Any change to `Turn`'s layout exposes a latent bug (Swift task-allocator corruption, `freed pointer was not the
+   last allocation`) somewhere `Turn` lives in an async frame; crash point is random, so the faulty code is not the
+   test that dies. Next: (a) keep `Turn` unchanged — carry stamps outside it (e.g. `HintTiming.Stamps` passed alongside
+   the turn: `TurnController.onTurn` → `QuestionGate.submit` → `AnswerController`), tests adapted; or (b) hunt the root
+   cause: run the crashing build under `swift test --no-parallel` with `MallocStackLogging`/`lldb` on the helper, look
+   for `async let`/`withTaskGroup` holding `Turn`, `withUnsafe…Continuation` resumed twice, or a non-`Sendable`
+   capture in `TurnController`/`QuestionGate`. (a) unblocks P-01; (b) is worth a note in the handoff as a latent bug.
 2. **H-02 (owner):** baseline table above. Recommended cuts: R-04/R-05 (overlap the 0.5 s check), R-07 (429 + retired
    backup model check, 429 lines into the report), new candidate «check on the streaming partial before the cloud
    final»; drop R-06 (redecode happens once per call). All behind flags per AC-07. No push.
