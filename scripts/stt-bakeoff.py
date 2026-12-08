@@ -286,7 +286,8 @@ def cmd_collect(args):
         return 2
     refs = read_references()
     known = {r["file"] for r in refs}
-    new = sorted(p for p in src.glob("*.wav") if p.name not in known)
+    # COPILOT-32 R-12: discarded noise segments (`…-d<utt>.wav`) live in the same folder but are not questions.
+    new = sorted(p for p in src.glob("*.wav") if p.name not in known and not p.stem.rsplit("-", 1)[-1].startswith("d"))
     if not new:
         print("collect: no new clips")
         return 0

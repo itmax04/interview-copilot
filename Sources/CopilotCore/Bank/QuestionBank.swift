@@ -281,6 +281,7 @@ public enum RecognitionVocabulary {
                               extraTexts: [String] = [],
                               sessionSubject: String = "",
                               recentTopics: [String] = [],
+                              ownerTerms: [String] = [],
                               language: String,
                               limit: Int = 360,
                               maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
@@ -311,7 +312,7 @@ public enum RecognitionVocabulary {
                 if !fits(next) { return out }
                 out = next
             }
-            let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60)
+            let terms = (ownerTerms + keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60))
                 .filter { !out.localizedCaseInsensitiveContains($0) }
             return appendTermsSentence(to: out, terms: terms, book: book, fits: fits)
         }
@@ -332,6 +333,8 @@ public enum RecognitionVocabulary {
         //    с каждой карточки за проход, чтобы карточка №85 из 90 не терялась), затем латинские и составные термины.
         var terms: [String] = []
         for topic in cleanTopics.dropLast().reversed().prefix(4) { terms.append(clipWords(topic, maxChars: 60)) }
+        // COPILOT-32 R-20: термины владельца (замер `stt-prompt` / `noise-bench`) — перед фразами карточек.
+        terms.append(contentsOf: ownerTerms)
         terms.append(contentsOf: cardPhrases(cards: cards, language: language, lang: lang))
         let extra = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 90)
         terms.append(contentsOf: extra.filter { term in

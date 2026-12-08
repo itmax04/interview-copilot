@@ -496,7 +496,7 @@ case "stt-prompt":
     let modelPath = args.first ?? AppPaths.models.appendingPathComponent("ggml-large-v3-q5_0.bin").path
     let fixtures = URL(fileURLWithPath: "evals/audio/stt-prompt")
     struct PromptCase: Decodable { var id, kind, language, subject, previous, text: String; var terms, bank: [String] }
-    struct PromptSet: Decodable { var fillers: [String: [String]]; var cases: [PromptCase] }
+    struct PromptSet: Decodable { var fillers: [String: [String]]; var ownerTerms: [String: [String]]?; var cases: [PromptCase] }
     guard let setData = try? Data(contentsOf: URL(fileURLWithPath: "evals/stt-prompt/cases.json")),
           let set = try? JSONDecoder().decode(PromptSet.self, from: setData) else { fail("stt-prompt: cannot read evals/stt-prompt/cases.json", code: 1) }
     guard FileManager.default.fileExists(atPath: modelPath) else { fail("stt-prompt: NOT RUN — no model at \(modelPath)", code: 2) }
@@ -516,7 +516,10 @@ case "stt-prompt":
         }
     }
     func words(_ text: String) -> Set<String> { Set(WordErrorRate.words(text)) }
-    let policies = ["none", "bank", "context", "guarded"]
+    // COPILOT-32 R-20: «terms» — bank prompt plus the synthetic owner term bank (`ownerTerms` in cases.json);
+    // owner_intrusions = decoded owner-term words found in neither the reference nor the context, for every policy.
+    let policies = ["none", "bank", "context", "guarded", "terms", "terms-guarded"]
+    var ownerIntrusions = [String: Int]()
     var errors = [String: Int](), intrusions = [String: Int](), termHits = [String: Int](), decoyHits = [String: Int]()
     var totalWords = 0, totalTerms = 0, guardRetries = 0, decodes = 0
     for condition in ["clean", "noisy"] {
@@ -533,9 +536,12 @@ case "stt-prompt":
                     cards: cards, sessionSubject: item.subject, recentTopics: [item.previous], language: item.language)),
                 "context": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
                     cards: [], sessionSubject: item.subject, recentTopics: [item.previous], language: item.language)),
+                "terms": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
+                    cards: cards, sessionSubject: item.subject, recentTopics: [item.previous],
+                    ownerTerms: set.ownerTerms?[item.language] ?? [], language: item.language)),
             ]
             var text = [String: String]()
-            for policy in ["none", "bank", "context"] {
+            for policy in ["none", "bank", "context", "terms"] {
                 do {
                     text[policy] = try engine.transcribe(samples, language: item.language, prompt: prompts[policy]!, reducedContext: false).text
                     decodes += 1
@@ -546,6 +552,11 @@ case "stt-prompt":
             let suspects = WordErrorRate.words(text["bank"]!).filter(bankOnly.contains)
             if !suspects.isEmpty { guardRetries += 1 }
             text["guarded"] = suspects.isEmpty || PromptBiasGuard.confirmed(suspects, by: text["none"]!) ? text["bank"]! : text["none"]!
+            let owner = set.ownerTerms?[item.language] ?? []
+            let termsOnly = PromptBiasGuard.bankOnlyWords(prompt: prompts["terms"]! ?? "", cardQuestions: questions + owner)
+            let termSuspects = WordErrorRate.words(text["terms"]!).filter(termsOnly.contains)
+            text["terms-guarded"] = termSuspects.isEmpty || PromptBiasGuard.confirmed(termSuspects, by: text["none"]!) ? text["terms"]! : text["none"]!
+            let ownerWords = Set(owner.flatMap(WordErrorRate.words))
             let reference = words(item.text), context = words(item.previous + " " + item.subject)
             let decoy = item.kind == "decoy" ? words(item.bank.joined(separator: " ")).subtracting(reference).subtracting(context) : []
             totalWords += WordErrorRate.referenceWords(item.text)
@@ -557,6 +568,7 @@ case "stt-prompt":
                 errors[policy, default: 0] += WordErrorRate.errors(reference: item.text, hypothesis: hyp)
                 let intruded = hypWords.subtracting(reference).subtracting(context).intersection(bankOnly)
                 intrusions[policy, default: 0] += intruded.count
+                ownerIntrusions[policy, default: 0] += hypWords.subtracting(reference).subtracting(context).intersection(ownerWords).count
                 decoyHits[policy, default: 0] += hypWords.intersection(decoy).count
                 termHits[policy, default: 0] += item.terms.filter { PromptBiasGuard.containsTerm($0, in: tokens) }.count
                 if verbose { print("\(condition) \(item.id) \(policy) errors=\(WordErrorRate.errors(reference: item.text, hypothesis: hyp)) intrusions=\(intruded.count) text=\(hyp)") }
@@ -565,9 +577,9 @@ case "stt-prompt":
         }
     }
     for policy in policies {
-        print(String(format: "stt-prompt: %@ WER %.1f%% (%d/%d words) bank_intrusions=%d decoy_words=%d term_hits=%d/%d", policy,
+        print(String(format: "stt-prompt: %@ WER %.1f%% (%d/%d words) bank_intrusions=%d owner_intrusions=%d decoy_words=%d term_hits=%d/%d", policy,
                      Double(errors[policy] ?? 0) / Double(max(1, totalWords)) * 100, errors[policy] ?? 0, totalWords,
-                     intrusions[policy] ?? 0, decoyHits[policy] ?? 0, termHits[policy] ?? 0, totalTerms))
+                     intrusions[policy] ?? 0, ownerIntrusions[policy] ?? 0, decoyHits[policy] ?? 0, termHits[policy] ?? 0, totalTerms))
     }
     print("stt-prompt: decodes=\(decodes) guard_retries=\(guardRetries) cases=\(set.cases.count)×2")
     finish(0)
@@ -750,6 +762,73 @@ case "question-check":
                  s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
+case "noise-bench":
+    // Eval `noise-bench` (COPILOT-32 R-13, AC-05, AC-10): noise → text and lost/damaged questions together.
+    // Usage: copilot-eval noise-bench [--policy current|terms|none] [--only <substring>] [--verbose]
+    //        [--local <dir> [--local-lang uk]] [--partial parakeet|whisper]. Fixtures: scripts/replay-vocal-noise.sh --fixtures.
+    args.removeFirst()
+    let verbose = flag("--verbose")
+    let policy = option("--policy") ?? "current"
+    guard ["current", "terms", "none"].contains(policy) else { fail("noise-bench: unknown --policy \(policy)") }
+    let manifest: NoiseBench.Manifest
+    do { manifest = try NoiseBench.Manifest.load(URL(fileURLWithPath: "evals/noise-bench/cases.json")) } catch {
+        fail("noise-bench: cannot read evals/noise-bench/cases.json: \(error)", code: 1)
+    }
+    let fixtures = URL(fileURLWithPath: "evals/audio/noise-bench")
+    let groqModel = AppPaths.models.appendingPathComponent("ggml-large-v3-q5_0.bin").path
+    guard FileManager.default.fileExists(atPath: groqModel) else { fail("noise-bench: NOT RUN — no model at \(groqModel)", code: 2) }
+    guard SileroSpeechGate.isInstalled(in: AppPaths.models) else { fail("noise-bench: NOT RUN — Silero not installed", code: 2) }
+    let parakeetDir = AppPaths.models.appendingPathComponent("parakeet-tdt-0.6b-v3")
+    let usesParakeet = option("--partial") != "whisper" && FileManager.default.fileExists(atPath: parakeetDir.path)
+    let partialEngine: any SpeechRecognizer
+    let silero: SileroSpeechGate
+    let groq: NoiseBenchRunner.LocalGroq
+    do {
+        silero = try SileroSpeechGate.load(from: AppPaths.models)
+        groq = NoiseBenchRunner.LocalGroq(engine: try WhisperEngine(modelPath: groqModel))
+        partialEngine = usesParakeet ? try await ParakeetEngine.load(from: parakeetDir)
+            : try WhisperEngine(modelPath: AppPaths.model(AppSettings.defaultWhisperModel).path)
+    } catch { fail("noise-bench: \(error)", code: 1) }
+    print("noise-bench: partial engine=\(usesParakeet ? "parakeet" : "whisper-turbo") final=local whisper-large-v3 as Groq policy=\(policy)")
+    var inputs: [NoiseBenchRunner.Input] = []
+    if FileManager.default.fileExists(atPath: fixtures.appendingPathComponent("\(manifest.speech[0].id).wav").path) {
+        do { inputs = try NoiseBenchRunner.syntheticInputs(manifest, dir: fixtures, only: option("--only")) } catch {
+            fail("noise-bench: fixtures: \(error)", code: 1)
+        }
+    } else {
+        print("noise-bench: synthetic NOT RUN — no fixtures; run scripts/replay-vocal-noise.sh --fixtures")
+    }
+    var outcomes: [NoiseBench.Outcome] = []
+    for input in inputs {
+        let p = NoiseBenchRunner.prompt(policy: policy, bank: manifest.bank[input.language], language: input.language)
+        outcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, verbose: verbose))
+    }
+    if !outcomes.isEmpty {
+        let s = NoiseBench.summarize(outcomes)
+        print(NoiseBench.report(s, policy: policy) + " [synthetic, \(outcomes.count) cases]")
+        if !s.noiseIDs.isEmpty { print("noise-bench: noise with a final: " + s.noiseIDs.joined(separator: " ")) }
+        if !s.lostIDs.isEmpty { print("noise-bench: lost: " + s.lostIDs.joined(separator: " ")) }
+        if !s.damagedIDs.isEmpty { print("noise-bench: damaged: " + s.damagedIDs.joined(separator: " ")) }
+    }
+    if let local = option("--local") {
+        let lang = option("--local-lang") ?? "uk"
+        let localInputs = NoiseBenchRunner.localInputs(URL(fileURLWithPath: local), language: lang)
+        if localInputs.isEmpty {
+            print("noise-bench: local NOT RUN — no WAV files in the given folder")
+        } else {
+            var localOutcomes: [NoiseBench.Outcome] = []
+            for input in localInputs {
+                let p = NoiseBenchRunner.prompt(policy: policy, bank: manifest.bank[lang], language: lang)
+                localOutcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, verbose: false))
+            }
+            let noise = localOutcomes.filter { $0.kind == .noise }
+            let questions = localOutcomes.filter { $0.kind == .question }
+            print("noise-bench: local policy=\(policy) noise→text: final \(noise.filter { !$0.finals.isEmpty }.count)/\(noise.count), partial \(noise.filter { $0.partials > 0 }.count)/\(noise.count), cloud calls \(noise.reduce(0) { $0 + $1.cloudCalls }) | questions with no final \(questions.filter { $0.finals.isEmpty }.count)/\(questions.count)")
+        }
+    } else {
+        print("noise-bench: local NOT RUN — no --local <dir> with the owner's recordings")
+    }
+    finish(0)
 default:
     print("usage: copilot-eval <stt|bank|turn> [options]")
     exit(args.isEmpty ? 0 : 64)

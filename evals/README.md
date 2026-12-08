@@ -174,6 +174,30 @@ Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a cal
 
 With complete-word scoring on the same fixtures, all four policies yielded zero bank intrusions and zero decoy words. Term hits (out of 54) were 40 for `none`, 44 for `bank`, 40 for `context`, and 41 for `guarded`. WER was unchanged. The guard would retry 26 of 38 clips.
 
+- COPILOT-32 R-20: `ownerTerms` (synthetic owner term bank per language) adds the policies `terms` (bank prompt + owner
+  terms, `RecognitionVocabulary.prompt(ownerTerms:)`) and `terms-guarded`; every policy also reports `owner_intrusions`
+  (decoded owner-term words found in neither the reference nor the context). Terms enter the live prompt only if
+  `terms` has no more intrusions than `bank` and the noise bench shows no more noise → text.
+
+## `noise-bench` set (COPILOT-32 R-13, AC-05, AC-10) — noise → text and lost questions together
+- Cases: `evals/noise-bench/cases.json` — 38 synthetic cases: 12 noise-only (6 ESC-50 clips: cough, laughter, breathing;
+  native level and −12 dB), 18 `say` questions ru/uk/en (normal −26 dBFS; ru/uk also quiet −40 dBFS, incl. one-word
+  «Почему?», «А чому?»), 8 mixes (noise before / after / under a question, two of them quiet). Synthetic bank per
+  language (subject, card questions, owner terms) for the Whisper prompt.
+- Audio: `scripts/replay-vocal-noise.sh --fixtures` — ESC-50 clips from GitHub at a pinned commit, each checked against
+  the SHA256 in the manifest (downloaded to a fresh temporary folder first), and macOS `say` questions → 
+  `evals/audio/noise-bench/` (not in Git). ESC-50 is CC BY-NC; the clips are used locally only.
+- Run: `swift run -c release copilot-eval noise-bench [--policy current|terms|none] [--verbose] [--only <id part>]
+  [--local <dir> [--local-lang uk]]`. Path: `StreamingTranscriber` with the live call-channel VAD (pre-roll 0.45 s,
+  hangover 460 ms), Silero in cloud mode with a known session level (−27 dBFS), partials on Parakeet, finals through
+  `GroqWhisperRecognizer` whose HTTP transport decodes the posted WAV with local `ggml-large-v3-q5_0.bin` using the same
+  prompt and language (no key, no network). Real-time feed (20 ms frames), ~6 min per policy. The P-04 classifier is
+  off (fresh `StreamingTranscriber.Config`, not the app's).
+- Output: `noise→text` — noise-only cases with a partial / a final, glued words in mixes, cloud calls on noise;
+  `questions` — lost (< 50 % of reference words) / damaged (extra or missing words). `--local` reads the owner's
+  recordings outside the repository (R-12 `*-d<n>.wav` = noise, other WAV = question audio, lost = no final); without
+  it the local part prints NOT RUN.
+
 ## `question-check` set (COPILOT-32 AC-02) — live Groq question check
 
 `evals/question-check/cases.jsonl`: 41 synthetic ru/uk/en cases — real questions (incl. short, quiet-style, with fillers or a
