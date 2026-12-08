@@ -27,6 +27,46 @@ struct TurnDetectorTests {
         #expect(turn?.forced == false)
     }
 
+    /// P-08 (option 3): with the question check on, a 2-word final reaches the check after the pause — live call
+    /// PID 14337 T1 was a 2-word question blocked by `minWords = 3`. One word and backchannel stay out.
+    @Test func twoWordFinalFiresWhenTheCheckDecides() {
+        var config = TurnDetector.Config()
+        config.shortTurnsToCheck = true
+        var d = TurnDetector(config: config)
+        d.interviewerStartedSpeaking(at: 0)
+        d.interviewerStoppedSpeaking(at: 1500)
+        d.phraseFinal("Расскажите опыт", speechEnd: 1500)
+        #expect(d.tick(at: 2400) == nil)
+        let turn = run(&d, from: 2400, until: 5000)
+        #expect(turn?.text == "Расскажите опыт")
+        #expect(turn?.firedAt == 2500)
+        #expect(turn?.forced == false)
+    }
+
+    @Test func twoWordFinalStaysOutWithoutTheCheck() {
+        var d = TurnDetector()
+        #expect(d.config.shortTurnsToCheck == false)
+        d.interviewerStartedSpeaking(at: 0)
+        d.interviewerStoppedSpeaking(at: 1500)
+        d.phraseFinal("Расскажите опыт", speechEnd: 1500)
+        #expect(run(&d, from: 1500, until: 6000) == nil)
+    }
+
+    @Test func oneWordAndBackchannelStayOutEvenWithTheCheck() {
+        var config = TurnDetector.Config()
+        config.shortTurnsToCheck = true
+        var one = TurnDetector(config: config)
+        one.interviewerStartedSpeaking(at: 0)
+        one.interviewerStoppedSpeaking(at: 1000)
+        one.phraseFinal("Хорошо.", speechEnd: 1000)
+        #expect(run(&one, from: 1000, until: 6000) == nil)
+        var ack = TurnDetector(config: config)
+        ack.interviewerStartedSpeaking(at: 0)
+        ack.interviewerStoppedSpeaking(at: 1000)
+        ack.phraseFinal("Добре, дякую.", speechEnd: 1000)
+        #expect(run(&ack, from: 1000, until: 6000) == nil)
+    }
+
     @Test func questionMarkShortensPause() {
         // COPILOT-04 R-02: «?» в конце — ждём 600 мс вместо T (COPILOT-15 R-09).
         var d = TurnDetector()

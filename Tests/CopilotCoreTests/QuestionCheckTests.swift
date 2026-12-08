@@ -32,6 +32,19 @@ import Testing
         #expect(system.contains("never insert a term"))
     }
 
+    /// P-08 (owner decision 2026-12-08): live call PID 14337 — 3 of 3 `not_question` verdicts were real 6–9-word
+    /// questions. `not_question` is narrowed to junk / sound words / acknowledgements / small talk / ≤ 3 words without
+    /// a request; a longer utterance addressed to the candidate is `question` or `incomplete`.
+    @Test func promptNarrowsNotQuestionToJunkAndShortUtterances() {
+        let system = QuestionCheck.systemPrompt
+        #expect(system.contains("3 words or fewer"))
+        #expect(system.contains("addressed to the candidate"))
+        #expect(system.contains("is never \"not_question\""))
+        #expect(system.contains("no question mark"))
+        // The old catch-all («the speaker's own monologue without any request») is gone.
+        #expect(!system.contains("the speaker's own monologue without any request"))
+    }
+
     @Test func termCapIs80TermsAnd1200Chars() {
         let many = (1...200).map { "term\($0)" }
         let capped = QuestionCheck.cappedTerms(many)
@@ -402,6 +415,75 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         #expect(sleeper.requested.isEmpty)
     }
 
+    /// P-08 (option 2): a `not_question` on ≥ 5 words arms the same 6 s auto-answer as `incomplete`.
+    @Test func longNotQuestionArmsTheAutoAnswer() async {
+        #expect(QuestionGate.notQuestionAutoAnswerMinWords == 5)
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Хотелось бы услышать про ваш опыт с базами данных"))
+        #expect(sink.answered.isEmpty)
+        #expect(sink.statuses.last == .notQuestion)
+        #expect(g.autoAnswerWait != nil)
+        sleeper.fire()
+        await g.autoAnswerWait?.value
+        #expect(sleeper.requested == [PendingQuestionText.autoAnswerAfter])
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].cleanQuestion == "Хотелось бы услышать про ваш опыт с базами данных")
+        #expect(sink.statuses.last == .question)
+        #expect(g.pendingText.isEmpty)
+    }
+
+    @Test func fourWordNotQuestionDoesNotArm() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "ага, понятно, хорошо, спасибо"))
+        #expect(g.autoAnswerWait == nil)
+        sleeper.fire()
+        #expect(sink.answered.isEmpty)
+        #expect(sleeper.requested.isEmpty)
+    }
+
+    @Test func longNotQuestionWaitIsCancelledByTheNextTurn() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: "")),
+                                       .verdict(.init(verdict: .question, clean: "Расскажите про индексы в Postgres"))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Ну вот хотелось бы поговорить немного"))
+        let firstWait = g.autoAnswerWait
+        #expect(firstWait != nil)
+        await g.submit(turn(2, "Расскажите про индексы в Postgres"))
+        sleeper.fire()
+        await firstWait?.value
+        await g.autoAnswerWait?.value
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].question == "Расскажите про индексы в Postgres")
+    }
+
+    @Test func longNotQuestionWaitIsCancelledByResetAndManualTurn() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: "")),
+                                       .verdict(.init(verdict: .notQuestion, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Ну вот хотелось бы поговорить немного"))
+        let first = g.autoAnswerWait
+        g.reset()
+        await g.submit(turn(2, "Ну вот хотелось бы поговорить немного"))
+        let second = g.autoAnswerWait
+        var manual = turn(3, "Расскажите про индексы")
+        manual.manual = true
+        await g.submit(manual)
+        sleeper.fire()
+        await first?.value
+        await second?.value
+        #expect(sink.answered.map(\.id) == [3])
+    }
+
     @Test func resetCancelsTheAutoAnswer() async {
         let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: ""))])
         let sink = Sink()
@@ -480,7 +562,7 @@ final class ManualSleeper: @unchecked Sendable {
         let cases = try QuestionCheckEval.load(root.appendingPathComponent("evals/question-check/cases.jsonl"))
         #expect(cases.count >= 40)
         let kinds = Set(cases.map(\.kind))
-        for kind in ["question", "short", "quiet", "exam", "misheard", "continuation", "incomplete", "junk", "smalltalk"] {
+        for kind in ["question", "short", "quiet", "exam", "misheard", "continuation", "incomplete", "junk", "smalltalk", "polite"] {
             #expect(kinds.contains(kind), "missing kind \(kind)")
         }
         #expect(Set(cases.map(\.language)) == ["ru", "uk", "en"])
