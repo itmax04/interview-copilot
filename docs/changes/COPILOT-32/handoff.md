@@ -592,13 +592,14 @@ owner had to press the answer key; three questions were judged wrong (two near t
 | P-08a | Failing tests: prompt narrows `not_question`; gate auto-answers a `not_question` ≥ 5 words after 6 s and cancels it like P-07; 4-word `not_question` does not arm; `TurnDetector` 2-word final fires with `shortTurnsToCheck`, not without, 1 word / backchannel never; eval dataset has kind `polite` | `c762d3d` | `swift build --build-tests` **FAIL** (compile: no `notQuestionAutoAnswerMinWords`, `shortTurnsToCheck`) — expected red | P-08b |
 | P-08b | `QuestionCheck.systemPrompt`: `not_question` only for junk, sound words, ASR artifacts, acknowledgements, call small talk, ≤ 3 words without a request; > 3 words addressed to the candidate is never `not_question`; polite request without «?» is a question. `QuestionGate.notQuestionAutoAnswerMinWords = 5` arms `armAutoAnswer` (same log `auto_after_wait`). `TurnDetector.Config.shortTurnsToCheck` (2-word non-backchannel final fires after `waitMs`); `TurnController.setShortTurnsToCheck`, set by `App` at session start and on every auto turn from `questionChecker() != nil`. 9 synthetic `polite` cases in `evals/question-check/cases.jsonl` (41 → 50) | `a1350d5` | `swift build` PASS; `swift test --no-parallel` **PASS 939 tests / 145 suites**, EXIT=0. Canary `question-audio/canary-p08.txt` in the real folder before the run — survived (70 owner files + canary) | P-08c |
 | P-08c | Spec R-22 / AC-12, plan step 8 (P-08) | `27c5edb` | docs only | P-08d |
-| P-08d | Full checks started in the background on `27c5edb` (code = `a1350d5`), log `/private/tmp/claude-501/s/455693307969/scratchpad/pipeline-p08.txt` (last line `EXIT=<n>`) | — | **result unknown at this write** — read the log; if missing or incomplete, rerun | Desktop copy |
+| P-08d | Owner update 2026-12-08 (via the parent session): «только уменьши автоответ до 4 секунд если тишина» → `PendingQuestionText.autoAnswerAfter = 4` (both `incomplete` and long `not_question`), test `autoAnswerWaitIsFourSeconds`, spec R-22(d)/AC-12, plan. The first full pipeline (6 s code) was stopped before it finished — no result | this commit | `swift test --no-parallel` **PASS 939 tests / 145 suites**, EXIT=0; canary survived (71 files incl. canary) | P-08e |
+| P-08e | Full checks on the 4 s commit, log `/private/tmp/claude-501/s/455693307969/scratchpad/pipeline-p08.txt` (last line `EXIT=<n>`) | — | running in the background at this write | Desktop copy |
 
 ### AC-12 evidence so far
 - Unit: PASS (see P-08b).
 - Owner clips T7/T10/T12 (session `2026-12-08T21-31-33`): transcribed locally (Whisper large-v3-turbo, `--lang uk`,
   `copilot-eval stt`) into git-ignored `evals/results/p08-owner-clips.jsonl` (text never committed or printed): 7, 10
-  and 9 words, none ends with «?» — the failure shape. All 3 are ≥ 5 words, so option 2 auto-answers them after 6 s even
+  and 9 words, none ends with «?» — the failure shape. All 3 are ≥ 5 words, so option 2 auto-answers them after 4 s even
   if the check still says `not_question`. Live Groq verdict: **NOT RUN** (no `GROQ_API_KEY` in this session).
 - Synthetic eval: **NOT RUN** (no key). Owner commands:
   `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b`

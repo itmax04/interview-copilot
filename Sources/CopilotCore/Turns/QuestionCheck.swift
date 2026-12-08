@@ -302,7 +302,7 @@ public struct PendingQuestionText: Sendable, Equatable {
     public static let maxChars = 600
     /// P-07 (owner decision 2026-12-08): «Жду продолжения» без нового хода собеседника столько секунд — ожидающий
     /// текст отвечается сам (fail-open), как вопрос.
-    public static let autoAnswerAfter: TimeInterval = 6
+    public static let autoAnswerAfter: TimeInterval = 4
 
     private var phrases: [(text: String, at: Date)] = []
 
@@ -363,7 +363,7 @@ public final class QuestionGate {
 
     static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
 
-    /// P-08 (owner decision 2026-12-08): `not_question` на стольких словах хода и больше тоже ждёт 6 с и отвечается
+    /// P-08 (owner decision 2026-12-08): `not_question` на стольких словах хода и больше тоже ждёт 4 с и отвечается
     /// сам, как `incomplete` — в живом звонке 3 из 3 таких вердиктов были настоящими вопросами из 6–9 слов.
     public static let notQuestionAutoAnswerMinWords = 5
 
@@ -425,7 +425,7 @@ public final class QuestionGate {
                 pending.append(newText, at: now())
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
-                // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 6 s safety net.
+                // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 4 s safety net.
                 if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords {
                     armAutoAnswer(turn, answeredContext: answeredContext)
                 }
@@ -439,7 +439,7 @@ public final class QuestionGate {
         autoAnswerWait = nil
     }
 
-    /// P-07: `incomplete` и 6 с без нового хода — ожидающий текст отвечается как вопрос (fail-open: лучше ответить
+    /// P-07: `incomplete` и 4 с (было 6 с; владелец 2026-12-08) без нового хода — ожидающий текст отвечается как вопрос (fail-open: лучше ответить
     /// на начало фразы, чем потерять вопрос). Продолжение уже отвеченного вопроса сохраняет склеенный заголовок, как fail-open.
     private func armAutoAnswer(_ turn: Turn, answeredContext: String?) {
         cancelAutoAnswer()

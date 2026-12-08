@@ -357,8 +357,8 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         return g
     }
 
-    @Test func autoAnswerWaitIsSixSeconds() {
-        #expect(PendingQuestionText.autoAnswerAfter == 6)
+    @Test func autoAnswerWaitIsFourSeconds() {
+        #expect(PendingQuestionText.autoAnswerAfter == 4)   // owner 2026-12-08: 6 s → 4 s
     }
 
     @Test func incompleteThenSilenceAnswersThePendingTextOnce() async {
@@ -415,7 +415,7 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         #expect(sleeper.requested.isEmpty)
     }
 
-    /// P-08 (option 2): a `not_question` on ≥ 5 words arms the same 6 s auto-answer as `incomplete`.
+    /// P-08 (option 2): a `not_question` on ≥ 5 words arms the same 4 s auto-answer as `incomplete`.
     @Test func longNotQuestionArmsTheAutoAnswer() async {
         #expect(QuestionGate.notQuestionAutoAnswerMinWords == 5)
         let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: ""))])

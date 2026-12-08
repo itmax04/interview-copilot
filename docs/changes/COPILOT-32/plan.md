@@ -78,7 +78,8 @@ discarded-segment setting (R-12).
 8. **P-08 — Fewer lost questions (R-22; AC-12), standard. Owner decision 2026-12-08 after the live call audit
    (PID 14337): fix options 1, 3 and 2.** Failing tests first (prompt rule, gate auto-answer on a long `not_question`,
    2-word turn reaches the gate); then the `QuestionCheck.systemPrompt` narrowing, `QuestionGate.notQuestionAutoAnswerMinWords = 5`,
-   `TurnDetector.Config.shortTurnsToCheck` (set by the App when a Groq checker exists), synthetic `polite` cases in
+   `TurnDetector.Config.shortTurnsToCheck` (set by the App when a Groq checker exists), auto-answer wait 6 s → 4 s
+   (owner, same day), synthetic `polite` cases in
    `evals/question-check`. Check: `swift build && swift test --no-parallel` with a canary in the real `question-audio`
    folder; the owner's clips T7/T10/T12 transcribed locally into `evals/results/` (git-ignored) and
    `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b [--cases evals/results/p08-owner-clips.jsonl]`

@@ -69,11 +69,14 @@ than an occasional junk line» decides every ambiguous case below.
   and utterances of 3 words or fewer without a request; an utterance of more than 3 words addressed to the candidate
   is `question` (or `incomplete` if cut off); a polite request without a question mark is a `question`.
   (b) A `not_question` verdict on a turn of ≥ 5 words (`QuestionGate.notQuestionAutoAnswerMinWords`) arms the same
-  6 s auto-answer as R-21 (same log `verdict=auto_after_wait`, same cancellation). This amends R-21's «`not_question`
+  auto-answer as R-21 (same log `verdict=auto_after_wait`, same cancellation). This amends R-21's «`not_question`
   never arms it» for long turns. (c) With the check on (Groq key and check model set),
   `TurnDetector.Config.shortTurnsToCheck`: a 2-word final that is not backchannel becomes a turn after the normal
   pause and goes to the check; one word stays out; the upstream filler/sound-word filters are unchanged. Without the
   check the 3-word minimum stays.
+  (d) Owner decision 2026-12-08 («только уменьши автоответ до 4 секунд если тишина»): the auto-answer wait
+  (`PendingQuestionText.autoAnswerAfter`) is **4 s** instead of R-21's 6 s, for both `incomplete` and the long
+  `not_question`; the log becomes `verdict=auto_after_wait … ms=4000`.
 
 ### Term bank (owner decision, 2026-12-08: «Да, добавить»)
 Numbered R-17…R-20 so that R-10…R-16 keep their numbers.
@@ -168,7 +171,7 @@ vocabulary.
   answered about 6 s later; a continuation within 6 s still gives one answer).
 
 - **AC-12 (R-22):** Swift Testing tests: the prompt carries the narrowed `not_question` rule; a `not_question` on
-  ≥ 5 words is auto-answered once after the 6 s wait (injected sleeper) and is cancelled by a new turn, `reset()` and a
+  ≥ 5 words is auto-answered once after the 4 s wait (`autoAnswerAfter == 4`, injected sleeper) and is cancelled by a new turn, `reset()` and a
   manual turn; a 4-word `not_question` does not arm; with `shortTurnsToCheck` a 2-word final fires after the pause,
   without it it does not, one word and backchannel never fire. They fail before the change. Live eval
   (`copilot-eval question-check`, needs `GROQ_API_KEY`): no regression on `evals/question-check` and the new `polite`
