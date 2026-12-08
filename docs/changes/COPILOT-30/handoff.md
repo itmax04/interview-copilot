@@ -84,3 +84,37 @@ tag-only texts are affected; 6 (Silero now runs on every cloud segment — accep
 
 ## Next
 1. Owner: live retest — sniff/cough/breathe near the mic; check `filtered reason=hallucination` and `speech_gate … keep=`.
+
+## Audit of the COPILOT-30 live retest (2026-12-08, numbers only)
+Source: unified log, `InterviewCopilot` PID 25477, 08:49:41–08:55:15, exam session (5 min), 52 segments, all with
+`speech_gate … cloud=1 keep=1`; hints `openai/gpt-oss-120b` on Groq, no LLM 429 in this run.
+
+- **Sound clips no longer become transcripts:** 30 × `filtered reason=hallucination` (0.91–2.49 s) and 1 ×
+  `filtered reason=no_speech` (utt 24, 12.57 s, −19.9 dBFS, Silero max 0.71 / mean 0.10, no_speech 0.87, while the
+  owner answered; owner to confirm it was not an answer). No sound-tag word reached a question or an owner answer.
+- **Grey text the owner still sees** is the live partial (`StreamingTranscriber.runPartial` → `.partial`) of the
+  local engine while the sound lasts; Silero and `HallucinationFilter` run only on the closed segment, so the partial
+  is shown first and removed on `.discarded`. Each such clip also costs a Groq call (≈ 2 with the low-confidence retry).
+- **Silero floor 0.10 never fired:** on the 30 noise clips Silero max was 0.18–1.00 (mean 0.13–0.75) because
+  `normalizedForVAD` lifts −52…−61 dBFS clips to full scale. Energy separates better but not cleanly: noise
+  −41…−61 dBFS (27 of 30 at ≤ −52), interviewer questions −25…−36 dBFS, but quiet real speech also reaches
+  −48…−53 dBFS (utt 22, 32, 51, 52; utt 51 was a question).
+- **Misrecognised question (owner report):** utt 21, 08:52:30, turn 7: 3430 ms, −33.0 dBFS, Silero max 1.00 /
+  mean 0.84 / 12 chunks — loud and clean; Groq `stt_ms` 899, **not** low-confidence (no retry), first token 2253 ms; the
+  «detail» refinement at 08:53:22 answered the same wrong question. Two of the substituted words occur in the
+  profile's card bank (`questions.yaml`: one of them only once), and the Whisper prompt is built from the rarest card
+  phrases plus the previous question (`RecognitionVocabulary.prompt`). Hypothesis (not verified, the prompt is not
+  logged): the bank prompt biased a confident decode toward bank words. Same pattern as turns 4 / 7 / 15 of the
+  COPILOT-29 test (confident, wrong).
+- **Latency regressed vs the COPILOT-29 test:** `first_token ms_from_speech_end` 7613 (turn 1, phrase_end_to_final
+  6626), 3138, 5248 (`hint_wait_whisper` 2749), 2921, 3820 (Groq `stt_ms` 2459), 2243, 2253, 1659, 2423, 2770, 2457.
+  The cause is Groq STT time (`stt_ms` 1669–3662 on 7 segments); the transcriber overhead per final stayed ~0.6–0.7 s.
+
+### Proposals (not implemented — owner asked for the audit only)
+1. Prompt bias: log a prompt fingerprint (bytes, term count, hash) per decode; A/B the same audio with and without the
+   bank prompt in an eval; keep only the previous question + subject in the prompt, or retry without a prompt when the
+   decode contains a bank-only rare phrase that is not in the previous question.
+2. Grey text: hide a partial until the segment passes an energy/Silero check, and never show a partial that is a
+   sound tag (`HallucinationFilter.isSoundTag`).
+3. Noise before Groq: run Silero on the un-normalized clip (or compare with the session's speech level) and drop
+   short clips ≥ 18 dB below it before the cloud call.
