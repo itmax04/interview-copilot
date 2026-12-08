@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 P-02 baseline in handoff (speech end → first token p50 2.6–2.9 s: pause 1.0 + cloud STT ~0.4 + check 0.5 + LLM ~0.6; redecode only once per call → R-06 not worth it). H-02 is the owner's. P-01b crash: clean `main` passes 939 tests, branch crashes 3/3 → bisect P-01b (handoff «Next»). No push.
+
 - Newest: COPILOT-33 H-01 approved (all defaults). P-01a `3986055` red tests; P-01b `hint_timing` + `copilot-eval latency` committed, new tests 14/14 PASS, but full `swift test --no-parallel` crashes (signal 6, «freed pointer was not the last allocation», random test, also with new suites skipped). Run on clean `main` in scratch worktree pending — see COPILOT-33 handoff «P-01» / «Next». No push.
 
 - Newest: COPILOT-33 started 2026-12-08 — owner picked hint latency. Branch `feat/copilot-33-hint-latency` from `main` `7bfe82d`; `docs/changes/COPILOT-33/intent.md` + `handoff.md` written, spec + plan drafted. Next: owner H-01, then P-01a timing tests (standard). No push.

@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **P-01 code committed; full `swift test` crashes (signal 6, origin under check) — P-01 not closed**
+Status: **P-02 baseline done (H-02 table ready); P-01b crash open — full `swift test` crashes on the branch, clean `main` passes**
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -55,9 +55,35 @@ AC-02 eval alone, bank cards from the call review). Key constraints:
 - Output-guard retries log another `hint_timing` for the same turn (rare; report counts lines).
 - Report rate limits: hint-provider 429 lines only (`(429)`, `HTTP 429`, `лимит запросов`, `rate limit`), question-check lines excluded.
 
+## P-02 — baseline (R-03, AC-03)
+Source: unified log, `/usr/bin/log show --info --predicate 'subsystem == "com.itmax04.interviewcopilot" AND category ==
+"metrics" AND processID == <pid>'`, exported to git-ignored `evals/results/latency-pid14337.log` /
+`latency-pid22089.log` (numbers only, not committed); `copilot-eval latency --log …` (legacy mode — calls predate
+`hint_timing`) + per-line extraction. Nearest rank; ms.
+
+| Stage | PID 14337 (21:31) p50 / p90 | PID 22089 (22:03) p50 / p90 | Note |
+|---|---|---|---|
+| Speech end → turn end (pause + waiting for the cloud STT final) | 1419 / 10676 | 1401 / 1618 | detector 1000 ms + Groq Whisper final; 14337 p90 = forced turns |
+| Cloud STT per segment (`cloud_stt stt_ms`, `whisper-large-v3`) | 416 / 713 (n=20) | 487 / 723 (n=17) | runs before `turn_end`, inside the pause stage |
+| Redecode before the hint (`redecode`) | **1 per call** (547) | **1 per call** (461) | the backlog's «~1.4 s Whisper wait before every hint» is **not** per turn on current `main` |
+| Question check (`question_check ms`) | 499 / 544 (n=11) | 499 / 546 (n=13) | sequential before the hint |
+| Turn end → first token (check + prompt + LLM) | 1049 / 1658 (n=12) | 1258 / 5038 (n=12) | 22089 p90 = the 2 `auto_after_wait` (4 s by design) |
+| **Speech end → first token (`first_token ms_from_speech_end`, hint)** | **2886 / 11644** | **2612 / 6656** | owner-felt total |
+| Hint 429 (`gpt-oss-120b` TPM 8000) | 2 (not in `metrics` category — report misses them; fix in P-04) | 0 | |
+
+Reading: of ~2.6–2.9 s median, ≈ 1.0 s is the detector pause, ≈ 0.4 s the cloud STT final, ≈ 0.5 s the question
+check, ≈ 0.5–0.7 s the hint LLM to first token. R-06 (redecode skip) has almost nothing to win — recommend dropping it.
+Biggest candidates: R-04/R-05 (check overlapped with STT/LLM: up to ~0.5 s), R-07 (429 tail), plus a new candidate
+the spec lacks: start the check on the streaming partial before the cloud final (overlaps the ~0.4 s STT).
+AC-02/AC-12 Groq eval: NOT RUN (no `GROQ_API_KEY` in this session).
+
 ## Next
-1. Read `…/scratchpad/test-main.txt`: if `main` crashes too → pre-existing (Swift runtime/toolchain), record it, rerun until a clean pass or isolate the suite; if `main` passes → the crash comes from P-01b (suspect: larger `Turn` captured in async frames / `QuestionGate.stamp`), bisect by reverting hunks. Then `git worktree remove` the scratch worktree.
-1a. Spec updated 2026-12-08 (relayed by the parent session): AC-07 quality guard (every cut behind a flag, on only
-   with eval/bench evidence) and R-07 backup-model check — `llama-3.3-70b-versatile` reportedly retired 2026-08-16;
-   verify in P-04 (or earlier if cheap), migrate if retired, log the backup HTTP status.
-2. When `swift test` passes: P-02 baseline (export unified log of PIDs 14337/22089 if retained, `copilot-eval latency --log`), then H-02. No push.
+1. **Crash (blocks P-01 close):** clean `main` `7bfe82d` in a scratch worktree: `swift test --no-parallel` **PASS 939 tests /
+   145 suites**, EXIT=0 (one run). Branch with P-01b: 3/3 runs crash (`freed pointer was not the last allocation`,
+   signal 6, random test, also with the new suites skipped) → most likely P-01b. Suspects: three new optional fields
+   on `Turn` (bigger value captured in async closures / task frames — a Swift task-allocator issue), `QuestionGate.stamp`
+   closure, `makeConsumer(requestedAt:)`. Bisect: revert one hunk at a time (e.g. keep timing in a side table keyed by
+   turn id instead of on `Turn`), run `swift test --no-parallel` 2–3× each. Scratch worktree removed.
+2. **H-02 (owner):** baseline table above. Recommended cuts: R-04/R-05 (overlap the 0.5 s check), R-07 (429 + retired
+   backup model check, 429 lines into the report), new candidate «check on the streaming partial before the cloud
+   final»; drop R-06 (redecode happens once per call). All behind flags per AC-07. No push.
