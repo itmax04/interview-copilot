@@ -713,6 +713,43 @@ case "bank":
                      buildMs, perQueryMs, memBefore, ProcessMemory.footprintMB(), summary.passed ? "PASS" : "FAIL"))
         finish(summary.passed ? 0 : 1)
     } catch { fail("\(error)", code: 1) }
+case "question-check":
+    // Eval `question-check` (COPILOT-32 AC-02): every case of evals/question-check/cases.jsonl through the live Groq check.
+    // Key from the GROQ_API_KEY environment variable only (this CLI is unsigned and does not read the Keychain); never printed.
+    // Usage: copilot-eval question-check [--model <id>] [--verbose]. Without a key: NOT RUN (exit 2).
+    args.removeFirst()
+    let verbose = flag("--verbose")
+    let modelID = option("--model") ?? ModelIDs().groqCheck
+    let casesURL = URL(fileURLWithPath: option("--cases") ?? "evals/question-check/cases.jsonl")
+    let cases: [QuestionCheckEval.Case]
+    do { cases = try QuestionCheckEval.load(casesURL) } catch { fail("question-check: cannot read \(casesURL.path): \(error)", code: 1) }
+    guard let key = ProcessInfo.processInfo.environment["GROQ_API_KEY"], !key.isEmpty else {
+        fail("question-check: NOT RUN — set GROQ_API_KEY (model=\(modelID), cases=\(cases.count))", code: 2)
+    }
+    let checker = QuestionChecker(keys: { [key] }, model: modelID)
+    var rows: [QuestionCheckEval.Row] = []
+    for item in cases {
+        var outcome = await checker.check(item.input)
+        if outcome.result == .failOpen(.rateLimited) {
+            // Free-tier TPM: wait out the window once instead of counting a rate limit as a model miss.
+            try? await Task.sleep(for: .seconds(12))
+            outcome = await QuestionChecker(keys: { [key] }, model: modelID).check(item.input)
+        }
+        rows.append(.init(item: item, outcome: outcome))
+        if verbose {
+            let verdict: String = switch outcome.result {
+            case .verdict(let r): r.verdict.rawValue
+            case .failOpen(let reason): "fail_open:" + reason.rawValue
+            }
+            print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) clean=\(rows.last?.clean ?? "")")
+        }
+    }
+    let s = QuestionCheckEval.summarize(rows)
+    print(String(format: "question-check: model=%@ cases=%d questions=%d/%d (%.1f%%) junk_rejected=%d/%d (%.1f%%) terms_kept=%d/%d fail_open=%d p50_ms=%d p90_ms=%d %@",
+                 modelID, rows.count, s.questionsDetected, s.questions, s.questionRate * 100, s.junkRejected, s.junk, s.junkRate * 100,
+                 s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
+    if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
+    finish(s.passed ? 0 : 1)
 default:
     print("usage: copilot-eval <stt|bank|turn> [options]")
     exit(args.isEmpty ? 0 : 64)

@@ -174,6 +174,22 @@ Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a cal
 
 With complete-word scoring on the same fixtures, all four policies yielded zero bank intrusions and zero decoy words. Term hits (out of 54) were 40 for `none`, 44 for `bank`, 40 for `context`, and 41 for `guarded`. WER was unchanged. The guard would retry 26 of 38 clips.
 
+## `question-check` set (COPILOT-32 AC-02) — live Groq question check
+
+`evals/question-check/cases.jsonl`: 41 synthetic ru/uk/en cases — real questions (incl. short, quiet-style, with fillers or a
+cough word), exam topics, misheard terms with a term list (`must_contain` = the term that must be in `clean`), lead-in +
+continuation (`pending`), continuation of an answered question (`answered`), fragments, junk/sound words/subtitle credits,
+small talk and monologue. `expect`: `question` or `not_answer` (`incomplete` / `not_question`).
+
+```bash
+GROQ_API_KEY=… swift run -c release copilot-eval question-check --model llama-3.1-8b-instant [--verbose]
+GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b
+```
+
+Reports per model: real questions classified `question` (target 100 %, pass ≥ 98 %), junk rejected, `clean` keeping the terms,
+fail-open count, p50/p90 latency (target ≤ 400 / ≤ 800 ms). The key is read from the environment only and never printed;
+without it the command prints `NOT RUN` and exits 2. Uses free Groq quota (one request per case; a 429 waits 12 s once).
+
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —
   "street" (pink noise, SNR 5 dB), music 5 dB, keyboard 5 dB, German "TV" speech 10 dB. Audio — `evals/audio/noisy/`

@@ -321,3 +321,40 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         #expect(g.pendingText.isEmpty)
     }
 }
+
+/// COPILOT-32 AC-02: the eval dataset loads and the summary counts what the handoff reports.
+@Suite struct QuestionCheckEvalTests {
+    @Test func datasetLoadsWithAllKinds() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let cases = try QuestionCheckEval.load(root.appendingPathComponent("evals/question-check/cases.jsonl"))
+        #expect(cases.count >= 40)
+        let kinds = Set(cases.map(\.kind))
+        for kind in ["question", "short", "quiet", "exam", "misheard", "continuation", "incomplete", "junk", "smalltalk"] {
+            #expect(kinds.contains(kind), "missing kind \(kind)")
+        }
+        #expect(Set(cases.map(\.language)) == ["ru", "uk", "en"])
+        #expect(cases.contains { $0.id == "mis-uk-1" && ($0.terms ?? []).contains { $0.hasPrefix("судочинство") } })
+        #expect(Set(cases.map(\.id)).count == cases.count)
+    }
+
+    @Test func summaryCountsQuestionsJunkTermsAndLatency() {
+        func row(_ id: String, expect: String, must: [String]? = nil, _ result: QuestionCheckOutcome.Result, ms: Int) -> QuestionCheckEval.Row {
+            let item = QuestionCheckEval.Case(id: id, language: "ru", kind: "x", pending: nil, answered: nil, text: "t",
+                                              subject: nil, terms: nil, expect: expect, mustContain: must)
+            return .init(item: item, outcome: QuestionCheckOutcome(result: result, model: "m", ms: ms))
+        }
+        let rows = [
+            row("a", expect: "question", must: ["Kafka"], .verdict(.init(verdict: .question, clean: "Как работает Kafka?")), ms: 100),
+            row("b", expect: "question", .failOpen(.timeout), ms: 1200),
+            row("c", expect: "not_answer", .verdict(.init(verdict: .notQuestion, clean: "")), ms: 300),
+            row("d", expect: "not_answer", .verdict(.init(verdict: .question, clean: "x")), ms: 200),
+        ]
+        let s = QuestionCheckEval.summarize(rows)
+        #expect(s.questions == 2 && s.questionsDetected == 1)
+        #expect(s.junk == 2 && s.junkRejected == 1)
+        #expect(s.termCases == 1 && s.termsKept == 1)
+        #expect(s.failOpen == 1)
+        #expect(s.p50Ms == 200 && s.p90Ms == 300)
+        #expect(!s.passed)
+    }
+}
