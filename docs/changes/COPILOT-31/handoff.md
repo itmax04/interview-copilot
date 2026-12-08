@@ -105,6 +105,9 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   **PASS** (EXIT=0) — 825 tests in 128 suites, evals PASS (filter-text 236/236, exam-followup 58/58, memory 8/8 0/2,
   materials 23/24), secret-scan 0 findings, l10n 1008 keys 0 missing 0 format mismatches, release build signed, `OK: dist/InterviewCopilot.app`.
 - Desktop copy (`ditto --noextattr --noqtn`) + `codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`: PASS.
+- Re-check of the Desktop copy later the same day: **FAIL** («resource fork, Finder information, or similar
+  detritus»; macOS had added `com.apple.provenance` attributes, app not running); `dist/` still PASS. Recopied with the
+  same `ditto` command → `codesign --verify --deep --strict`: PASS.
 - Independent review: closed (approve with fixes; N1/N5 applied, N2/N3/N4/N6 accepted — see «Executor decisions»).
 - Not verified: AC on live audio (owner retest); the stt-prompt eval did not reproduce the bank substitution on
   synthetic audio, so R-03 is backed by the eval ranking only; wall-clock timing tests stay load-sensitive (pre-existing).
