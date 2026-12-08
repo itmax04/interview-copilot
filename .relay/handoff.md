@@ -35,3 +35,5 @@
 ## Update (COPILOT-31, after c902dc4)
 - Full pipeline on `c902dc4`: PASS (EXIT=0), 828 tests, evals/secret-scan/l10n/build OK. Desktop copy + codesign: PASS.
 - Next: owner's retest 3 (no single «спасибо» or laughter tag on screen, even on long noise; no outro phrases). Merge/PR is the owner's decision. No push.
+- Full pipeline on `ad9cb27`: PASS (EXIT=0), 832 tests, evals/secret-scan/l10n/build OK. Desktop copy + codesign: PASS.
+- Next: owner's retest 5 (no punctuation-only final, no «attention on screen» filler, no cough interjections, quiet 2nd-clip fillers dropped). Merge/PR is the owner's decision. No push.
