@@ -40,6 +40,22 @@ import Testing
         #expect(t.labels == ["breathing"])
     }
 
+    /// Review P-06 #1: a question spoken while laughing — every window is labelled nonverbal, but speech ≥ 0.3 marks it
+    /// voiced (bench: words under laughter 0.42–0.50). It is never dropped whole; a cough at 0.38 still is.
+    @Test func questionUnderLaughterIsNotDroppedWhole() {
+        let audio = [Float](repeating: 0.1, count: 32_000)
+        let windows = stride(from: 0, to: audio.count, by: 4_000).map {
+            W(start: $0, end: $0 + 8_000, speech: 0.45, nonverbal: 0.8, nonverbalClass: "laughter")
+        }
+        let t = VocalSound.trim(audio, windows: windows)
+        #expect(!t.allNonverbal)
+        #expect(t.samples == audio && t.removed == 0)
+        let cough = stride(from: 0, to: audio.count, by: 4_000).map {
+            W(start: $0, end: $0 + 8_000, speech: 0.38, nonverbal: 0.95, nonverbalClass: "cough")
+        }
+        #expect(VocalSound.trim(audio, windows: cough).allNonverbal)
+    }
+
     @Test func coughBeforeQuestionIsCutAndQuestionKept() {
         // 1 s cough (2.0 → windows 0…3), then 2 s question.
         let cough = [Float](repeating: 0.5, count: 16_000)

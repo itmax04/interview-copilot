@@ -52,6 +52,8 @@ public enum VocalSound {
     static let nonverbalThreshold: Float = 0.4
     /// A window with this much speech has a voice in it (speech under laughter scores 0.33–0.51 on the bench).
     static let voiceThreshold: Float = 0.3
+    /// Any window at or above this speech score keeps the segment from being dropped whole (review P-06).
+    static let dropGuardThreshold: Float = 0.4
     static let sampleRate = 16_000
     static let windowSamples = 8_000
     static let hopSamples = 4_000
@@ -76,12 +78,17 @@ public enum VocalSound {
         guard !nonverbal.isEmpty else { return Trim(samples: samples, removed: 0, allNonverbal: false, labels: []) }
         let speech = windows.filter { $0.label == .speech }
         let others = windows.count - nonverbal.count - speech.count
+        // Windows with any voice (speech ≥ voiceThreshold): the span between them is never cut.
+        let voiced = windows.filter { $0.speech >= voiceThreshold }
+        // Review P-06: a question spoken while laughing can have every window labelled nonverbal; a window with
+        // speech ≥ dropGuardThreshold blocks the whole-segment drop (bench: words under laughter 0.42–0.50, pure
+        // cough ≤ 0.38, breathing ≤ 0.34).
+        let guarded = windows.contains { $0.speech >= dropGuardThreshold }
         // No speech anywhere and mostly nonverbal: the whole segment is a cough/breath/laugh.
-        if speech.isEmpty && nonverbal.count >= others {
+        if speech.isEmpty && !guarded && nonverbal.count >= others {
             return Trim(samples: samples, removed: samples.count, allNonverbal: true, labels: labels)
         }
         // Cut samples covered by a nonverbal window, outside the voiced span (first…last window with any voice).
-        let voiced = windows.filter { $0.speech >= voiceThreshold }
         let keepFrom = voiced.map(\.start).min() ?? samples.count
         let keepTo = voiced.map(\.end).max() ?? 0
         var cut = [Bool](repeating: false, count: samples.count)
@@ -107,7 +114,7 @@ public enum VocalSound {
             }
         }
         guard removed > 0 else { return Trim(samples: samples, removed: 0, allNonverbal: false, labels: labels) }
-        if speech.isEmpty && kept.count < minKeptSamples {
+        if speech.isEmpty && !guarded && kept.count < minKeptSamples {
             return Trim(samples: samples, removed: samples.count, allNonverbal: true, labels: labels)
         }
         return Trim(samples: kept, removed: removed, allNonverbal: false, labels: labels)

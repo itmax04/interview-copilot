@@ -25,8 +25,15 @@ public enum ForeignMicRoute {
     /// Звонок должен молчать столько перед концом фразы микрофона, чтобы она могла быть чужим голосом в комнате.
     public static let callSilenceMs: Double = 2000
 
+    /// Режим для маршрута по фактическому захвату: Auto без запущенного приложения звонка слушает весь Mac
+    /// (`AudioSourceResolver.resolve(.auto)` → `.allSystem`) и маршрутизирует как «Весь Mac» (ревью P-06).
+    public static func mode(setting: AudioSourceSetting, resolved: ResolvedAudioSource) -> QuickAudioMode {
+        if case .allSystem = resolved { return .allSystem }
+        return QuickAudioMode.from(setting)
+    }
+
     /// - Parameters:
-    ///   - mode: режим источника, выбранный владельцем (`QuickAudioMode.from(setting)`; Auto — тоже «Звонок»).
+    ///   - mode: режим источника, выбранный владельцем (`mode(setting:resolved:)`; Auto с приложением звонка — «Звонок»).
     ///   - callSpeaking: в звонке сейчас идёт речь.
     ///   - msSinceCallSpeech: от конца последней речи в звонке до конца фразы микрофона, мс.
     public static func decide(mode: QuickAudioMode, callSpeaking: Bool, msSinceCallSpeech: Double) -> Decision {

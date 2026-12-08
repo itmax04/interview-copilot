@@ -303,6 +303,18 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         #expect(sink.statuses.last == .some(nil))
     }
 
+    /// Review P-06 #2: a fail-open after a pending lead-in answers the lead-in and the new turn, not the new turn alone.
+    @Test func failOpenAfterAFragmentAnswersThePendingTextToo() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: "")), .failOpen(.timeout)])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "Расскажите про"))
+        await g.submit(turn(2, "индексы в Postgres"))
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].question == "Расскажите про индексы в Postgres")
+        #expect(g.pendingText.isEmpty)
+    }
+
     @Test func withoutACheckerTurnsAreAnsweredAsToday() async {
         let sink = Sink()
         let g = gate(nil, sink: sink)

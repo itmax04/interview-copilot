@@ -10,7 +10,7 @@ struct ForeignMicRouteTests {
     /// Тот же путь, что живой: кашель владельца в паузе звонка (5 с тишины) в «Звонке» — не вопрос.
     @Test func ownerCoughInCallModeIsNotAQuestion() {
         #expect(ForeignMicRoute.decide(mode: .call, callSpeaking: false, msSinceCallSpeech: 5000) == .drop(reason: "call_mode"))
-        // Auto без запущенного приложения звонка остаётся режимом «Звонок» (QuickAudioMode.from(.auto)).
+        // Выбор Auto в меню — режим «Звонок»; без запущенного приложения звонка маршрут — «Весь Mac» (см. ниже).
         #expect(QuickAudioMode.from(.auto) == .call)
         #expect(QuickAudioMode.from(.app(bundleID: "us.zoom.xos", name: "Zoom")) == .call)
     }
@@ -32,5 +32,14 @@ struct ForeignMicRouteTests {
     @Test func logValues() {
         #expect(ForeignMicRoute.Decision.question.logValue == "question")
         #expect(ForeignMicRoute.Decision.drop(reason: "call_mode").logValue == "drop_call_mode")
+    }
+
+    /// Review P-06 #4: Auto with no call app running captures the whole Mac — it routes like «Весь Mac».
+    @Test func autoWithoutACallAppRoutesLikeAllSystem() {
+        #expect(ForeignMicRoute.mode(setting: .auto, resolved: .allSystem) == .allSystem)
+        let zoom = RunningAppInfo(bundleID: "us.zoom.xos", name: "Zoom")
+        #expect(ForeignMicRoute.mode(setting: .auto, resolved: .app(zoom)) == .call)
+        #expect(ForeignMicRoute.mode(setting: .app(bundleID: "us.zoom.xos", name: "Zoom"), resolved: .none) == .call)
+        #expect(ForeignMicRoute.mode(setting: .allSystem, resolved: .allSystem) == .allSystem)
     }
 }

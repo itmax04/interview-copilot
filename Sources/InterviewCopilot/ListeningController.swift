@@ -320,12 +320,12 @@ final class ListeningController {
         }
         // Универсальный режим «Всё сразу»: если в системном звуке тишина (звонок на телефоне или живой голос в комнате)
         // и отпечаток голоса определил ЧУЖОЙ голос на микрофоне — направляем его как вопрос собеседника.
-        // COPILOT-32 R-11: в «Звонке» (и Auto) собеседник слышен только из приложения звонка — кашель или шмыганье
+        // COPILOT-32 R-11: в «Звонке» (и Auto с приложением звонка) собеседник слышен только из приложения звонка — кашель или шмыганье
         // владельца, отклонённые отпечатком голоса, больше не становятся вопросом. Маршрут остаётся для «Весь Mac».
         if case .foreignVoice(let u, let text, let similarity, let phraseEnd) = event {
             ownerTranscriber?.questionRanges.drop(utterance: u)
             let endMs = Double(phraseEnd) / 1e6
-            let mode = QuickAudioMode.from(effectiveSource)
+            let mode = ForeignMicRoute.mode(setting: effectiveSource, resolved: source)
             let silentMs = callSpeaking ? 0 : endMs - callSpeechEndedAt
             let decision = ForeignMicRoute.decide(mode: mode, callSpeaking: callSpeaking, msSinceCallSpeech: silentMs)
             Log.metrics.notice("mic_foreign utt=\(u) decision=\(decision.logValue, privacy: .public) mode=\(mode.rawValue, privacy: .public) call_silent_ms=\(Int(min(silentMs, 999_999))) similarity=\(similarity, format: .fixed(precision: 2)) words=\(TurnDetectorWords.count(text))")

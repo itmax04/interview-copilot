@@ -382,7 +382,10 @@ public final class QuestionGate {
         case .failOpen(let reason):
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=\(reason.rawValue, privacy: .public) model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=0")
             onStatus(nil)
-            deliver(asAnswered(turn, context: answeredContext), clean: nil)
+            // Review P-06: the pending lead-in (or a turn whose check was superseded) is answered with the new text,
+            // never dropped. A continuation of an answered question keeps its glue heading.
+            let merged = answeredContext == nil && !input.pending.isEmpty ? input.pending + " " + newText : nil
+            deliver(asAnswered(turn, context: answeredContext), clean: merged)
         case .verdict(let r):
             Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
             switch r.verdict {
