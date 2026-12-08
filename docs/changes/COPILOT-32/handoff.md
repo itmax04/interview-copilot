@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **spec + plan approved (H-01, 2026-12-08); next P-01a**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-01 in progress (see «P-01 progress»)**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -58,3 +58,9 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 600 chars, manual bypass, `terms.md` + session field, 80 terms / 1200 chars, Whisper prompt unchanged until P-03).
 Next: P-01a (failing tests,
 standard tier). Owner action meanwhile: enable «Сохранять аудио вопросов на этом Mac» on the next calls. No push.
+
+## P-01 progress (2026-12-08)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-01a | Failing tests `Tests/CopilotCoreTests/QuestionCheckTests.swift` (parse, prompt rules, term cap, draft rule, pending window, checker with `MockTransport`: request body/subject/terms/cap, http/parse/no-key/timeout/429 window fail-open; `QuestionGate`: fragment + continuation → one answer with clean heading, not_question, answered-continuation context, manual/forced bypass, fail-open, no checker, reset) and `TermBankTests.swift` (`terms.md` load, `ProfileDocument.terms`, parse/head/variants, merge order + de-dup, `keywords(ownerTerms:)`, Whisper prompt unchanged, `TermDictionary.forProfile`, `SessionConfig.terms`, `LiveSessionVocabulary` terms, example profile) | see git log «P-01a» | `swift test --filter QuestionCheckTests` / `--filter TermBankTests`: **FAIL** (compile errors: missing `QuestionGate`, `QuestionChecker`, `Profile.terms`, `SessionConfig.terms`, …) — expected red | P-01b |

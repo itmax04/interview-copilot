@@ -1,0 +1,323 @@
+import Foundation
+import Testing
+@testable import CopilotCore
+
+/// COPILOT-32 R-01…R-09, R-19 (AC-01, AC-09): question check before an automatic turn is answered. Synthetic data only.
+@Suite struct QuestionCheckParseTests {
+    @Test func parsesQuestionWithClean() {
+        let r = QuestionCheck.parse(#"{"verdict":"question","clean":"Что такое паттерн Saga?"}"#)
+        #expect(r == QuestionCheckResult(verdict: .question, clean: "Что такое паттерн Saga?"))
+    }
+
+    @Test func parsesFencedJSONAndOtherVerdicts() {
+        #expect(QuestionCheck.parse("```json\n{\"verdict\":\"incomplete\",\"clean\":\"\"}\n```")?.verdict == .incomplete)
+        #expect(QuestionCheck.parse(#"{"verdict":"not_question"}"#)?.verdict == .notQuestion)
+        #expect(QuestionCheck.parse(#"Answer: {"verdict": "NOT_QUESTION", "clean": ""}"#)?.verdict == .notQuestion)
+    }
+
+    @Test func garbageOrEmptyCleanIsAParseFailure() {
+        #expect(QuestionCheck.parse("Это вопрос") == nil)
+        #expect(QuestionCheck.parse(#"{"verdict":"maybe","clean":"x"}"#) == nil)
+        #expect(QuestionCheck.parse(#"{"verdict":"question","clean":"  "}"#) == nil)
+        #expect(QuestionCheck.parse(#"{"verdict":"question"}"#) == nil)
+        #expect(QuestionCheck.parse("") == nil)
+    }
+
+    @Test func promptCarriesTheBiasAndTermRules() {
+        let system = QuestionCheck.systemPrompt
+        #expect(system.contains("missing a real question is worse"))
+        #expect(system.lowercased().contains("when in doubt"))
+        #expect(system.contains("not_question"))
+        #expect(system.contains("incomplete"))
+        #expect(system.contains("never insert a term"))
+    }
+
+    @Test func termCapIs80TermsAnd1200Chars() {
+        let many = (1...200).map { "term\($0)" }
+        let capped = QuestionCheck.cappedTerms(many)
+        #expect(capped.count == 80)
+        let long = (1...200).map { "очень-длинный-термин-номер-\($0)" }
+        let cappedLong = QuestionCheck.cappedTerms(long)
+        #expect(cappedLong.joined(separator: ", ").count <= 1200)
+        #expect(cappedLong.first == long.first)
+    }
+
+    @Test func draftAdoptedOnlyForRawOrCleanTextOfTheTurn() {
+        var turn = Turn(id: 3, text: "ну расскажите про сагу", speechEndedAt: 0, firedAt: 0, forced: false)
+        turn.cleanQuestion = "Расскажите про паттерн Saga"
+        #expect(QuestionCheck.draftAdoptable(draftText: "ну расскажите про сагу", turn: turn))
+        #expect(QuestionCheck.draftAdoptable(draftText: "Расскажите про паттерн Saga", turn: turn))
+        #expect(!QuestionCheck.draftAdoptable(draftText: "расскажите", turn: turn))
+        #expect(turn.question == "Расскажите про паттерн Saga")
+        turn.cleanQuestion = nil
+        #expect(turn.question == "ну расскажите про сагу")
+    }
+}
+
+@Suite struct PendingQuestionTextTests {
+    @Test func accumulatesAndClears() {
+        var p = PendingQuestionText()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        p.append("Расскажите про", at: t0)
+        p.append("ну", at: t0.addingTimeInterval(5))
+        #expect(p.text(at: t0.addingTimeInterval(6)) == "Расскажите про ну")
+        p.clear()
+        #expect(p.text(at: t0.addingTimeInterval(6)).isEmpty)
+    }
+
+    @Test func dropsPhrasesOlderThan90Seconds() {
+        var p = PendingQuestionText()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        p.append("старое", at: t0)
+        p.append("новое", at: t0.addingTimeInterval(60))
+        #expect(p.text(at: t0.addingTimeInterval(91)) == "новое")
+    }
+
+    @Test func keepsAtMost600CharactersOldestFirst() {
+        var p = PendingQuestionText()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        p.append(String(repeating: "а", count: 400), at: t0)
+        p.append(String(repeating: "б", count: 300), at: t0)
+        let text = p.text(at: t0)
+        #expect(text.count <= 600)
+        #expect(text.hasPrefix("б"))
+    }
+}
+
+@Suite struct QuestionCheckerTests {
+    private func checker(_ transport: MockTransport, keys: [String] = ["k-test"], model: String = "llama-3.1-8b-instant",
+                         budget: TimeInterval = 1.2, clock: ClockBox = ClockBox()) -> QuestionChecker {
+        QuestionChecker(transport: transport, keys: { keys }, model: model, budget: budget, now: { clock.now })
+    }
+
+    private static func completion(_ content: String) -> String {
+        let escaped = String(data: try! JSONEncoder().encode(content), encoding: .utf8)!
+        return #"{"choices":[{"message":{"role":"assistant","content":"# + escaped + "}}]}"
+    }
+
+    private let input = QuestionCheckInput(pending: "Расскажите про", turnText: "свадочинство в цивильному процесі",
+                                           answeredContext: nil, subject: "Цивільне право",
+                                           terms: ["судочинство — свадочинство", "позовна давність"])
+
+    @Test func returnsTheVerdictAndSendsSubjectAndTerms() async throws {
+        let t = MockTransport(status: 200, json: Self.completion(#"{"verdict":"question","clean":"Розкажіть про судочинство в цивільному процесі"}"#))
+        let outcome = await checker(t).check(input)
+        guard case .verdict(let r) = outcome.result else { Issue.record("expected verdict, got \(outcome.result)"); return }
+        #expect(r.verdict == .question)
+        #expect(r.clean.contains("судочинство"))
+        #expect(outcome.model == "llama-3.1-8b-instant")
+        let request = try #require(t.requests.first)
+        #expect(request.url?.absoluteString == "https://api.groq.com/openai/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer k-test")
+        let body = try #require(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(body["model"] as? String == "llama-3.1-8b-instant")
+        #expect((body["max_tokens"] as? Int ?? .max) <= 200)
+        #expect(body["temperature"] as? Double == 0)
+        #expect((body["response_format"] as? [String: String])?["type"] == "json_object")
+        let messages = try #require(body["messages"] as? [[String: String]])
+        let user = try #require(messages.last?["content"])
+        #expect(user.contains("Цивільне право"))
+        #expect(user.contains("судочинство — свадочинство"))
+        #expect(user.contains("Расскажите про"))
+        #expect(user.contains("свадочинство в цивильному процесі"))
+    }
+
+    @Test func gptOssGetsLowReasoningEffort() async throws {
+        let t = MockTransport(status: 200, json: Self.completion(#"{"verdict":"not_question","clean":""}"#))
+        _ = await checker(t, model: "openai/gpt-oss-20b").check(input)
+        let body = try #require(t.requests.first?.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(body["reasoning_effort"] as? String == "low")
+    }
+
+    @Test func requestRespectsTheTermCap() async throws {
+        let t = MockTransport(status: 200, json: Self.completion(#"{"verdict":"not_question","clean":""}"#))
+        var big = input
+        big.terms = (1...300).map { "term\($0)" }
+        _ = await checker(t).check(big)
+        let body = try #require(t.requests.first?.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let user = try #require((body["messages"] as? [[String: String]])?.last?["content"])
+        #expect(user.contains("term80"))
+        #expect(!user.contains("term81"))
+    }
+
+    @Test func httpErrorFailsOpen() async {
+        let t = MockTransport(status: 500, json: #"{"error":{"message":"boom"}}"#)
+        #expect(await checker(t).check(input).result == .failOpen(.http))
+    }
+
+    @Test func garbageFailsOpen() async {
+        let t = MockTransport(status: 200, json: Self.completion("I think it is a question"))
+        #expect(await checker(t).check(input).result == .failOpen(.parse))
+    }
+
+    @Test func noKeyFailsOpen() async {
+        let t = MockTransport(status: 200, json: "{}")
+        #expect(await checker(t, keys: []).check(input).result == .failOpen(.noKey))
+        #expect(t.requests.isEmpty)
+    }
+
+    @Test func timeoutFailsOpenWithinBudget() async {
+        let t = MockTransport { _ in
+            Thread.sleep(forTimeInterval: 1.0)
+            return (200, Data(Self.completion(#"{"verdict":"question","clean":"x"}"#).utf8))
+        }
+        let start = Date()
+        let outcome = await checker(t, budget: 0.15).check(input)
+        #expect(outcome.result == .failOpen(.timeout))
+        #expect(Date().timeIntervalSince(start) < 0.8)
+    }
+
+    @Test func rateLimitSkipsTheCheckForTheRetryWindow() async {
+        let clock = ClockBox()
+        let t = MockTransport { _ in (429, Data(#"{"error":{"message":"Rate limit reached. Please try again in 6s."}}"#.utf8)) }
+        let c = checker(t, clock: clock)
+        #expect(await c.check(input).result == .failOpen(.rateLimited))
+        #expect(await c.check(input).result == .failOpen(.rateLimited))
+        #expect(t.requests.count == 1)
+        clock.now = clock.now.addingTimeInterval(7)
+        _ = await c.check(input)
+        #expect(t.requests.count == 2)
+    }
+}
+
+final class ClockBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = Date(timeIntervalSince1970: 1_000_000)
+    var now: Date {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
+/// Stub checker: answers from a script, records inputs.
+final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var script: [QuestionCheckOutcome.Result]
+    private(set) var inputs: [QuestionCheckInput] = []
+    init(_ script: [QuestionCheckOutcome.Result]) { self.script = script }
+    func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome {
+        let next: QuestionCheckOutcome.Result = lock.withLock {
+            inputs.append(input)
+            return script.isEmpty ? .failOpen(.parse) : script.removeFirst()
+        }
+        return QuestionCheckOutcome(result: next, model: "stub", ms: 1)
+    }
+    var recorded: [QuestionCheckInput] { lock.withLock { inputs } }
+}
+
+@MainActor
+@Suite struct QuestionGateTests {
+    final class Sink {
+        var answered: [Turn] = []
+        var statuses: [QuestionCheckStatus?] = []
+        var noAnswer = 0
+    }
+
+    private func gate(_ checker: QuestionChecking?, sink: Sink, clock: ClockBox = ClockBox()) -> QuestionGate {
+        let g = QuestionGate(checker: checker, context: { QuestionCheckContext(subject: "System Design", terms: ["Saga"]) },
+                             now: { clock.now })
+        g.onAnswer = { sink.answered.append($0) }
+        g.onStatus = { sink.statuses.append($0) }
+        g.onNoAnswer = { sink.noAnswer += 1 }
+        return g
+    }
+
+    private func turn(_ id: Int, _ text: String, continuation: Bool = false, previous: String = "", newPart: String? = nil) -> Turn {
+        Turn(id: id, text: text, speechEndedAt: 0, firedAt: 0, forced: false,
+             isContinuation: continuation, previousText: previous, newPartText: newPart)
+    }
+
+    @Test func fragmentThenContinuationGivesExactlyOneAnswerWithCleanHeading() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: "")),
+                                       .verdict(.init(verdict: .question, clean: "Расскажите про паттерн Saga"))])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "Расскажите про"))
+        #expect(sink.answered.isEmpty)
+        #expect(sink.statuses.last == .incomplete)
+        // TurnDetector glued the continuation onto the unanswered fragment.
+        await g.submit(turn(1, "Расскажите про паттерн сага", continuation: true, previous: "Расскажите про", newPart: "паттерн сага"))
+        #expect(sink.answered.count == 1)
+        let answered = sink.answered[0]
+        #expect(answered.question == "Расскажите про паттерн Saga")
+        #expect(answered.cleanQuestion == "Расскажите про паттерн Saga")
+        #expect(!answered.isContinuation)   // nothing was answered before: a new entry, not a glue rebuild
+        let second = checker.recorded[1]
+        #expect(second.pending == "Расскажите про")
+        #expect(second.turnText == "паттерн сага")
+        #expect(second.answeredContext == nil)
+        #expect(second.subject == "System Design")
+        #expect(second.terms == ["Saga"])
+        #expect(sink.statuses.last == .question)
+        #expect(g.pendingText.isEmpty)
+    }
+
+    @Test func notQuestionStartsNothingAndStaysPending() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: ""))])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "кхм кхм"))
+        #expect(sink.answered.isEmpty)
+        #expect(sink.noAnswer == 1)
+        #expect(sink.statuses == [.checking, .notQuestion])
+        #expect(g.pendingText == "кхм кхм")
+    }
+
+    @Test func continuationOfAnAnsweredQuestionSendsItAsContext() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .question, clean: "Что такое Saga?")),
+                                       .verdict(.init(verdict: .question, clean: "Что такое Saga и чем она лучше 2PC?"))])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "что такое сага"))
+        await g.submit(turn(1, "что такое сага и чем она лучше 2PC", continuation: true, previous: "что такое сага",
+                            newPart: "и чем она лучше 2PC"))
+        #expect(sink.answered.count == 2)
+        #expect(sink.answered[1].isContinuation)
+        #expect(sink.answered[1].question == "Что такое Saga и чем она лучше 2PC?")
+        #expect(checker.recorded[1].answeredContext == "Что такое Saga?")
+        #expect(checker.recorded[1].turnText == "и чем она лучше 2PC")
+    }
+
+    @Test func manualAndForcedTurnsBypassTheCheck() async {
+        let checker = ScriptedChecker([])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        var manual = turn(1, "ну")
+        manual.manual = true
+        await g.submit(manual)
+        let forced = Turn(id: 2, text: "эээ", speechEndedAt: 0, firedAt: 0, forced: true)
+        await g.submit(forced)
+        #expect(sink.answered.map(\.id) == [1, 2])
+        #expect(sink.answered.allSatisfy { $0.cleanQuestion == nil })
+        #expect(checker.recorded.isEmpty)
+    }
+
+    @Test func failOpenAnswersTheRawTextWithoutAVerdictPill() async {
+        let checker = ScriptedChecker([.failOpen(.timeout)])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "что такое сага"))
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].question == "что такое сага")
+        #expect(sink.answered[0].cleanQuestion == nil)
+        #expect(sink.statuses.last == .some(nil))
+    }
+
+    @Test func withoutACheckerTurnsAreAnsweredAsToday() async {
+        let sink = Sink()
+        let g = gate(nil, sink: sink)
+        await g.submit(turn(1, "что такое сага"))
+        #expect(sink.answered.map(\.text) == ["что такое сага"])
+        #expect(sink.statuses.isEmpty)
+    }
+
+    @Test func resetClearsPendingText() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: ""))])
+        let sink = Sink()
+        let g = gate(checker, sink: sink)
+        await g.submit(turn(1, "Расскажите про"))
+        #expect(!g.pendingText.isEmpty)
+        g.reset()
+        #expect(g.pendingText.isEmpty)
+    }
+}
