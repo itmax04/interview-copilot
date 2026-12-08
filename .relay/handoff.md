@@ -28,3 +28,7 @@
 - Idea backlog (not tasks yet, unverified): hint latency (Groq 429 on both keys, `gemini-3.8-flash` failing, ~1.4 s Whisper wait
   before every hint, 3 generations on one glued turn); hint as talking points that follow the owner's voice; hint robust to ASR
   errors (both engine texts + profile vocabulary to the LLM); bank cards drafted from each call's review.
+
+## Update (COPILOT-31, after c902dc4)
+- Full pipeline on `c902dc4`: PASS (EXIT=0), 828 tests, evals/secret-scan/l10n/build OK. Desktop copy + codesign: PASS.
+- Next: owner's retest 3 (no single «спасибо» or laughter tag on screen, even on long noise; no outro phrases). Merge/PR is the owner's decision. No push.
