@@ -356,11 +356,15 @@ public final class QuestionGate {
     private var waitToken = 0
 
     public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
-                sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+                sleep: (@Sendable (TimeInterval) async -> Void)? = nil) {
         self.checker = checker
         self.context = context
         self.now = now
-        self.sleep = sleep
+        // COPILOT-33: the real sleep is built here, not in a default argument. A closure in a default argument (a literal
+        // or an implicit thunk) is emitted into every client module as a weak copy; the copies disagreed on their async
+        // context size (0x40 in CopilotCore, 0x30 in clients), the linker paired one copy's code with another's size, and
+        // the 16-byte overrun corrupted the task allocator (`freed pointer was not the last allocation`).
+        self.sleep = sleep ?? { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     }
 
     static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
