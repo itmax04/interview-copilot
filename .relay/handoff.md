@@ -37,3 +37,4 @@
 - Next: owner's retest 3 (no single «спасибо» or laughter tag on screen, even on long noise; no outro phrases). Merge/PR is the owner's decision. No push.
 - Full pipeline on `ad9cb27`: PASS (EXIT=0), 832 tests, evals/secret-scan/l10n/build OK. Desktop copy + codesign: PASS.
 - Next: owner's retest 5 (no punctuation-only final, no «attention on screen» filler, no cough interjections, quiet 2nd-clip fillers dropped). Merge/PR is the owner's decision. No push.
+- Stage closed 2026-12-08: owner merged COPILOT-26…31 into `main` via PR #11 (merge `b4ad58e`). Retest 5 on live audio not done. Stale remote branches left untouched (not in `main`): `claude/focused-lumiere-43529c`, `docs/copilot-02`, `feat/copilot-23-manual-question` (superseded by `-v2`, PR #5). Next task would be COPILOT-32 from `main`.

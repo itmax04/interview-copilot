@@ -207,6 +207,7 @@ Short exam session (≈ 40 s, 10 clips): 3 finals, 2 turns, 7 filtered (5 `hallu
   uk/ru «attention on screen» filler to the multi-word outro phrases (any length) — three retests, never a question.
 
 ## Checks
+- Merged into `main` by the owner's decision (2026-12-08): PR #11, merge commit `b4ad58e` (COPILOT-26…31).
 - Retest 4 fixes (`ad9cb27`: punctuation-only finals dropped, uk/ru «attention on screen» filler added to outro
   phrases): quick `swift test` 832 PASS. Full pipeline on `ad9cb27` (`swift test --no-parallel && run-evals &&
   secret-scan && check-localization && build-app`, `EXIT=0`): **PASS** — 832 tests in 128 suites, 0 failures (no
