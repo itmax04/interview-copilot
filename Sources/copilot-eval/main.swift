@@ -484,6 +484,91 @@ case "stt-dense":
     let pass = wer("whole") <= 0.08 && wer("joined") <= 0.12 && wer("whole") <= wer("chunks") / 2
     print(String(format: "stt-dense: thresholds whole ≤ 8%%, joined ≤ 12%%, whole ≤ chunks/2 → %@", pass ? "PASS" : "FAIL"))
     finish(pass ? 0 : 1)
+case "stt-prompt":
+    // Eval `stt-prompt` (COPILOT-31 R-02): the same synthetic question decoded by local whisper-large-v3 (the model family
+    // of Groq `whisper-large-v3`) with no prompt, the bank prompt of COPILOT-29 and the context-only prompt (previous
+    // question + subject), clean and with white noise (SNR 6 dB). Bank intrusions = decoded words whose stem comes only
+    // from the prompt's bank part and is in neither the reference nor the context. «guarded» = the bank decode, replaced
+    // by the no-prompt decode when it holds a bank-only word the no-prompt decode does not confirm.
+    // Usage: copilot-eval stt-prompt [model.bin] [--verbose]. Audio: scripts/make-prompt-fixtures.py.
+    args.removeFirst()
+    let verbose = flag("--verbose")
+    let modelPath = args.first ?? AppPaths.models.appendingPathComponent("ggml-large-v3-q5_0.bin").path
+    let fixtures = URL(fileURLWithPath: "evals/audio/stt-prompt")
+    struct PromptCase: Decodable { var id, kind, language, subject, previous, text: String; var terms, bank: [String] }
+    struct PromptSet: Decodable { var fillers: [String: [String]]; var cases: [PromptCase] }
+    guard let setData = try? Data(contentsOf: URL(fileURLWithPath: "evals/stt-prompt/cases.json")),
+          let set = try? JSONDecoder().decode(PromptSet.self, from: setData) else { fail("stt-prompt: cannot read evals/stt-prompt/cases.json", code: 1) }
+    guard FileManager.default.fileExists(atPath: modelPath) else { fail("stt-prompt: NOT RUN — no model at \(modelPath)", code: 2) }
+    guard FileManager.default.fileExists(atPath: fixtures.appendingPathComponent("\(set.cases[0].id).wav").path) else {
+        fail("stt-prompt: NOT RUN — no audio; run scripts/make-prompt-fixtures.py", code: 2)
+    }
+    let engine: WhisperEngine
+    do { engine = try WhisperEngine(modelPath: modelPath) } catch { fail("stt-prompt: \(error)", code: 1) }
+    func noisy(_ samples: [Float]) -> [Float] {
+        let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(max(1, samples.count)))
+        let noiseRMS = rms / powf(10, 6 / 20)
+        var state: UInt32 = 12_345
+        return samples.map { s in
+            state = state &* 1_664_525 &+ 1_013_904_223
+            let u = Float(state >> 8) / Float(1 << 24) * 2 - 1   // uniform −1…1, RMS 1/√3
+            return s + u * noiseRMS * sqrtf(3)
+        }
+    }
+    func stems(_ text: String) -> Set<String> { Set(PromptBiasGuard.words(text).compactMap(PromptBiasGuard.stem)) }
+    let policies = ["none", "bank", "context", "guarded"]
+    var errors = [String: Int](), intrusions = [String: Int](), termHits = [String: Int](), decoyHits = [String: Int]()
+    var totalWords = 0, totalTerms = 0, guardRetries = 0, decodes = 0
+    for condition in ["clean", "noisy"] {
+        for item in set.cases {
+            var samples: [Float]
+            do { samples = try AudioFileReader.read16kMono(fixtures.appendingPathComponent("\(item.id).wav")) } catch { fail("\(item.id): \(error)", code: 1) }
+            if condition == "noisy" { samples = noisy(samples) }
+            let fillers = set.fillers[item.language] ?? []
+            let cards = (item.bank + fillers).enumerated().map { BankCard(id: "c\($0.offset)", questions: [$0.element], answer: "") }
+            let prompts: [String: String?] = [
+                "none": nil,
+                "bank": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
+                    cards: cards, sessionSubject: item.subject, recentTopics: [item.previous], language: item.language)),
+                "context": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
+                    cards: [], sessionSubject: item.subject, recentTopics: [item.previous], language: item.language)),
+            ]
+            var text = [String: String]()
+            for policy in ["none", "bank", "context"] {
+                do {
+                    text[policy] = try engine.transcribe(samples, language: item.language, prompt: prompts[policy]!, reducedContext: false).text
+                    decodes += 1
+                } catch { fail("stt-prompt: \(error)", code: 1) }
+            }
+            let bankPrompt = prompts["bank"]! ?? ""
+            let suspects = PromptBiasGuard.suspects(decoded: text["bank"]!, prompt: bankPrompt)
+            if !suspects.isEmpty { guardRetries += 1 }
+            text["guarded"] = suspects.isEmpty || PromptBiasGuard.confirmed(suspects, by: text["none"]!) ? text["bank"]! : text["none"]!
+            let reference = stems(item.text), context = stems(item.previous + " " + item.subject)
+            let bankOnly = PromptBiasGuard.bankOnlyStems(prompt: bankPrompt)
+            let decoy = item.kind == "decoy" ? stems(item.bank.joined(separator: " ")).subtracting(reference).subtracting(context) : []
+            totalWords += WordErrorRate.referenceWords(item.text)
+            totalTerms += item.terms.count
+            for policy in policies {
+                let hyp = text[policy]!
+                let hypStems = stems(hyp)
+                errors[policy, default: 0] += WordErrorRate.errors(reference: item.text, hypothesis: hyp)
+                let intruded = hypStems.subtracting(reference).subtracting(context).intersection(bankOnly)
+                intrusions[policy, default: 0] += intruded.count
+                decoyHits[policy, default: 0] += hypStems.intersection(decoy).count
+                termHits[policy, default: 0] += item.terms.filter { t in PromptBiasGuard.stem(t).map(hypStems.contains) ?? false }.count
+                if verbose { print("\(condition) \(item.id) \(policy) errors=\(WordErrorRate.errors(reference: item.text, hypothesis: hyp)) intrusions=\(intruded.count) text=\(hyp)") }
+            }
+            if verbose { print("\(condition) \(item.id) prompt \(PromptFingerprint(bankPrompt).logFields) suspects=\(suspects.count)") }
+        }
+    }
+    for policy in policies {
+        print(String(format: "stt-prompt: %@ WER %.1f%% (%d/%d words) bank_intrusions=%d decoy_words=%d term_hits=%d/%d", policy,
+                     Double(errors[policy] ?? 0) / Double(max(1, totalWords)) * 100, errors[policy] ?? 0, totalWords,
+                     intrusions[policy] ?? 0, decoyHits[policy] ?? 0, termHits[policy] ?? 0, totalTerms))
+    }
+    print("stt-prompt: decodes=\(decodes) guard_retries=\(guardRetries) cases=\(set.cases.count)×2")
+    finish(0)
 case "turn":
     // Eval `turn` (R-05): evals/turn/cases.jsonl → преждевременные/пропущенные ходы, задержка.
     args.removeFirst()
