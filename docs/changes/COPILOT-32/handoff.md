@@ -22,6 +22,8 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 ## Done
 - Brainstorm with the owner; `docs/changes/COPILOT-32/intent.md` written.
 - Checked Apple classifier labels (303 classes; list in intent «Notes»).
+- Analysed the owner's ParakeetAI recording (intent «Reference»); owner chose a question-check step first (status pill,
+  fast small Groq model, clean question as the answer heading). Video stays in the owner's Downloads, not in the repo.
 
 ## Verified
 - Nothing built or tested — NOT RUN (`swift build`, `swift test`, replay script).
@@ -35,7 +37,10 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 - Parakeet agreement check: untested idea; risk of losing quiet uk questions.
 
 ## Next
-Stage «spec + plan + leak diagnosis» (standard): write `spec.md` (R-…, AC-… incl. the two bench metrics) and `plan.md`
-(P-01 leak diagnosis, P-02 bench with local recordings of discarded segments, P-03 window-trimming classifier, P-04
-Parakeet agreement on the bench, P-05 owner retest), with an H-checkpoint for the owner on spec/plan. Owner action
-meanwhile: enable «Сохранять аудио вопросов на этом Mac» on the next calls. No push.
+Stage «spec + plan» (standard): write `spec.md` (R-…, AC-…) and `plan.md` in this order — P-01 question check
+(`TurnController.emit` → check → `AnswerController`; states question / incomplete / not a question; clean question as
+heading; status pill strings via `L(…)` + en.lproj; turn eval cases for junk, fragment + continuation, real question;
+latency budget measured), P-02 leak diagnosis (owner's cough as the interviewer's question in «Звонок» mode),
+P-03 bench with local recordings of discarded segments, P-04 window-trimming classifier, P-05 Parakeet agreement on
+the bench, P-06 owner retest. H-checkpoint for the owner on spec/plan. Owner action meanwhile: enable «Сохранять аудио
+вопросов на этом Mac» on the next calls. No push.

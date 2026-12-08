@@ -28,7 +28,33 @@ retests did not fix it:
 - Recordings: the owner allows local recordings of their calls for the bench (never committed).
 - First step: bench + classifier.
 
+## Reference: ParakeetAI screen recording (owner video, 2026-12-08, 147 s, numbers and UI states only)
+Analysed frame by frame (1 frame / 1–3 s) with the audio classified per second (Apple SoundAnalysis: sneeze at 0 s,
+cough 38–43 s, breathing/sniff 87, 105, 141 s).
+- ParakeetAI's ticker also shows junk finals: a one-word final after the sneeze and another after the coughs. Its STT
+  is not cleaner than ours.
+- After a pause the overlay shows a status pill «Checking…» → «Question detected» or «No question». The junk final
+  and an incomplete lead-in phrase («…tell me, please, tell me.») both got «No question»: the previous answer stayed,
+  no new answer started.
+- When the continuation arrived, the accumulated phrases got «Question detected», and the answer's heading was a
+  **rewritten clean question** merged from several phrases, without junk. «Checking…» → answer ≈ 1–2 s.
+- Owner's reading: ParakeetAI first recognises the whole question, then answers; ours recognises and answers at the
+  same time, so a fragment or junk starts an answer and the glued continuation regenerates it.
+- Ours today: `TurnDetector` fires after a 1000 ms pause (600 ms after «?»), `TurnController.emit` redecodes and
+  delivers, `AnswerController` streams the answer on the raw text; «not a question» is decided by the answer model
+  itself (`PromptBuilder.isNoAnswer`, `not_a_question`) — late and costly; a continuation regenerates a new version.
+
+## Owner decisions on the reference (2026-12-08)
+- A **question check** step goes **first** in COPILOT-32, before the sound classifier and the bench.
+- UI: a status pill like ParakeetAI («checking» → «question» / «not a question»); the previous answer stays.
+- Model: a fast small model (Groq), chosen and measured by the executor.
+- Answer heading: the **clean question** produced by the check, not the raw transcript.
+
 ## Goal
+- **Question check (first):** after a turn closes, a fast LLM call over the text accumulated since the last answered
+  question returns one of: question + clean question text / incomplete (wait for the next phrase, keep the text) /
+  not a question (junk, small talk). Only «question» starts an answer, and the answer uses the clean text. Junk and
+  fragments never start an answer; a fragment followed by its continuation produces one answer, not two.
 - **Leak:** explain and fix how the owner's own sounds reach the question channel in «Звонок» mode.
 - **Bench:** a labeled replay set (synthetic: open noise sets, TTS questions mixed with noise; local: the owner's
   recordings, outside the repository) and two metrics reported together — noise that became text (partial, final,
