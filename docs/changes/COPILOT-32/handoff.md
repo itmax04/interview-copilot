@@ -465,3 +465,13 @@ in the log. No push.
 - Owner context: the call was made in a café with loud background noise and voices — explains the 30 filtered
   segments; none became a hint.
 - Not checked from the log (no text by design): whether clean headings and term corrections were right — owner's view.
+
+### Owner decisions after retest 3 (2026-12-08)
+- Turn 2 was a real question stuck on «Жду продолжения» → **implement auto-answer**: an `incomplete` pending text with
+  no new interviewer turn for **6 s** is answered fail-open (pending text as the question, log `question_check
+  verdict=auto_after_wait`), pill «Жду продолжения» → answer. New task step P-07 (review #3).
+- Clean headings and term corrections were right (owner). R-07/R-19 live: PASS by the owner's view.
+- Groq spend on café noise: all 30 discarded segments came on the **call** channel; 25/30 at −40…−44 dBFS, 19/30
+  shorter than 1.5 s, 54 s of audio in 3.5 min. Options for the owner (no decision yet): measure a local-first gate
+  (Parakeet 0 words + quiet + short → skip Groq) on the saved discarded clips and question audio before any change —
+  P-05 showed zero margin on quiet uk questions, so a gate is adopted only with lost 0.
