@@ -46,3 +46,13 @@
 {"text": "Give an example.", "lang": "en", "expect": "followup", "tag": "followup"}
 {"text": "And if without exceptions?", "lang": "en", "expect": "followup", "tag": "followup"}
 {"text": "And what is that in this case?", "lang": "en", "expect": "followup", "tag": "followup"}
+{"text": "Адруга?", "lang": "uk", "expect": "followup", "tag": "glued"}
+{"text": "Адруха", "lang": "uk", "expect": "followup", "tag": "glued"}
+{"text": "Адруга стаття", "lang": "uk", "expect": "followup", "tag": "glued"}
+{"text": "Авцьому випадку?", "lang": "uk", "expect": "followup", "tag": "glued"}
+{"text": "А друга?", "lang": "uk", "expect": "followup", "tag": "ordinal"}
+{"text": "Третій пункт?", "lang": "uk", "expect": "followup", "tag": "ordinal"}
+{"text": "А вторая статья?", "lang": "ru", "expect": "followup", "tag": "ordinal"}
+{"text": "А в кримінальному праві?", "lang": "uk", "expect": "followup", "tag": "followup"}
+{"text": "Перша стаття Конституції України", "lang": "uk", "expect": "new", "tag": "ordinal"}
+{"text": "Треті особи в цивільному процесі", "lang": "uk", "expect": "new", "tag": "ordinal"}

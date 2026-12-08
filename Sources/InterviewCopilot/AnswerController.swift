@@ -67,6 +67,9 @@ final class AnswerController {
     private var isExamCall: Bool { session()?.type == .exam }
     /// Активная тема/билет текущего диалога (E-02): сохраняется через всю цепочку доп. вопросов и перебиваний.
     private var activeTopic: ActiveTopic?
+    /// COPILOT-29 R-08: тема до последнего нового вопроса — короткий вопрос («Адруга?»), который детектор не признал
+    /// уточнением, всё равно получает её как <active_topic>.
+    private var previousTopic: ActiveTopic?
     /// Время последнего вопроса и счётчик синтетических turnID для повтора голосом владельца.
     private var lastQuestionAt: Date?
     private var nextOwnerTurnID = -1000
@@ -214,6 +217,7 @@ final class AnswerController {
             if isFollowUp {
                 activeTopic?.followUpDepth += 1
             } else {
+                if let old = activeTopic { previousTopic = old }
                 activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry,
                                           rootQuestion: turn.text)
             }
@@ -299,6 +303,7 @@ final class AnswerController {
             if isFollowUp {
                 activeTopic?.followUpDepth += 1
             } else {
+                if let old = activeTopic { previousTopic = old }
                 activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry, rootQuestion: question)
             }
             answerNormally(turn, slot: Slot(entry: ids.entry, version: ids.version), genID: genID,
@@ -951,6 +956,7 @@ final class AnswerController {
     func clearTask() {
         tasks.clear()
         activeTopic = nil
+        previousTopic = nil
         lastQuestionAt = nil
         onTaskChange?(nil)
     }
@@ -960,8 +966,9 @@ final class AnswerController {
         let isFollowUp = explicitFollowUp ?? FollowUpDetector.isFollowUp(question)
         let active = tasks.active()
         if active != nil, isFollowUp { tasks.touch() }
+        let contextTopic = isFollowUp ? activeTopic : (FollowUpDetector.isShortQuestion(question) ? previousTopic : nil)
         return FollowUpContext(activeTask: active?.promptSummary, isFollowUp: isFollowUp,
-                               activeTopic: isFollowUp ? activeTopic : nil,
+                               activeTopic: contextTopic,
                                transcriptUnclear: TranscriptSanityCheck.looksUnclear(question))
     }
 

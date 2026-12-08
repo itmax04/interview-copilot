@@ -142,6 +142,8 @@ public enum FollowUpDetector {
         "почему", "а почему", "а если", "что если", "а что если", "а как", "а сложность", "сложность", "а память", "а по памяти",
         "а можно", "можно быстрее", "можно ли быстрее", "а быстрее", "а зачем", "зачем так", "а другой", "а еще", "а ещё",
         "а в худшем", "а для", "а при", "объясните", "поясните", "а пример",
+        // COPILOT-29 R-07: «а в уголовном праве?», «а у цьому разі?» — продолжение той же темы в другой отрасли/случае
+        "а в", "а во", "а у",
         // ru — экзамен и перебивания (E-02)
         "статья", "какая статья", "а статья", "по какой статье", "исключения", "а исключения", "есть исключения", "какие исключения",
         "сроки", "срок", "какие сроки", "а сроки", "какой срок", "а срок", "последствия", "какие последствия", "а последствия",
@@ -239,17 +241,108 @@ public enum FollowUpDetector {
         "сформулюйте поняття", "сформулируйте понятие", "дайте визначення", "дайте определение",
     ]
 
+    // MARK: COPILOT-29 R-07 — слипшиеся зачины и порядковые переходы
+
+    /// Слова, к которым STT приклеивает союз «а» на быстрой речи («Адруга?» = «А друга?»).
+    static let gluedHeads: Set<String> = [
+        // uk — порядковые
+        "перша", "перший", "перше", "першу", "друга", "другий", "друге", "другу", "третя", "третій", "третє", "третю",
+        "четверта", "четвертий", "четверте", "п'ята", "п’ята", "п'ятий", "п’ятий",
+        // ru — порядковые
+        "первая", "первый", "первое", "вторая", "второй", "второе", "вторую", "третья", "третий", "третье", "третью",
+        "четвертая", "четвёртая", "четвертый", "четвёртый", "пятая", "пятый",
+        // uk / ru — вопросительные и союзы
+        "якщо", "чому", "які", "яка", "який", "яке", "як", "що", "ще", "навіщо", "коли", "де",
+        "если", "почему", "какие", "какая", "какой", "какое", "как", "что", "ещё", "еще", "зачем", "когда", "где",
+        // аспекты экзаменатора
+        "стаття", "статья", "винятки", "исключения", "строки", "сроки", "наслідки", "последствия", "підстави", "основания",
+        "умови", "условия", "приклад", "пример",
+    ]
+
+    /// Фонетические варианты порядковых слов из STT («Адруха» — оглушённое «г»).
+    static let headVariants: [String: String] = [
+        "друха": "друга", "друхий": "другий", "друхе": "друге", "друху": "другу", "дружа": "друга",
+    ]
+
+    /// Слова после слипшегося «ав» / «ау» / «аво» («Авцьому випадку?» = «А в цьому випадку?»).
+    static let gluedPrepositionHeads: Set<String> = [
+        "цьому", "цій", "якому", "якій", "такому", "такій", "іншому", "кримінальному", "цивільному", "адміністративному",
+        "конституційному", "трудовому", "сімейному", "господарському", "процесуальному",
+        "этом", "этой", "каком", "какой", "таком", "такой", "другом", "уголовном", "гражданском", "административном",
+        "конституционном", "трудовом", "семейном", "процессуальном",
+    ]
+
+    /// Разделяет слипшийся начальный союз «а» («адруга стаття» → «а друга стаття», «авцьому» → «а в цьому»).
+    /// Текст — в нижнем регистре; остальное не меняется.
+    public static func splitGluedConjunction(_ lowered: String) -> String {
+        let t = lowered.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstEnd = t.firstIndex(where: { !($0.isLetter || $0 == "'" || $0 == "’") }) ?? t.endIndex
+        let first = String(t[..<firstEnd])
+        let tail = String(t[firstEnd...])
+        guard first.hasPrefix("а"), first.count >= 3 else { return t }
+        var rest = String(first.dropFirst())
+        if let fixed = headVariants[rest] { rest = fixed }
+        if gluedHeads.contains(rest) { return "а " + rest + tail }
+        for prep in ["во", "в", "у"] where rest.hasPrefix(prep) {
+            let word = String(rest.dropFirst(prep.count))
+            if gluedPrepositionHeads.contains(word) { return "а " + prep + " " + word + tail }
+        }
+        return t
+    }
+
+    /// Порядковые слова для переходов «а друга?», «друга стаття», «третій пункт» («наступн…»/«следующ…» — смена темы, не здесь).
+    static let ordinals: Set<String> = [
+        "перша", "перший", "перше", "першу", "друга", "другий", "друге", "другу", "третя", "третій", "третє", "третю",
+        "четверта", "четвертий", "четверте", "п'ята", "п’ята", "п'ятий", "п’ятий",
+        "первая", "первый", "первое", "вторая", "второй", "второе", "вторую", "третья", "третий", "третье", "третью",
+        "четвертая", "четвёртая", "четвертый", "четвёртый", "пятая", "пятый",
+        "first", "second", "third", "fourth", "fifth",
+    ]
+
+    /// Единицы перечня после порядкового слова.
+    static let ordinalUnits: Set<String> = [
+        "стаття", "статтю", "статті", "пункт", "частина", "частину", "глава", "розділ", "питання", "етап", "ознака", "принцип",
+        "умова", "підстава", "норма", "форма", "стадія", "інстанція",
+        "статья", "статью", "статьи", "пункт", "часть", "глава", "раздел", "вопрос", "этап", "признак", "принцип", "условие",
+        "основание", "норма", "форма", "стадия", "инстанция",
+        "article", "point", "part", "item", "step", "clause", "section", "question", "principle", "stage",
+    ]
+
+    /// «А друга?», «Друга стаття?», «А третій пункт?», «Second article?» — переход к следующему элементу той же темы.
+    /// Порядковое слово (после необязательного союза) и не больше одной единицы перечня: «Перша стаття Конституції України»
+    /// и «Треті особи в цивільному процесі» — самостоятельные вопросы.
+    public static func isOrdinalFollowUp(_ question: String) -> Bool {
+        let t = splitGluedConjunction(question.lowercased())
+        var tokens = t.components(separatedBy: CharacterSet.letters.union(CharacterSet(charactersIn: "'’")).inverted).filter { !$0.isEmpty }
+        if let f = tokens.first, ["а", "і", "и", "й", "and"].contains(f) { tokens.removeFirst() }
+        guard let first = tokens.first, ordinals.contains(first) else { return false }
+        let rest = tokens.dropFirst()
+        if rest.isEmpty { return true }
+        return rest.count == 1 && ordinalUnits.contains(rest[rest.startIndex])
+    }
+
+    /// Короткий вопрос (≤ 4 слов после разделения слипшегося союза): ему всегда нужен контекст активной темы (COPILOT-29 R-08).
+    public static func isShortQuestion(_ question: String) -> Bool {
+        let t = splitGluedConjunction(question.lowercased())
+        let words = t.split(whereSeparator: { $0.isWhitespace || $0.isPunctuation }).count
+        return words > 0 && words <= 4
+    }
+
     public static func isFollowUp(_ question: String) -> Bool {
-        let t = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let t = splitGluedConjunction(question.lowercased()).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         let words = t.split(whereSeparator: { $0.isWhitespace }).count
         guard words > 0, words <= 12 else { return false }
         let padded = " " + t + " "
         if topicShiftMarkers.contains(where: { padded.contains(" " + $0) }) { return false }
+        if isOrdinalFollowUp(t) { return true }
         // Самое длинное подходящее начало; новый предмет ищется только после него («can you do better» — уточнение).
         if let start = starts.filter({ t == $0 || t.hasPrefix($0 + " ") || t.hasPrefix($0 + ",") }).max(by: { $0.count < $1.count }) {
             let restRaw = String(t.dropFirst(start.count)).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             let rest = " " + restRaw + " "
             if newTopicMarkers.contains(where: { rest.contains(" " + $0) }) { return false }
+            // «А у вас был опыт с Kafka?» — вопрос о кандидате, а не продолжение темы.
+            if ["а в", "а во", "а у"].contains(start),
+               [" вас ", " вам ", " вами ", " тебе ", " тебя ", " тобі "].contains(where: { rest.contains($0) }) { return false }
             if bareAspectNouns.contains(start), !restRaw.isEmpty {
                 let anaphoricScan = withoutInternalReflexive(rest)
                 return anaphoricMarkers.contains { anaphoricScan.contains(" " + $0 + " ") }
@@ -268,7 +361,7 @@ public enum FollowUpDetector {
     /// самостоятельные назывные билеты («Заочне рішення та його перегляд», «Повноваження суду апеляційної інстанції», «Ухвали суду»)
     /// открывают НОВЫЙ билет; уточнением считаются только явные доп. вопросы, анафоры и короткие эллиптические перебивания.
     public static func isExamFollowUp(_ question: String) -> Bool {
-        let t = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let t = splitGluedConjunction(question.lowercased()).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         let tokens = t.split(whereSeparator: { $0.isWhitespace })
         let words = tokens.count
         guard words > 0 else { return false }

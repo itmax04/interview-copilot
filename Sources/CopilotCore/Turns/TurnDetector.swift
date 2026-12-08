@@ -556,7 +556,12 @@ public struct TurnDetector: Sendable {
         let norm = normalizedShort(trimmed)
         guard !norm.isEmpty, !isBackchannel(trimmed) else { return false }
         if trimmed.hasSuffix("?") { return true }
-        let words = norm.split(separator: " ").map(String.init)
+        // COPILOT-29 R-07: слипшийся союз на быстрой речи («Адруга» = «А друга?», «Адруха», «Ачому») и порядковые переходы
+        // («друга стаття», «третій пункт») — доп. вопрос, даже без знака вопроса и меньше `minWords` слов.
+        let split = FollowUpDetector.splitGluedConjunction(norm)
+        if FollowUpDetector.isOrdinalFollowUp(split) { return true }
+        let words = split.split(separator: " ").map(String.init)
+        if split != norm, words.count >= 2 { return true }
         return words.contains { shortFollowUpKeywords.contains($0) }
     }
 }

@@ -54,6 +54,14 @@ struct QuestionBoundsPromptTests {
     @Test("All three system prompts list the non-question kinds and the short-question counter-rule")
     func nonQuestions() {
         for s in allSystems {
+            #expect(s.contains(PromptBuilder.realQuestionRule))
+            // COPILOT-29 R-09: в экзамене «—» только для проверки связи и голого «Дякую / Добре».
+            if s.contains("live exam copilot") {
+                #expect(s.contains(PromptBuilder.examNoAnswerRule))
+                #expect(s.contains("reply with exactly \"—\""))
+                #expect(!s.contains("a statement with no question or request"))
+                continue
+            }
             for text in ["greetings and goodbyes", "sound, screen and connection checks", "thanks and acknowledgements («ок, спасибо»)",
                          "talk addressed to another participant", "remarks about the call's own logistics",
                          "a statement with no question or request", "reply with exactly \"—\"",
@@ -75,10 +83,11 @@ struct QuestionBoundsPromptTests {
         default: "Write the candidate's answer."
         }
         let plain = request(type: type).messages[0].text
-        let gate = try #require(plain.range(of: PromptBuilder.nonQuestionGate + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task))
+        let gateText = type == .exam ? PromptBuilder.examNonQuestionGate : PromptBuilder.nonQuestionGate
+        let gate = try #require(plain.range(of: gateText + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task))
         #expect(plain.components(separatedBy: task).count == 2)
         #expect(plain[..<gate.lowerBound].range(of: task) == nil)
-        #expect(!request(type: type, forced: true).messages[0].text.contains(PromptBuilder.nonQuestionGate))
+        #expect(!request(type: type, forced: true).messages[0].text.contains(gateText))
     }
 
     @Test("A forced request must be answered: no allowed dash in the message, the system part is unchanged",
@@ -90,8 +99,9 @@ struct QuestionBoundsPromptTests {
         #expect(forced.messages[0].text.contains("Replying \"—\" is not allowed now"))
         #expect(!forced.messages[0].text.contains("unless replying"))
         #expect(!plain.messages[0].text.contains("explicitly asked"))
-        #expect(plain.messages[0].text.contains(PromptBuilder.unforcedReminder))
-        #expect(!forced.messages[0].text.contains(PromptBuilder.unforcedReminder))
+        let reminder = type == .exam ? PromptBuilder.examUnforcedReminder : PromptBuilder.unforcedReminder
+        #expect(plain.messages[0].text.contains(reminder))
+        #expect(!forced.messages[0].text.contains(reminder))
         #expect(plain.messages[0].text.contains("(unless replying \"—\")"))
     }
 
