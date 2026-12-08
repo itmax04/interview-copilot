@@ -12,15 +12,18 @@ public struct Profile: Equatable, Sendable {
     public var stories: String
     /// Инструкции владельца для этого профиля (COPILOT-08 R-04) — указания модели, а не данные.
     public var instructions: String
+    /// Банк терминов владельца (`terms.md`, COPILOT-32 R-17): строки как написаны, по порядку владельца.
+    public var terms: [String]
 
     public init(name: String, defaultLanguage: String? = nil, resume: String = "", job: String = "", stories: String = "",
-                instructions: String = "") {
+                instructions: String = "", terms: [String] = []) {
         self.name = name
         self.defaultLanguage = defaultLanguage
         self.resume = resume
         self.job = job
         self.stories = stories
         self.instructions = instructions
+        self.terms = terms
     }
 }
 
@@ -36,7 +39,7 @@ public enum ProfileStore {
             lang = yaml["default_language"] as? String
         }
         return Profile(name: name, defaultLanguage: lang, resume: read("resume.md"), job: read("job.md"), stories: read("stories.md"),
-                       instructions: read("instructions.md"))
+                       instructions: read("instructions.md"), terms: TermBank.parse(read(TermBank.fileName)))
     }
 }
 

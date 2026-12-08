@@ -29,6 +29,8 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var profileID: String?
     /// Предмет, дисциплина или тема звонка/экзамена (COPILOT-28 R-04, необязательно): попадает в словарь STT и контекст реконструкции терминов LLM.
     public var subject = ""
+    /// Термины на эту сессию (COPILOT-32 R-17): через запятую или с новой строки; в профиль не записываются.
+    public var terms = ""
     public var company = ""
     public var jobDescription = ""
     public var language: RecognitionLanguage = .uk
@@ -80,6 +82,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
         type = v(.type, d.type)
         profileID = v(.profileID, d.profileID)
         subject = v(.subject, d.subject)
+        terms = v(.terms, d.terms)
         company = v(.company, d.company)
         jobDescription = v(.jobDescription, d.jobDescription)
         language = v(.language, d.language)
@@ -93,7 +96,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case type, profileID, subject, company, jobDescription, language, firstProvider, instructions
+        case type, profileID, subject, terms, company, jobDescription, language, firstProvider, instructions
         /// Raw key `autoAnswerV2` (COPILOT-27 R-07); legacy `autoGenerate` and `autoAnswer` keys are ignored so Auto Answer On is default.
         case autoGenerate = "autoAnswerV2"
         case saveTranscript, reviewAfterEnd, plannedMinutes, style

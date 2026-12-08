@@ -530,9 +530,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Словарь терминов фильтра языка: встроенный + слова латиницей из резюме, вакансии и базы (COPILOT-05 R-05).
     private func updateFilterTerms() {
-        let profile = bank.profile
-        let cardTexts = bank.cards.flatMap { $0.questions + [$0.answer] }
-        listening.setTerms(TermDictionary(extra: [profile.resume, profile.job, profile.stories] + cardTexts))
+        // COPILOT-32 R-18: + термины владельца (профиль и сессия).
+        listening.setTerms(TermDictionary.forProfile(bank.profile, cards: bank.cards, sessionTerms: sessionVocabulary.snapshot().terms))
     }
 
     private func updateRecognitionPrompt() {
@@ -556,7 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let snap = vocab.snapshot()
             return RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra,
                                                   sessionSubject: snap.subject, recentTopics: snap.recentTopics,
-                                                  language: language)
+                                                  ownerTerms: profile.terms + snap.terms, language: language)
         }
     }
 
@@ -765,8 +764,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.settings.language != c.language { model.settings.language = c.language }
         model.settings.lastSessionConfig = c.defaultsForNext()
         panelModel.quickSubject = c.subject
-        sessionVocabulary.reset(subject: c.subject)
+        sessionVocabulary.reset(subject: c.subject, terms: TermBank.parse(c.terms))
         updateRecognitionPrompt()
+        updateFilterTerms()
         panel.setInSession(true)
         listening.sessionStartedAt = Date()
         listening.resetOwnerMic()

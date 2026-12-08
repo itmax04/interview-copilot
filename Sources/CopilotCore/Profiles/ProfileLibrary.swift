@@ -15,6 +15,8 @@ public struct ProfileInfo: Equatable, Hashable, Sendable, Identifiable {
 /// Текстовые разделы профиля, которые владелец загружает файлом или пишет сам.
 public enum ProfileDocument: String, CaseIterable, Sendable, Identifiable {
     case resume, facts, job, instructions
+    /// Банк терминов (COPILOT-32 R-17).
+    case terms
 
     public var id: String { rawValue }
 
@@ -24,6 +26,7 @@ public enum ProfileDocument: String, CaseIterable, Sendable, Identifiable {
         case .facts: "stories.md"
         case .job: "job.md"
         case .instructions: "instructions.md"
+        case .terms: TermBank.fileName
         }
     }
 
@@ -33,6 +36,7 @@ public enum ProfileDocument: String, CaseIterable, Sendable, Identifiable {
         case .facts: L10n.t("Факты о себе")
         case .job: L10n.t("Вакансия")
         case .instructions: L10n.t("Инструкции профиля")
+        case .terms: L10n.t("Термины")
         }
     }
 }

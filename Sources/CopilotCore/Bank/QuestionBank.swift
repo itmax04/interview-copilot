@@ -197,14 +197,17 @@ public final class LiveSessionVocabulary: @unchecked Sendable {
     private let lock = NSLock()
     private var subject: String = ""
     private var topics: [String] = []
+    /// Термины сессии из мастера (COPILOT-32 R-17).
+    private var terms: [String] = []
     public static let maxTopics = 14
 
     public init() {}
 
-    public func reset(subject: String = "") {
+    public func reset(subject: String = "", terms: [String] = []) {
         let clean = Self.cleanPhrase(subject)
         lock.withLock {
             self.subject = clean
+            self.terms = terms
             self.topics.removeAll()
         }
     }
@@ -228,8 +231,8 @@ public final class LiveSessionVocabulary: @unchecked Sendable {
         }
     }
 
-    public func snapshot() -> (subject: String, recentTopics: [String]) {
-        lock.withLock { (subject, topics) }
+    public func snapshot() -> (subject: String, recentTopics: [String], terms: [String]) {
+        lock.withLock { (subject, topics, terms) }
     }
 
     private static func cleanPhrase(_ s: String) -> String {
@@ -514,9 +517,25 @@ public enum RecognitionVocabulary {
         return result
     }
 
+    /// Один список терминов (COPILOT-32 R-18): термины профиля, затем сессии (порядок владельца), затем автоматические
+    /// ключевые слова; дубли по самому термину без учёта регистра убираются. Строки владельца остаются целиком
+    /// (с вариантами написания) — их читает проверка вопроса (R-19).
+    public static func mergedTerms(profileTerms: [String], sessionTerms: [String], autoKeywords: [String]) -> [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        for entry in profileTerms + sessionTerms + autoKeywords {
+            let clean = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = TermBank.head(of: clean).lowercased()
+            guard !key.isEmpty, seen.insert(key).inserted else { continue }
+            out.append(clean)
+        }
+        return out
+    }
+
     /// Список ключевых терминов профиля (для Deepgram `keyterm`, Speechmatics `additional_vocab` и Whisper `initial_prompt`).
+    /// COPILOT-32 R-18: термины владельца (`ownerTerms`, без вариантов написания) — первыми. `prompt` их не получает (R-20).
     public static func keywords(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
-                                sessionSubject: String = "", recentTopics: [String] = [],
+                                sessionSubject: String = "", recentTopics: [String] = [], ownerTerms: [String] = [],
                                 language: String, maxCount: Int = 60) -> [String] {
         var combined: [String] = []
         var seen = Set<String>()
@@ -526,6 +545,7 @@ public enum RecognitionVocabulary {
             let key = clean.lowercased()
             if seen.insert(key).inserted { combined.append(clean) }
         }
+        for entry in ownerTerms { appendUnique(TermBank.head(of: entry)) }
         if !sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             appendUnique(sessionSubject)
             for w in tokenizeDomainWords(sessionSubject, language: language) { appendUnique(w) }

@@ -120,6 +120,14 @@ public struct TermDictionary: Sendable, Equatable {
         }
     }
 
+    /// Словарь сессии (COPILOT-32 R-18): встроенный список, слова латиницей из резюме, вакансии, фактов и базы,
+    /// плюс термины владельца — профиля (`terms.md`) и сессии, вместе с вариантами написания.
+    public static func forProfile(_ profile: Profile, cards: [BankCard], sessionTerms: [String] = []) -> TermDictionary {
+        let cardTexts = cards.flatMap { $0.questions + [$0.answer] }
+        let owner = (profile.terms + sessionTerms).flatMap { [TermBank.head(of: $0)] + TermBank.variants(of: $0) }
+        return TermDictionary(extra: [profile.resume, profile.job, profile.stories] + cardTexts + owner)
+    }
+
     /// Все слова фразы — термины или служебные слова между ними («CI and CD», «pull request»).
     public func allTerms(_ phraseWords: [String]) -> Bool {
         let meaningful = phraseWords.filter { !BuiltinTerms.glue.contains($0) }
