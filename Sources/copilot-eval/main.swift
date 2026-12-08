@@ -764,7 +764,7 @@ case "question-check":
     finish(s.passed ? 0 : 1)
 case "noise-bench":
     // Eval `noise-bench` (COPILOT-32 R-13, AC-05, AC-10): noise → text and lost/damaged questions together.
-    // Usage: copilot-eval noise-bench [--policy current|terms|none] [--classifier off|on] [--only <substring>] [--verbose]
+    // Usage: copilot-eval noise-bench [--policy current|terms|none] [--classifier off|on] [--agreement off|on] [--only <substring>] [--verbose]
     //        [--local <dir> [--local-lang uk]] [--partial parakeet|whisper]. Fixtures: scripts/replay-vocal-noise.sh --fixtures.
     args.removeFirst()
     let verbose = flag("--verbose")
@@ -773,6 +773,9 @@ case "noise-bench":
     // COPILOT-32 R-14 (AC-06): `on` = the app's vocal-noise window trimming; `off` = the AC-05 baseline.
     let classifier = option("--classifier") ?? "off"
     guard ["off", "on"].contains(classifier) else { fail("noise-bench: unknown --classifier \(classifier)") }
+    // COPILOT-32 R-16 (AC-06): `on` = drop a cloud phrase local Parakeet does not hear (candidate, off in the app).
+    let agreement = option("--agreement") ?? "off"
+    guard ["off", "on"].contains(agreement) else { fail("noise-bench: unknown --agreement \(agreement)") }
     let manifest: NoiseBench.Manifest
     do { manifest = try NoiseBench.Manifest.load(URL(fileURLWithPath: "evals/noise-bench/cases.json")) } catch {
         fail("noise-bench: cannot read evals/noise-bench/cases.json: \(error)", code: 1)
@@ -792,7 +795,7 @@ case "noise-bench":
         partialEngine = usesParakeet ? try await ParakeetEngine.load(from: parakeetDir)
             : try WhisperEngine(modelPath: AppPaths.model(AppSettings.defaultWhisperModel).path)
     } catch { fail("noise-bench: \(error)", code: 1) }
-    print("noise-bench: partial engine=\(usesParakeet ? "parakeet" : "whisper-turbo") final=local whisper-large-v3 as Groq policy=\(policy) classifier=\(classifier)")
+    print("noise-bench: partial engine=\(usesParakeet ? "parakeet" : "whisper-turbo") final=local whisper-large-v3 as Groq policy=\(policy) classifier=\(classifier) agreement=\(agreement)")
     var inputs: [NoiseBenchRunner.Input] = []
     if FileManager.default.fileExists(atPath: fixtures.appendingPathComponent("\(manifest.speech[0].id).wav").path) {
         do { inputs = try NoiseBenchRunner.syntheticInputs(manifest, dir: fixtures, only: option("--only")) } catch {
@@ -804,7 +807,7 @@ case "noise-bench":
     var outcomes: [NoiseBench.Outcome] = []
     for input in inputs {
         let p = NoiseBenchRunner.prompt(policy: policy, bank: manifest.bank[input.language], language: input.language)
-        outcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, classifier: classifier == "on", verbose: verbose))
+        outcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, classifier: classifier == "on", agreement: agreement == "on", verbose: verbose))
     }
     if !outcomes.isEmpty {
         let s = NoiseBench.summarize(outcomes)
@@ -812,6 +815,24 @@ case "noise-bench":
         if !s.noiseIDs.isEmpty { print("noise-bench: noise with a final: " + s.noiseIDs.joined(separator: " ")) }
         if !s.lostIDs.isEmpty { print("noise-bench: lost: " + s.lostIDs.joined(separator: " ")) }
         if !s.damagedIDs.isEmpty { print("noise-bench: damaged: " + s.damagedIDs.joined(separator: " ")) }
+        let disagree = outcomes.filter { $0.discardReasons.contains("disagree") }
+        if agreement == "on" {
+            let noiseHit = disagree.filter { $0.kind == .noise }.count
+            print("noise-bench: agreement dropped \(disagree.reduce(0) { $0 + $1.discardReasons.filter { $0 == "disagree" }.count }) segments in \(disagree.count) cases (noise \(noiseHit), mix/question \(disagree.count - noiseHit))"
+                  + (disagree.isEmpty ? "" : ": " + disagree.map(\.caseID).joined(separator: " ")))
+            // Cost of one local pass per checked final: Parakeet over each question case's audio (≈ the phrase).
+            let costs: [(wallMs: Double, cpuMs: Double, seconds: Double)] = inputs.filter { $0.kind != .noise }.compactMap { input in
+                guard let c = NoiseBenchRunner.agreementCost(input.audio, language: input.language, engine: partialEngine) else { return nil }
+                return (c.wallMs, c.cpuMs, Double(input.audio.count) / 16_000)
+            }
+            if !costs.isEmpty {
+                let wall = costs.map { $0.wallMs }.sorted(), cpu = costs.map { $0.cpuMs }.sorted()
+                let audioS = costs.reduce(0) { $0 + $1.seconds }
+                func p(_ a: [Double], _ q: Double) -> Double { a[min(a.count - 1, Int(Double(a.count - 1) * q + 0.5))] }
+                print(String(format: "noise-bench: agreement cost (local pass, %d phrases, %.1f s audio): wall p50 %.0f ms p90 %.0f ms max %.0f ms, CPU p50 %.0f ms p90 %.0f ms, CPU %.0f ms per audio second",
+                             costs.count, audioS, p(wall, 0.5), p(wall, 0.9), wall.last!, p(cpu, 0.5), p(cpu, 0.9), cpu.reduce(0, +) / audioS))
+            }
+        }
     }
     if let local = option("--local") {
         let lang = option("--local-lang") ?? "uk"
@@ -822,7 +843,7 @@ case "noise-bench":
             var localOutcomes: [NoiseBench.Outcome] = []
             for input in localInputs {
                 let p = NoiseBenchRunner.prompt(policy: policy, bank: manifest.bank[lang], language: lang)
-                localOutcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, classifier: classifier == "on", verbose: false))
+                localOutcomes.append(await NoiseBenchRunner.run(input, partialEngine: partialEngine, groq: groq, silero: silero, prompt: p, classifier: classifier == "on", agreement: agreement == "on", verbose: false))
             }
             let noise = localOutcomes.filter { $0.kind == .noise }
             let questions = localOutcomes.filter { $0.kind == .question }

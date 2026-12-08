@@ -118,6 +118,8 @@ public enum NoiseBench {
         public var finals: [String]
         public var cloudCalls: Int
         public var discarded: Int
+        /// `DiscardedAudio.reason` of every discarded segment (e.g. `disagree` for R-16).
+        public var discardReasons: [String] = []
         public init(caseID: String, kind: Kind, reference: String?, partials: Int, finals: [String], cloudCalls: Int, discarded: Int) {
             self.caseID = caseID; self.kind = kind; self.reference = reference; self.partials = partials
             self.finals = finals; self.cloudCalls = cloudCalls; self.discarded = discarded

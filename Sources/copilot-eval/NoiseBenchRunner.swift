@@ -55,6 +55,28 @@ enum NoiseBenchRunner {
         }
     }
 
+    final class Reasons: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        func add(_ r: String) { lock.withLock { items.append(r) } }
+        var all: [String] { lock.withLock { items } }
+    }
+
+    /// R-16 cost: one local Parakeet pass over the case audio (what the agreement check adds per cloud final of ≥ 2
+    /// words): wall-clock ms and process CPU ms (all threads; the bench is idle otherwise; ANE time is not CPU).
+    static func agreementCost(_ audio: [Float], language: String, engine: any SpeechRecognizer) -> (wallMs: Double, cpuMs: Double)? {
+        func cpu() -> Double {
+            var u = rusage()
+            getrusage(RUSAGE_SELF, &u)
+            func ms(_ t: timeval) -> Double { Double(t.tv_sec) * 1000 + Double(t.tv_usec) / 1000 }
+            return ms(u.ru_utime) + ms(u.ru_stime)
+        }
+        let c0 = cpu()
+        let w0 = DispatchTime.now().uptimeNanoseconds
+        guard (try? engine.transcribe(audio, language: language, prompt: nil, reducedContext: true)) != nil else { return nil }
+        return (Double(DispatchTime.now().uptimeNanoseconds - w0) / 1_000_000, cpu() - c0)
+    }
+
     final class Events: @unchecked Sendable {
         private let lock = NSLock()
         private var items: [TranscriptEvent] = []
@@ -73,7 +95,7 @@ enum NoiseBenchRunner {
     }
 
     static func run(_ input: Input, partialEngine: any SpeechRecognizer, groq: LocalGroq, silero: SileroSpeechGate,
-                    prompt: String?, classifier: Bool = false, verbose: Bool) async -> NoiseBench.Outcome {
+                    prompt: String?, classifier: Bool = false, agreement: Bool = false, verbose: Bool) async -> NoiseBench.Outcome {
         groq.reset()
         let recognizer = GroqWhisperRecognizer(fallback: partialEngine, secrets: InMemorySecretStore([.groq: "bench"]),
                                                transport: groq, health: CloudSTTHealth(), timeoutSeconds: 60)
@@ -82,6 +104,7 @@ enum NoiseBenchRunner {
         var config = StreamingTranscriber.Config()
         // Baseline: a fresh Config keeps the vocal-noise classifier off; `--classifier on` = the app (R-14).
         config.filterVocalNoise = classifier
+        config.parakeetAgreement = agreement   // COPILOT-32 R-16 candidate (`--agreement on`)
         config.finalReducedContext = false     // «Точность распознавания» on (default)
         config.preRoll = 0.45                  // ListeningController.livePreRoll
         config.vad.hangoverMs = 460            // ListeningController.liveHangoverMs (call channel)
@@ -91,6 +114,8 @@ enum NoiseBenchRunner {
         t.speechLevel.record(dBFS: -27, durationMs: 2_000)   // an ongoing call: session speech level known
         t.setPartialSpeechCheck { silero.isSpeech($0) }
         t.setSpeechGate(withLevel: { silero.accepts($0, cloudSTT: true, sessionSpeechDB: $1) })
+        let reasons = Reasons()
+        t.setDiscardedAudioSink { reasons.add($0.reason) }
         let audio = [Float](repeating: 0, count: 8_000) + input.audio + [Float](repeating: 0, count: 24_000)
         let clock = ContinuousClock()
         let started = clock.now
@@ -113,11 +138,12 @@ enum NoiseBenchRunner {
         let partials = all.filter { if case .partial = $0 { true } else { false } }.count
         let finals = all.compactMap { e -> String? in if case .final(_, let text, _, _, _) = e { return text }; return nil }
         let discarded = all.filter { if case .discarded = $0 { true } else { false } }.count
-        let outcome = NoiseBench.Outcome(caseID: input.id, kind: input.kind, reference: input.reference, partials: partials,
+        var outcome = NoiseBench.Outcome(caseID: input.id, kind: input.kind, reference: input.reference, partials: partials,
                                          finals: finals, cloudCalls: groq.count, discarded: discarded)
+        outcome.discardReasons = reasons.all
         if verbose {
             let s = outcome.score.map { String(format: " recall=%.2f extra=%d", $0.recall, $0.extraWords) } ?? ""
-            print("case \(input.id) kind=\(input.kind.rawValue) db=\(String(format: "%.1f", EnergyVAD.rmsDB(input.audio[...]))) partials=\(partials) finals=\(finals.count) discarded=\(discarded) cloud=\(groq.count)\(s) text=\(outcome.joined)")
+            print("case \(input.id) kind=\(input.kind.rawValue) db=\(String(format: "%.1f", EnergyVAD.rmsDB(input.audio[...]))) partials=\(partials) finals=\(finals.count) discarded=\(discarded)[\(reasons.all.joined(separator: ","))] cloud=\(groq.count)\(s) text=\(outcome.joined)")
         }
         return outcome
     }
