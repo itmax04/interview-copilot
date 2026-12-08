@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **ready for owner retest (H-03)** — review fixed (`608081a`), full checks PASS on `608081a`, signed app on the Desktop
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **H-03 retest 1 audited: owner passed; question check never ran (retired Groq model) — fixed `99b2acb`; needs full checks, Desktop copy, retest 2** — review fixed (`608081a`), full checks PASS on `608081a`, signed app on the Desktop
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -410,3 +410,24 @@ after ~6 s), profile keywords sent to Groq, AC-02 Groq eval commands, optional f
   on the bundle and both frameworks (Desktop is iCloud-synced); `xattr -cr` does not remove them (re-applied at once).
   Same as COPILOT-31. The Desktop executable is byte-identical to `dist/` (`cmp`), and `dist/InterviewCopilot.app`
   passes strict verification. AC-07 stays PASS (verified right after the copy); the metadata is iCloud's, not the build's.
+
+## H-03 retest 1 audit (PID 29093, Desktop app on `608081a`, 2026-12-08 18:36:27–18:39:20, numbers only)
+Owner: «проверка пройдена… модель справилась почти идеально».
+- Turns: 9 `turn_end` (8 turns + 1 glued continuation of turn 3), 9 hints (`first_token`), 9 question audio files saved.
+- **Question check: 0/9 ran.** All 9 `question_check … verdict=fail_open reason=http` in 48–73 ms. Cause: Groq shut down
+  `llama-3.1-8b-instant` on 2026-08-16 (console.groq.com/docs/deprecations; replacement `openai/gpt-oss-20b`). Whisper
+  and the hint model on the same Groq key worked, so not the key. Fail-open did its job: every turn was answered as
+  before, but no verdict pill and no clean heading/term correction were exercised live → R-01…R-07/R-19 live NOT RUN.
+- Noise: 13 segments filtered (12 `hallucination` after Groq, 1 `nonverbal` cough+hiccup before the cloud); 13
+  discarded clips saved with numbers-only sidecars (R-12 works live). 3 `vocal_trim` (cough/hiccup/snoring cut at the
+  edges of question segments, R-14 live). 0 `mic_foreign` events (no owner sound routed as a question, R-11).
+- Fix `99b2acb`: default `groqCheck` = `openai/gpt-oss-20b`; a saved `llama-3.1-8b-instant` decodes to the default;
+  `question_check_http status=<n>` logged (number only). Tests: `QuestionCheckModelTests` red before, 43 PASS after.
+- Risk: gpt-oss-20b latency vs the 1.2 s budget is unmeasured (AC-02 NOT RUN); over budget → `reason=timeout`, still
+  fail-open. Owner: `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b`.
+
+### Next
+Full checks on `99b2acb` (`swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh &&
+scripts/check-localization.sh && scripts/build-app.sh`), Desktop copy (app not running) + codesign, then owner retest 2:
+the pill must now show «Проверяю…» → «Вопрос»/«Не вопрос»/«Жду продолжения»; check `question_check` verdicts and `ms`
+in the log. No push.
