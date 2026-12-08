@@ -22,6 +22,11 @@ public enum HallucinationFilter {
         "thank you", "thanks for watching", "thank you for watching", "please subscribe", "you", "bye",
     ]
 
+    /// COPILOT-31 retest: концовки роликов из нескольких слов Groq возвращал и на шуме 6,0–7,8 с, а целиком такую
+    /// фразу никто не говорит вместо вопроса. Они отбрасываются при любой длине; «дякую» / «thank you» одним
+    /// словом остаются под порогом 2,5 с — их могут сказать по-настоящему.
+    static let outroPhrases: Set<String> = phrases.filter { $0.split(separator: " ").count >= 2 && $0 != "thank you" }
+
     /// Пометки звуков, которые Whisper пишет вместо текста (uk / ru / en). Обычные слова, которые бывают ответом
     /// («Музика», «Тиша», «Music»), сюда не входят.
     static let soundEvents: Set<String> = [
@@ -52,6 +57,7 @@ public enum HallucinationFilter {
         guard !normalized.isEmpty else { return false }
         let words = normalized.split(separator: " ")
         if audioSeconds <= maxCreditSeconds, words.count <= 8, creditPrefixes.contains(where: normalized.hasPrefix) { return true }
+        if outroPhrases.contains(normalized) { return true }
         guard audioSeconds <= maxAudioSeconds else { return false }
         if phrases.contains(normalized) { return true }
         return words.allSatisfy { isSoundTag(String($0)) }

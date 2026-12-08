@@ -173,6 +173,22 @@ struct MicrophoneNoiseTests {
         #expect(!HallucinationFilter.isLikely("Спасибо, а теперь расскажите о себе", audioSeconds: 2))
         #expect(!HallucinationFilter.isLikely("", audioSeconds: 0.5))
     }
+
+    /// COPILOT-31 retest: концовки роликов из нескольких слов приходили от Groq на отрезках 6,0 и 7,8 с —
+    /// длиннее 2,5 с и порога «тихий короткий». Такую фразу целиком отбрасываем при любой длине.
+    @Test func multiWordOutroIsDroppedOnLongClips() {
+        #expect(HallucinationFilter.isLikely("Дякую за перегляд!", audioSeconds: 7.79))
+        #expect(HallucinationFilter.isLikely("Дякую за перегляд!", audioSeconds: 6.01))
+        #expect(HallucinationFilter.isLikely("Спасибо за просмотр.", audioSeconds: 12))
+        #expect(HallucinationFilter.isLikely("Thanks for watching!", audioSeconds: 9))
+        #expect(HallucinationFilter.isLikely("Продовження буде...", audioSeconds: 5))
+        #expect(HallucinationFilter.isLikely("Підписуйтесь на канал", audioSeconds: 4))
+        // Одно слово благодарности на длинном отрезке и вопрос, где фраза только часть, — речь.
+        #expect(!HallucinationFilter.isLikely("Дякую!", audioSeconds: 7.79))
+        #expect(!HallucinationFilter.isLikely("Thank you.", audioSeconds: 4))
+        #expect(!HallucinationFilter.isLikely("Дякую за перегляд, а тепер скажіть, що таке позовна давність?", audioSeconds: 7.79))
+        #expect(!HallucinationFilter.isLikely("Дякую за увагу до деталей: назвіть строки позовної давності", audioSeconds: 6))
+    }
 }
 
 @Suite("Отпечаток голоса — COPILOT-05 R-03")
