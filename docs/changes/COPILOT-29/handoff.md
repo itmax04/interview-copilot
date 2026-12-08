@@ -65,7 +65,11 @@ see `<active_topic>`, prompt tells the model to ignore it when the question has 
     mismatches — PASS. `build-app.sh`: «OK: …/dist/InterviewCopilot.app» — PASS.
   - Note: the timing tests stay flaky under CPU load (now three of them); a follow-up could widen their budgets or use a test clock.
 - Desktop copy: `rm -rf … && ditto --noextattr --noqtn dist/InterviewCopilot.app /Users/macbook/Desktop/InterviewCopilot.app &&
-  codesign --verify --deep --strict /Users/macbook/Desktop/InterviewCopilot.app` — **PASS** (exit 0, no output).
+  codesign --verify --deep --strict /Users/macbook/Desktop/InterviewCopilot.app` — **PASS** (exit 0, no output) right after the copy.
+  Re-check later the same day: **FAIL** «resource fork, Finder information, or similar detritus not allowed». The Desktop is
+  synced by iCloud (`com.apple.fileprovider.fpfs#P`), which added `com.apple.FinderInfo` to the bundle, `whisper.framework` and
+  `llama.framework` after the copy. `dist/InterviewCopilot.app` still verifies (PASS). The build is fine; the Desktop copy picks up
+  attributes from iCloud sync. Owner decision needed: keep the copy outside the iCloud-synced Desktop, or recopy before each launch.
 - Live owner test: NOT RUN (owner's).
 
 ## Open
