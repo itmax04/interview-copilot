@@ -159,6 +159,19 @@ Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a cal
   `scripts/stt-bakeoff.py self-test` checks WER, bootstrap and the decision rule without models.
 - Real calls: save question audio (same setting), `collect`, correct the draft references, `run` again — same rule (spec R-09).
 
+## `stt-prompt` set (COPILOT-31 R-02) — Whisper prompt bias
+- Cases: `evals/stt-prompt/cases.json` — 19 synthetic exam questions (uk/ru): 13 «decoy» (the bank holds a near-sounding
+  rare phrase), 6 «term» (the bank holds the spoken rare term), each with a previous question and a subject.
+- Audio: `python3 -I scripts/make-prompt-fixtures.py` (macOS `say` → `evals/audio/stt-prompt/`, not in Git).
+- Run: `swift run -c release copilot-eval stt-prompt [model.bin] [--verbose]` — local `ggml-large-v3-q5_0.bin` (same
+  model family as Groq `whisper-large-v3`), clean + white noise at SNR 6 dB, ≈ 114 decodes; not part of `run-evals.sh`.
+- Policies: `none` (no prompt), `bank` (production prompt: previous question + subject + card phrases), `context`
+  (previous question + subject), `guarded` (bank, falls back to `none` when a bank-only word is not confirmed by it).
+- Output per policy: `stt-prompt: <policy> WER … bank_intrusions=… decoy_words=… term_hits=…/…`. A bank intrusion is a
+  decoded word whose stem is only in the bank part of the prompt and in neither the reference nor the context.
+- Rule (R-03): the production prompt may not add more bank intrusions than `none`. Run 1 (2026-12-08): none 10.7% / 0 /
+  46 of 54, bank 8.3% / 0 / 49, context 12.7% / 0 / 48, guarded 9.9% / 0 / 47 (guard retries on 24 of 38 decodes).
+
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —
   "street" (pink noise, SNR 5 dB), music 5 dB, keyboard 5 dB, German "TV" speech 10 dB. Audio — `evals/audio/noisy/`
