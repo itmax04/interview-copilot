@@ -51,15 +51,18 @@ public enum SpeechClarityProcessor {
         let b2 = b0
         let a1 = -2 * cosW / a0
         let a2 = (1 - alpha) / a0
+        // Прогрев нечётным отражением начала (как `filtfilt`): без переходного всплеска на первых миллисекундах,
+        // который иначе завышал бы пик клипа и занижал усиление всей фразы.
+        let pad = min(samples.count - 1, Int(max(1_000, sampleRate) * 0.03))
+        let x0 = Double(samples[0])
+        var x1 = x0, x2 = x0, y1 = 0.0, y2 = 0.0
         var out = [Float](repeating: 0, count: samples.count)
-        // Старт с первого отсчёта как с установившегося DC — без щелчка на входе.
-        var x1 = Double(samples[0]), x2 = Double(samples[0]), y1 = 0.0, y2 = 0.0
-        for i in 0..<samples.count {
-            let x0 = Double(samples[i])
-            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-            out[i] = Float(y0)
-            x2 = x1; x1 = x0
-            y2 = y1; y1 = y0
+        for i in (-pad)..<samples.count {
+            let xn = i >= 0 ? Double(samples[i]) : 2 * x0 - Double(samples[-i])
+            let yn = b0 * xn + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            if i >= 0 { out[i] = Float(yn) }
+            x2 = x1; x1 = xn
+            y2 = y1; y1 = yn
         }
         return out
     }
