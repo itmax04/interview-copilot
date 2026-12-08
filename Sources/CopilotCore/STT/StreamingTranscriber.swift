@@ -39,6 +39,9 @@ public final class StreamingTranscriber: @unchecked Sendable {
         /// COPILOT-32 R-14: cut nonverbal windows (cough, breath, laughter…) out of the audio before a partial or final
         /// decode; an all-nonverbal segment is dropped (`filtered reason=nonverbal`).
         public var filterVocalNoise = false
+        /// COPILOT-32 R-16 (candidate): after a cloud final of ≥ 2 words, decode the same audio locally (Parakeet, the
+        /// partial path); if it hears nothing or one short word, drop the final (`filtered reason=disagree`).
+        public var parakeetAgreement = false
         /// С какой длины реплики определять язык, с.
         public var languageDetectAfter: Double = 1.2
         /// Уточнять язык, пока уверенность ниже порога, каждые `languageRefineStep` с звука, но не дольше `languageRefineUntil`.
@@ -711,6 +714,22 @@ public final class StreamingTranscriber: @unchecked Sendable {
                 return
             }
             guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
+            if config.parakeetAgreement, result.isCloud, ParakeetAgreement.needsCheck(cloud: result.text) {
+                // Local pass on the same audio (`reducedContext` = the partial engine, no prompt). Fail-open on error.
+                let started = DispatchTime.now().uptimeNanoseconds
+                if let local = try? recognizer.transcribe(audio, language: result.language, prompt: nil, reducedContext: true) {
+                    let localMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                    let localWords = ParakeetAgreement.words(local.text).count
+                    let cloudWords = ParakeetAgreement.words(result.text).count
+                    if ParakeetAgreement.isHallucination(local: local.text, cloud: result.text) {
+                        Log.metrics.notice("filtered reason=disagree utt=\(u) audio_ms=\(Int(seconds * 1000)) local_words=\(localWords) cloud_words=\(cloudWords) local_ms=\(localMs)")
+                        discard(u, phraseEnd, reason: "disagree", audio: audio)
+                        return
+                    }
+                    Log.metrics.notice("agreement_ok utt=\(u) local_words=\(localWords) cloud_words=\(cloudWords) local_ms=\(localMs)")
+                }
+                guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
+            }
             // R-03: чужой голос — серой строкой, без хода и подсказки. В репетиции с собеседником — обычным итогом
             // с пометкой говорящего: вопрос или ответ выбирает приложение.
             var speaker: (owner: Bool, similarity: Float)?
