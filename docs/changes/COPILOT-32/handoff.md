@@ -92,3 +92,67 @@ standard tier). Owner action meanwhile: enable «Сохранять аудио �
 ### Next
 P-02 (leak diagnosis, standard). Owner action for AC-02: run the two eval commands above with a Groq key (or say to skip); then pick the model.
 Classifier draft still uncommitted and untouched. No push.
+
+## P-02 — owner-sound leak in «Звонок» (2026-12-08)
+
+### Diagnosis (R-10)
+**Cause (proven reachable from code; the exact symptom call is not in the retained log):** the «Всё сразу» route added in
+`a45f63b` (2026-11-22, no spec). In a call session the owner channel (`ownerTranscriber`, mic) checks every final with
+the voice print (`setVoiceGate { check(…, ignoringActive: true, allowRouting: false) }`). A cough, sniff or laugh with
+≥ 0.5 s of frames above −45 dBFS gets a CAM++ embedding unlike the owner's voice → `StreamingTranscriber` logs
+`filtered reason=voice` and emits `.foreignVoice` with Whisper's text for the cough. `ListeningController.handleOwner`
+then calls `routeForeignMicQuestion` when the call channel has been silent > 2 s — which is exactly when the owner
+coughs during a pause. That function appends a normal transcript line and sends `.speechStarted` + `.final(utterance: 0)`
+to `TurnController` → the cough text becomes the interviewer's question and gets an answer.
+
+Evidence:
+- Log (`/usr/bin/log show --last 7d --info`, subsystem `com.itmax04.interviewcopilot`, app processes only): 13 app runs.
+  Only PID 91017 (2026-12-07 23:14) had the owner channel on in a call session (3 `owner_final … redecoded=true` lines,
+  the call-mode form); its owner finals were `voice_ok similarity=0.66 / 0.67` → the owner **has a voice print and
+  CAM++ loaded**, so the voice check runs on the owner channel. All other `owner_final` lines are `mode=self-test`
+  («Микрофон», not the call channel). There are **0** `filtered reason=voice` lines in the 7 days → the call with the
+  symptom is older than the retained log or was not a session of these 7 days; the log cannot show it.
+- Info-level lines (`capture started`, `filter apps`, `owner channel on/off`) are not persisted, and `transcript_final`
+  has no channel marker → the source of each past session is not visible from the log.
+- The route is the **only** place where mic audio reaches `onTranscript` in a call session: owner finals that pass the
+  voice check go to `OwnerAnswerAssembler` → `onOwnerSaid` (interview memory), never to the turn detector.
+
+Other hypotheses from the intent, checked in code:
+- *TurnDetector glues owner-mic finals into the interviewer turn* — no: owner-channel finals never enter
+  `onTranscript`; the owner channel feeds `TurnController` only `ownerSpeaking` (it suppresses/ends turns, adds no text).
+- *Capture not limited to the call app* — the `.app` filter includes only the app and its helper bundle IDs
+  (`AudioSourceResolver.belongsTo`) and ScreenCaptureKit app audio is the app's output, never mic input. Auto with no
+  call app running falls back to «Весь системный звук» (still output only). Not a mic path.
+- *Call app returns the owner's audio* — cannot be excluded from the log; it would appear as a call-channel
+  `transcript_final` at the moment of the cough **without** a `mic_foreign` line (new log line below).
+
+### Fix (R-11)
+- `Sources/CopilotCore/Audio/ForeignMicRoute.swift`: `decide(mode:callSpeaking:msSinceCallSpeech:)` — a foreign mic
+  voice is a question only in «Весь Mac» (`QuickAudioMode.allSystem`) and only after > 2 s of call silence; in «Звонок»
+  (Auto included, `QuickAudioMode.from(.auto) == .call`) it is dropped (`call_mode`). Committed `0efa428`.
+- Wiring in `ListeningController.handleOwner` (`.foreignVoice` branch) + diagnostic line
+  `mic_foreign utt= decision=question|drop_call_mode|drop_call_active mode= call_silent_ms= similarity= words=`
+  (numbers only). **Written in the working tree, not committed**: the file also holds the uncommitted classifier-draft
+  hunk (`config.filterVocalNoise = true`); waiting for the owner's decision on how to commit it (task rule).
+- Interviewer speech is not lost: in «Звонок» the interviewer is heard through the call app, which the call channel
+  captures unchanged. Executor decision: a room/phone interviewer while «Звонок» is selected is no longer picked up from
+  the mic; that case has its own mode «Микрофон / Громкая связь» (COPILOT-27 R-06), and «Весь Mac» keeps the old route.
+  Residual risk: in «Весь Mac» a cough in a pause can still become a question (outside R-11; P-04 classifier).
+
+### Checks
+- `swift build`: PASS (working tree, includes the uncommitted wiring and the draft).
+- `swift test`: 881 tests, 1 issue — the known wall-clock flake `TurnRedecodeTests` «A pass over the budget…»
+  (1.106 s vs 1.0 s under the parallel run); `--filter "QuestionRedecoder|TurnRedecode|ForeignMicRoute"` PASS 14/14.
+- `swift test --filter ForeignMicRouteTests`: PASS 5/5 (red before: the type did not exist).
+- Committed tree `0efa428` without the draft and without the wiring (detached worktree): `swift build` PASS, `swift test` **PASS 880 tests / 135 suites**.
+- Live check (cough in a pause of a «Звонок» call → no question): **NOT RUN** — needs the owner's call.
+
+### What the owner records on the next call
+In «Звонок», cough and sniff during the interviewer's pauses, then (numbers only):
+`/usr/bin/log show --last 1h --info --predicate 'subsystem == "com.itmax04.interviewcopilot"' | grep -E "mic_foreign|filtered reason=voice|turn_end|transcript_final"`.
+Expected: `mic_foreign … decision=drop_call_mode` at each cough, no `turn_end` right after it. A call-channel
+`transcript_final` at a cough with no `mic_foreign` line would point to the call app returning the owner's audio.
+
+### Next
+Owner decision on committing the `ListeningController` wiring; then P-03 (bench + term-prompt measurement, standard),
+which needs **H-02** (downloads/recordings approval) first. No push.
