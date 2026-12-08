@@ -37,6 +37,12 @@ Steps 2 and 3 never overlap; the hint request cannot start before both are done.
 - **R-07 TPM path.** On a 429 from `openai/gpt-oss-120b` the hint goes to `groqBackup` (`llama-3.3-70b-versatile`)
   without waiting for the retry window; the report shows how many hints took the backup and their first-token time.
   A glued continuation that only appends ≤ 2 words does not regenerate the hint (reuse the running one).
+  **Backup model check (relayed 2026-12-08, not yet verified here):** Groq's deprecations page reportedly lists
+  `llama-3.3-70b-versatile` (current `ModelIDs.groqBackup` default) and `llama-3.1-8b-instant` as shut down on
+  2026-08-16; suggested replacements `openai/gpt-oss-120b` (= the primary, same TPM bucket — useless as backup) or
+  `qwen/qwen3.6-27b`. Before R-07: confirm with Groq's model list/deprecations page; if retired, migrate the default
+  and stored settings (as COPILOT-32 did for `groqCheck`), and log the backup's HTTP status
+  (`hint_backup status=… model=…`) so a dead backup is visible in the report.
 
 ### Quality guard
 - **R-08** Question-check verdicts, COPILOT-32 auto-answer (4 s), manual/forced bypass and fail-open stay as they are;
@@ -54,6 +60,12 @@ Steps 2 and 3 never overlap; the hint request cannot start before both are done.
 - **AC-05** Owner call on the final build: median `total_ms` (speech end → first token) lower than the baseline by
   ≥ 400 ms (default target, owner may change at H-01), 0 extra forced key presses vs PID 22089, no complaint about
   wrong hints. Numbers in the handoff.
+- **AC-07 Quality guard (owner question «will this hurt quality?», 2026-12-08).** Every speed cut ships **off behind a
+  flag** and is switched on only with evidence of no quality loss on the existing evals/bench:
+  R-06 (redecode skip) — recognition (WER / question words) on `evals/` STT sets and the noise bench not worse than
+  with the redecode; R-04/R-05 (check / hint on provisional text) — verdicts and clean headings from provisional text
+  vs final text on the same cases (question-check eval, turn evals, owner clips locally) not worse. No evidence or a
+  regression → the flag stays off and the handoff records why.
 - **AC-06** Full checks PASS: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh &&
   scripts/check-localization.sh && scripts/build-app.sh`; signed app on the Desktop (codesign PASS).
 

@@ -57,4 +57,7 @@ AC-02 eval alone, bank cards from the call review). Key constraints:
 
 ## Next
 1. Read `…/scratchpad/test-main.txt`: if `main` crashes too → pre-existing (Swift runtime/toolchain), record it, rerun until a clean pass or isolate the suite; if `main` passes → the crash comes from P-01b (suspect: larger `Turn` captured in async frames / `QuestionGate.stamp`), bisect by reverting hunks. Then `git worktree remove` the scratch worktree.
+1a. Spec updated 2026-12-08 (relayed by the parent session): AC-07 quality guard (every cut behind a flag, on only
+   with eval/bench evidence) and R-07 backup-model check — `llama-3.3-70b-versatile` reportedly retired 2026-08-16;
+   verify in P-04 (or earlier if cheap), migrate if retired, log the backup HTTP status.
 2. When `swift test` passes: P-02 baseline (export unified log of PIDs 14337/22089 if retained, `copilot-eval latency --log`), then H-02. No push.
