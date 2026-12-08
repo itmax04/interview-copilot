@@ -1,12 +1,12 @@
 # COPILOT-33: Plan — hint latency
 
-ID: COPILOT-33-plan · Status: **draft, waiting for H-01** · Spec: `spec.md`
+ID: COPILOT-33-plan · Status: **approved** (H-01, owner, 2026-12-08, all defaults) · Spec: `spec.md`
 
 Tiers: standard unless noted. Commit after every step; update `handoff.md` after every step. No push.
 
 | Step | What | Checks | Tier |
 |---|---|---|---|
-| **H-01** | Owner approves spec + plan (target −400 ms, thresholds, order of cuts) | — | owner |
+| **H-01** | Owner approves spec + plan (target −400 ms, thresholds, order of cuts) — **approved 2026-12-08, all defaults** | — | owner |
 | P-01a | Failing tests: `HintTimingTests` (stage sum, one line per answered turn, none for dropped), report parser on a synthetic log fixture | `swift build --build-tests` red (expected) | standard |
 | P-01b | `hint_timing` line (R-01): timestamps carried on `Turn` through redecode → check → request → first token; `copilot-eval latency` (R-02) | `swift build && swift test` | standard |
 | P-02 | Baseline (R-03): export unified log for PIDs 14337 / 22089 if still retained (`log show --predicate …`, numbers only, git-ignored); run the report; AC-02/AC-12 Groq eval if the owner gives the key (R-09). Write the stage table to the handoff | report output; eval NOT RUN without key | standard |

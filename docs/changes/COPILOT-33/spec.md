@@ -1,6 +1,6 @@
 # COPILOT-33: Spec — hint latency
 
-ID: COPILOT-33-spec · Status: **draft, waiting for H-01** · Date: 2026-12-08 · Intent: `intent.md`
+ID: COPILOT-33-spec · Status: **approved** (H-01, owner, 2026-12-08, all defaults) · Date: 2026-12-08 · Intent: `intent.md`
 
 ## Current path (read from code on `main` `7bfe82d`)
 Sequential, per automatic turn:

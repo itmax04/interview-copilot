@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **spec + plan drafted — waiting for H-01**
+Status: **H-01 approved (2026-12-08, all defaults); P-01 in progress**
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -44,4 +44,4 @@ AC-02 eval alone, bank cards from the call review). Key constraints:
 - Checks: documents only — NOT RUN.
 
 ## Next
-**H-01:** owner approves spec + plan (or changes the defaults). Then P-01a (failing tests, standard). No push.
+**H-01 approved** by the owner on 2026-12-08 («да, утверждаю spec и plan», relayed by the parent session) with all defaults. Next: P-01a (failing tests), P-01b. No push.
