@@ -132,8 +132,7 @@ Other hypotheses from the intent, checked in code:
   (Auto included, `QuickAudioMode.from(.auto) == .call`) it is dropped (`call_mode`). Committed `0efa428`.
 - Wiring in `ListeningController.handleOwner` (`.foreignVoice` branch) + diagnostic line
   `mic_foreign utt= decision=question|drop_call_mode|drop_call_active mode= call_silent_ms= similarity= words=`
-  (numbers only). **Written in the working tree, not committed**: the file also holds the uncommitted classifier-draft
-  hunk (`config.filterVocalNoise = true`); waiting for the owner's decision on how to commit it (task rule).
+  (numbers only). Committed as its own hunk (`P-02c`, see git log); the draft line in the same file stays uncommitted.
 - Interviewer speech is not lost: in «Звонок» the interviewer is heard through the call app, which the call channel
   captures unchanged. Executor decision: a room/phone interviewer while «Звонок» is selected is no longer picked up from
   the mic; that case has its own mode «Микрофон / Громкая связь» (COPILOT-27 R-06), and «Весь Mac» keeps the old route.
@@ -153,6 +152,13 @@ In «Звонок», cough and sniff during the interviewer's pauses, then (numb
 Expected: `mic_foreign … decision=drop_call_mode` at each cough, no `turn_end` right after it. A call-channel
 `transcript_final` at a cough with no `mic_foreign` line would point to the call app returning the owner's audio.
 
+### Executor decisions (P-02)
+- Wiring commit (decision relayed by the parent session, option A): only the `.foreignVoice` / `mic_foreign` hunk of
+  `ListeningController.swift` was staged with `git apply --cached`; the draft line `config.filterVocalNoise = true`
+  stays uncommitted in the working tree. Checked before commit: the staged diff holds only that hunk, `git diff` still
+  shows the draft line, the hunk references no draft symbols.
+- In «Звонок» (Auto included) a foreign mic voice is dropped, not shown as a grey line: it is logged as `mic_foreign`.
+
 ### Next
-Owner decision on committing the `ListeningController` wiring; then P-03 (bench + term-prompt measurement, standard),
+P-03 (bench + term-prompt measurement, standard),
 which needs **H-02** (downloads/recordings approval) first. No push.
