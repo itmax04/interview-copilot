@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-32 merged into `main` by the owner's request — PR itmax04/interview-copilot#13, merge commit `e61a337` (2026-12-08). Branch `feat/copilot-32-non-speech-filter` kept (project rule: no branch deletion without the owner). Unmerged leftover: `claude/copilot-32-local-gate-bench-cc1b57` (option 2, not adopted). Open: AC-02 live eval. Next task would be COPILOT-33 from `main`.
+
 - Newest: COPILOT-32 pushed, PR https://github.com/itmax04/interview-copilot/pull/13 to `main` open (owner approved push+PR 2026-12-08). Not merged, no auto-merge. Next: owner reviews/merges.
 
 - Newest (2026-12-08 22:10): COPILOT-32 P-08 live call PID 22089 audited (handoff «P-08 live call audit»): 0 key presses (was 4), 12 hints from 12 answered turns, 2 `auto_after_wait` ms=4000, 2-word turn reached the check, 0 fail-open, p50 499 ms. AC-08 PASS (owner). Status: ready for owner decision — PR to `main`. No push.
