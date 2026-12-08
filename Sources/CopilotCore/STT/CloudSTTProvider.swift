@@ -362,7 +362,9 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             return false
         }
 
-        public var noSpeechForGuard: Float { 0 }
+        /// COPILOT-30 R-04: `no_speech_prob` для общей проверки `noSpeechProbability < 0.8` в `StreamingTranscriber`
+        /// (раньше облачный итог всегда сообщал 0). Средний по длительности, иначе максимальный, иначе 0.
+        public var noSpeechForGuard: Float { Float(meanNoSpeechProb ?? maxNoSpeechProb ?? 0) }
 
         /// Сравнение двух расшифровок одного звука: выше средний логарифм вероятности — лучше.
         public var score: Double { avgLogprob ?? (isLowConfidence ? -1 : 0) }
@@ -532,7 +534,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                         languageProbabilities: [:],
                         audioSeconds: audioSeconds,
                         elapsedMs: elapsedMs,
-                        noSpeechProbability: cleaned.isEmpty ? 1 : 0,
+                        noSpeechProbability: cleaned.isEmpty ? 1 : best.noSpeechForGuard,
                         averageTokenProbability: 0.99,
                         isCloud: true
                     )

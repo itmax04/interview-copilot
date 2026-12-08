@@ -57,7 +57,9 @@ public final class SileroSpeechGate: @unchecked Sendable {
     /// 5 реальных фраз 0,78–1,78 с ушли в `filtered reason=vad`).
     public static let cloudKeepMinMs = 600
     public static let cloudKeepMinDB: Float = -60
-    public static let cloudKeepMinProbability: Float = 0
+    /// COPILOT-30 R-05: «всегда оставлять» — только если Silero видит хоть след речи. Шмыганье и кашель (~1 с, громкие)
+    /// без этого уходили в Groq и возвращались пометкой «Сміх».
+    public static let cloudKeepMinProbability: Float = 0.10
 
     public func isSpeech(_ samples: [Float]) -> Bool {
         Self.isSpeech(speechStats(samples))
@@ -67,8 +69,13 @@ public final class SileroSpeechGate: @unchecked Sendable {
     public func accepts(_ samples: [Float], cloudSTT: Bool) -> Bool {
         let durationMs = samples.count / 16
         let energy = samples.isEmpty ? -120 : EnergyVAD.rmsDB(samples[...])
-        if cloudSTT, durationMs >= Self.cloudKeepMinMs, energy >= Self.cloudKeepMinDB { return true }
-        return Self.accepts(speechStats(samples), durationMs: durationMs, energyDB: energy, cloudSTT: cloudSTT)
+        let probabilities = chunkProbabilities(samples)
+        let stats = (max: probabilities.max() ?? 0, speechChunks: probabilities.filter { $0 >= threshold }.count)
+        let mean = probabilities.isEmpty ? 0 : probabilities.reduce(0, +) / Float(probabilities.count)
+        let keep = Self.accepts(stats, durationMs: durationMs, energyDB: energy, cloudSTT: cloudSTT)
+        // COPILOT-30 R-06: только числа — чтобы по живому логу подбирать пороги.
+        Log.metrics.notice("speech_gate audio_ms=\(durationMs) db=\(energy, format: .fixed(precision: 1)) max=\(stats.max, format: .fixed(precision: 2)) mean=\(mean, format: .fixed(precision: 2)) chunks=\(stats.speechChunks) cloud=\(cloudSTT ? 1 : 0) keep=\(keep ? 1 : 0)")
+        return keep
     }
 
     public static func isSpeech(_ stats: (max: Float, speechChunks: Int)) -> Bool {
@@ -78,7 +85,7 @@ public final class SileroSpeechGate: @unchecked Sendable {
     /// Чистое правило (тестируется без модели). Короткие ложные «Дякую!» на шуме дальше ловит `HallucinationFilter`.
     public static func accepts(_ stats: (max: Float, speechChunks: Int), durationMs: Int, energyDB: Float, cloudSTT: Bool) -> Bool {
         guard cloudSTT else { return isSpeech(stats) }
-        if durationMs >= cloudKeepMinMs, energyDB >= cloudKeepMinDB { return true }
+        if durationMs >= cloudKeepMinMs, energyDB >= cloudKeepMinDB, stats.max >= cloudKeepMinProbability { return true }
         return stats.max >= cloudRejectBelow
     }
 
