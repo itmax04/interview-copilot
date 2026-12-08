@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-05 done (R-16 kept off); next P-06**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-06 in progress — review fixed (`608081a`); full checks on `608081a` and the Desktop copy pending; then H-03 owner retest**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -331,3 +331,71 @@ quiet ru/uk questions. No push.
 
 ### Next
 P-06 — full checks, independent review (relay-review), signed app on the Desktop, owner retest H-03. No push.
+
+## P-06 — full checks, review, app, H-03 (2026-12-08)
+
+### Checks
+- Run 1 on `c51e491` (parallel): 916 tests, **1 known wall-clock flake** `TurnRedecodeTests` «A pass over the budget gives
+  nil…» (1.014 s vs 1.0 s budget); pipeline stopped there (EXIT=1). Not a code failure (same flake as COPILOT-31/P-01e).
+- Run 2 on `c51e491` (`--no-parallel`): stopped by the executor after the evals stage to apply the review fixes (tests
+  and evals had passed; secret-scan/l10n/build not reached).
+- Run 3 on `608081a` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`):
+  output `/private/tmp/claude-501/s/763059578883/scratchpad/pipeline3.txt` (last line `EXIT=<n>`) — **result NOT
+  RECORDED yet**; if the file is missing or incomplete, rerun.
+- `swift test --filter "ForeignMicRoute|VocalSound|QuestionGate|QuestionCheck"`: PASS 48 after the fixes (new tests red
+  before the fixes).
+- `swift run -c release copilot-eval noise-bench --classifier on` on the fix: partial 1/12, final 0/12, glued 1/8,
+  cloud on noise 3, lost 0/26, damaged 1/26 — identical to P-04 (AC-06 holds).
+
+### Independent review (relay-review, standard tier: Sonnet medium, fresh general-purpose subagent, 17 calls)
+Verdict: **approve with fixes**. No critical findings.
+| # | Finding | Action |
+|---|---|---|
+| 1 | All-nonverbal drop ignored voiced windows: a question spoken while laughing could be dropped whole | **Fixed** `608081a`: any window with speech ≥ 0.4 (`dropGuardThreshold`) blocks the whole drop. First try (speech ≥ 0.3) brought noise back (final 0→2, partial 1→5, cloud 3→10): bench cough windows reach 0.38, breathing 0.34, words under laughter 0.42–0.50 |
+| 2 | Fail-open answered only the newest turn and cleared the pending lead-in / superseded turn | **Fixed**: fail-open answers `pending + new text` (not for a continuation of an answered question) |
+| 3 | `incomplete`/`not_question` never re-checked: a complete question judged `incomplete` waits for the next turn | **Open — owner question at H-03** (spec R-02 says incomplete starts nothing; the answer key recovers it). Option: after ~6 s of interviewer silence answer the pending `incomplete` text fail-open |
+| 4 | Auto with no call app captures the whole Mac but routed foreign mic speech as «Звонок» | **Fixed**: `ForeignMicRoute.mode(setting:resolved:)` — resolved `.allSystem` → «Весь Mac» route |
+| 5 | `onNoAnswer` may cancel the next turn's speculative draft | Left: costs latency only |
+| 6 | Manual/forced turn clears pending text the turn may not include | Left: rare (forced repeat answers the last final, which is the pending fragment) |
+| 7 | Race timer task not cancelled | Left: harmless |
+| 8 | Classifier runs on every partial | Left: measured cost not an issue in the bench; watch on live call |
+| 9 | Profile keywords (résumé/job/stories) now sent to Groq as the check's term list | Noted: same data already goes to the answer model; owner informed |
+| 10 | `noise-bench --verbose` prints recognised text to stdout | Left: opt-in dev CLI on the owner's Mac, not a log |
+| 11 | `answered` map grows per session | Left: negligible |
+Unchecked by the reviewer: TermBank/ProfileStore decode, discarded-audio store internals, bench scoring, tests.
+
+### H-03 — проверка владельцем (живой звонок)
+Перед звонком: «Настройки → Приватность» — включить «Сохранять аудио вопросов на этом Mac» и «Сохранять и отброшенный
+шум (для настройки фильтра)». Режим источника — «Звонок».
+1. Кашель, вздох, «ага», смех, обрывки фраз → плашка «Проверяю…», затем «Не вопрос» или «Жду продолжения»; подсказка не
+   начинается.
+2. Вопрос, начатый и законченный через паузу, → одна подсказка; заголовок — чистый вопрос без «э-э» и мусора, термины
+   из «Термины» исправлены (например, «судочинство»).
+3. Свой кашель/шмыганье в паузе собеседника в режиме «Звонок» → **не** появляется как вопрос.
+4. Дыхание в тишине → нет серой строки распознавания.
+5. Тихий короткий вопрос («А чому?», «Почему?») и вопрос под смех → отвечены.
+6. Если вопрос завис на «Жду продолжения» — нажать клавишу ответа и сказать мне (вопрос ревью #3: отвечать ли
+   автоматически через ~6 с тишины).
+Ещё не сделано владельцем: AC-02 — `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model
+llama-3.1-8b-instant` и `… --model openai/gpt-oss-20b` (выбор модели проверки); по желанию `brew install ffmpeg` для
+`scripts/replay-vocal-noise.sh --replay-test`.
+
+### AC status
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 | PASS | QuestionCheckTests (+ fail-open with pending, P-06) |
+| AC-02 | NOT RUN | no Groq key for the CLI; owner command above |
+| AC-03 | PASS | UISnapshots `panel-check-*`, l10n PASS (P-01e) |
+| AC-04 | PASS (code) / live NOT RUN | P-02 diagnosis + ForeignMicRouteTests (+ Auto resolved, P-06) |
+| AC-05 | PASS (synthetic) / local NOT RUN | P-03 baseline |
+| AC-06 | PASS | P-04 numbers, unchanged after P-06 fix |
+| AC-07 | PENDING | pipeline run 3 on `608081a` + Desktop copy/codesign not yet recorded |
+| AC-08 | NOT RUN | owner, H-03 |
+| AC-09 | PASS (unit) / live NOT RUN | P-01 |
+| AC-10 | PASS | P-03 (terms stay out of the Whisper prompt) |
+
+### Next
+Record pipeline run 3 result (or rerun with `--no-parallel`); if PASS: app not running → `rm -rf
+~/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app &&
+codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`; set AC-07; status → ready for owner retest (H-03);
+report to the owner in Russian. No push.
