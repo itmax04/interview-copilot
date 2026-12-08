@@ -522,6 +522,7 @@ final class AnswerController {
             onReject = nil
         }
         let consume = makeConsumer(turn: turn, purpose: request.purpose, fallbackTop: fallbackTop, slot: slot, label: label,
+                                   requestedAt: Self.now(),
                                    genID: effectiveGenID, sanityGuard: guardCfg.map { OutputSanityGuard(config: $0) },
                                    onReject: onReject, refine: refine, onComplete: onComplete)
         generation = Task { [weak self] in
@@ -573,7 +574,7 @@ final class AnswerController {
     /// Вывод ответа в его версию истории (S-03, S-04, R-10; COPILOT-09 R-08). `speculative` — ответ начат опережающим
     /// запросом (метрика COPILOT-04). `genID` изолирует поток от старых генераций; `sanityGuard` отсекает мусор и смесь языков.
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
-                              speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
+                              requestedAt: Double, speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
                               refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
         var text = ""
@@ -602,6 +603,12 @@ final class AnswerController {
                 firstMs = ms
                 // AC-03: turn_end → first_token.
                 Log.metrics.notice("first_token turn=\(turn.id) kind=\(purpose.rawValue, privacy: .public) provider=\(provider?.rawValue ?? "?", privacy: .public) at_ms=\(Int(Self.now())) ms_from_speech_end=\(Int(ms)) ms_from_turn_end=\(Int(Self.now() - turn.firedAt)) speculative=\(speculative ? 1 : 0)")
+                // COPILOT-33 R-01: stage split of the same interval, numbers only.
+                if HintTiming.logs(purpose: purpose) {
+                    let timing = HintTiming(turn: turn, requestSentAt: requestedAt, firstTokenAt: Self.now(),
+                                            provider: provider?.rawValue ?? "?", model: actualModel ?? "?", speculative: speculative)
+                    Log.metrics.notice("\(timing.logLine, privacy: .public)")
+                }
             case .text(let t):
                 text += t
                 // «—» — не вопрос: ничего не показываем, пока не станет ясно (R-11).
@@ -848,7 +855,7 @@ final class AnswerController {
             }
         }
         d.attach(makeConsumer(turn: turn, purpose: .hint, fallbackTop: d.fallbackTop, slot: slot, label: "generated",
-                              speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
+                              requestedAt: d.startedAt, speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
     }
 
     /// Подпись вида ответа рядом с моделью — на языке интерфейса (COPILOT-12: раньше «generated» было по-английски

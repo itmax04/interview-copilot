@@ -338,6 +338,8 @@ public final class QuestionGate {
     public var onStatus: (QuestionCheckStatus?) -> Void = { _ in }
     /// Вердикт «не отвечать»: начатый черновик отменяется (R-02, R-06).
     public var onNoAnswer: () -> Void = {}
+    /// COPILOT-33 R-01: monotonic ms clock for `Turn.checkedAt` (same clock as `TurnController.now()`).
+    public var stamp: () -> Double = { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
 
     public var checker: QuestionChecking?
     private let context: () -> QuestionCheckContext
@@ -383,12 +385,12 @@ public final class QuestionGate {
         cancelAutoAnswer()
         // R-09: ручной ход — владелец попросил ответ.
         if turn.manual || turn.forced {
-            deliver(turn, clean: nil)
+            deliver(turn, clean: nil, outcome: nil)
             return
         }
         guard let checker else {
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
-            deliver(turn, clean: nil)
+            deliver(turn, clean: nil, outcome: "fail_open")
             return
         }
         if let previous = inFlight { pending.append(previous, at: now()) }
@@ -414,13 +416,13 @@ public final class QuestionGate {
             // Review P-06: the pending lead-in (or a turn whose check was superseded) is answered with the new text,
             // never dropped. A continuation of an answered question keeps its glue heading.
             let merged = answeredContext == nil && !input.pending.isEmpty ? input.pending + " " + newText : nil
-            deliver(asAnswered(turn, context: answeredContext), clean: merged)
+            deliver(asAnswered(turn, context: answeredContext), clean: merged, outcome: "fail_open")
         case .verdict(let r):
             Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
             switch r.verdict {
             case .question:
                 onStatus(.question)
-                deliver(asAnswered(turn, context: answeredContext), clean: r.clean)
+                deliver(asAnswered(turn, context: answeredContext), clean: r.clean, outcome: "question")
             case .incomplete, .notQuestion:
                 pending.append(newText, at: now())
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
@@ -455,7 +457,7 @@ public final class QuestionGate {
             guard !text.isEmpty else { return }
             Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
             self.onStatus(.question)
-            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil)
+            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil, outcome: "auto_after_wait")
         }
     }
 
@@ -468,9 +470,12 @@ public final class QuestionGate {
         return t
     }
 
-    private func deliver(_ turn: Turn, clean: String?) {
+    private func deliver(_ turn: Turn, clean: String?, outcome: String?) {
         var t = turn
         t.cleanQuestion = clean
+        // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
+        t.checkOutcome = outcome
+        t.checkedAt = outcome == nil ? nil : stamp()
         pending.clear()
         answered[t.id] = t.question
         onAnswer(t)

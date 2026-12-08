@@ -387,6 +387,7 @@ final class TurnController {
                 guard gen == self.generation else { return }
                 // Не вышло (R-05) — остаётся текст фраз; строки расшифровки всё равно сливаются в одну и перестают быть черновыми.
                 part = text ?? provisional
+                final.redecodedAt = Self.now()   // COPILOT-33 R-01
             }
             if turn.isContinuation {
                 // Предыдущий ход той же цепочки уже доставлен (очередь): склейка с его итоговым текстом, а не с черновым (R-06).

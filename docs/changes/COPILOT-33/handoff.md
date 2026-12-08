@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **H-01 approved (2026-12-08, all defaults); P-01 in progress**
+Status: **P-01 code committed; full `swift test` crashes (signal 6, origin under check) — P-01 not closed**
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -43,5 +43,18 @@ AC-02 eval alone, bank cards from the call review). Key constraints:
   words; no new UI.
 - Checks: documents only — NOT RUN.
 
+## P-01 — stage timing (R-01, R-02; AC-01, AC-02)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-01a | Failing tests `Tests/CopilotCoreTests/HintTimingTests.swift` (stage sum, clamping, paths, log line, hint-only; report on `evals/latency/fixture.log`, legacy logs; gate stamps) + synthetic fixture | `3986055` | `swift build --build-tests` **FAIL** (compile: no `HintTiming`, `LatencyReport`, `Turn.checkedAt`) — expected red | P-01b |
+| P-01b | `CopilotCore/Turns/HintTiming.swift` (`HintTiming`, `LatencyReport`); `Turn.redecodedAt/checkedAt/checkOutcome`; `QuestionGate.stamp` + `deliver(outcome:)` (`question`/`fail_open`/`auto_after_wait`, nil for manual/forced); `TurnController.emit` stamps `redecodedAt`; `AnswerController.makeConsumer(requestedAt:)` logs `hint_timing` at first token for `.hint` (draft: `requestedAt = d.startedAt`); `copilot-eval latency [--log]` | see git log «P-01b» | `swift build` PASS; `swift test --filter "HintTiming|LatencyReport|QuestionGateTiming"` **PASS 14/14**; `copilot-eval latency` on fixture prints expected table. Full `swift test --no-parallel` **FAIL ×3**: process crash `freed pointer was not the last allocation` (signal 6) at a different test each run, also with the new suites skipped. Same run on clean `main` started in worktree `/private/tmp/claude-501/s/292963061413/scratchpad/main-wt`, output `…/scratchpad/test-main.txt` (last line `EXIT=<n>`) — result unknown at handoff | decide crash origin |
+
+### Executor decisions (P-01)
+- Stage points are rounded first and clamped to be non-decreasing, so stages always sum to `total_ms` (draft requests start before the turn → `queue_ms` 0).
+- Output-guard retries log another `hint_timing` for the same turn (rare; report counts lines).
+- Report rate limits: hint-provider 429 lines only (`(429)`, `HTTP 429`, `лимит запросов`, `rate limit`), question-check lines excluded.
+
 ## Next
-**H-01 approved** by the owner on 2026-12-08 («да, утверждаю spec и plan», relayed by the parent session) with all defaults. Next: P-01a (failing tests), P-01b. No push.
+1. Read `…/scratchpad/test-main.txt`: if `main` crashes too → pre-existing (Swift runtime/toolchain), record it, rerun until a clean pass or isolate the suite; if `main` passes → the crash comes from P-01b (suspect: larger `Turn` captured in async frames / `QuestionGate.stamp`), bisect by reverting hunks. Then `git worktree remove` the scratch worktree.
+2. When `swift test` passes: P-02 baseline (export unified log of PIDs 14337/22089 if retained, `copilot-eval latency --log`), then H-02. No push.
