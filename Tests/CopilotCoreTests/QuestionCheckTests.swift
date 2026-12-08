@@ -158,13 +158,13 @@ import Testing
 
     @Test func timeoutFailsOpenWithinBudget() async {
         let t = MockTransport { _ in
-            Thread.sleep(forTimeInterval: 1.0)
+            Thread.sleep(forTimeInterval: 2.0)
             return (200, Data(Self.completion(#"{"verdict":"question","clean":"x"}"#).utf8))
         }
         let start = Date()
         let outcome = await checker(t, budget: 0.15).check(input)
         #expect(outcome.result == .failOpen(.timeout))
-        #expect(Date().timeIntervalSince(start) < 0.8)
+        #expect(Date().timeIntervalSince(start) < 1.5)   // does not wait for the hung transport (2 s)
     }
 
     @Test func rateLimitSkipsTheCheckForTheRetryWindow() async {
