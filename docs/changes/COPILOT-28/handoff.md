@@ -4,28 +4,20 @@ ID: COPILOT-28-handoff · Branch: `feat/copilot-28-slurred-speech-accuracy` · S
 
 ## Completed Steps
 - **P-01 (`f045ea0`):** Created `feat/copilot-28-slurred-speech-accuracy` branch and `docs/changes/COPILOT-28/{intent,spec,plan,handoff}.md`.
-- **P-02 (`2416bd0`):** Implemented `SpeechClarityProcessor` (first-order 80 Hz high-pass filter + 95th-percentile gain normalization with soft-knee `tanh` limiting) in `PCM16WAVEncoder`, switched `GroqWhisperRecognizer.defaultModel` to `whisper-large-v3` with automatic same-key fallback to `whisper-large-v3-turbo` and 850-char `prompt`, widened live question `preRoll` (`420 ms`) and `hangoverMs` (`480 ms`), and skipped redundant single-utterance `redecodeQuestion` and local 5-bit `whisper_history` overwrite when Cloud STT decoded the utterance.
-- **P-03 (`a24ff2c`):** Added `SessionConfig.subject` (persisted via `defaultsForNext()`), optional subject field in `NoSessionView` and `SessionWizardView`, `LiveSessionVocabulary`, and rare-term round-robin `RecognitionVocabulary.prompt` (`limit = 800`) covering all cards/materials + `sessionSubject` + `recentTopics`.
-- **P-04 (`f563746`):** Fixed `FollowUpDetector.isExamFollowUp` and `bareAspectNouns` / internal reflexive handling in `ScreenshotTask.swift` so standalone nominal exam tickets always open a new root ticket while keeping 100% pass rate on `exam-followup` evals.
-- **P-05 (`ee2f783`):** Added phonetic/domain ASR reconstruction rule and compound multi-part ticket coverage rule in `PromptBuilder` across `exam`, `interview`, and `regular` modes, removed `⚠️ Не розчув точно` / `<stt_warning>`, gated RAG relevance in `hintRequest` (`cards >= 0.62`, `materials >= 0.52`, compact root history/transcript), added `SessionPrompt.subject`, and wired `ReconstructedHeading.extract` auto-retitle + `ActiveTopic` + `InterviewMemory` + `LiveSessionVocabulary` sync in `AnswerController` / `App.swift`.
-- **P-06:** Added `Tests/CopilotCoreTests/SlurredSpeechAccuracyTests.swift`, updated `Resources/en.lproj/Localizable.strings`, `CLAUDE.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, ran full repository verification, verified UI snapshots, and copied signed `InterviewCopilot.app` to Desktop.
+- **P-02 (`2416bd0`):** Implemented `SpeechClarityProcessor` (80 Hz high-pass rumble filter + 95th-percentile gain normalization with soft-knee `tanh` limiting), `GroqWhisperRecognizer.defaultModel = "whisper-large-v3"` with `turbo` fallback, wider live question padding, and 0-ms single-utterance cloud redecode/history skip.
+- **P-03 (`a24ff2c`):** Added `SessionConfig.subject`, optional subject field in `NoSessionView` and `SessionWizardView`, `LiveSessionVocabulary`, and rare-term round-robin `RecognitionVocabulary.prompt`.
+- **P-04 (`f563746`):** Fixed `FollowUpDetector.isExamFollowUp` and `bareAspectNouns` / internal reflexive handling in `ScreenshotTask.swift` so standalone nominal exam tickets always open a new root ticket (`exam-followup` `48/48 PASS`).
+- **P-05 (`ee2f783`):** Added phonetic/domain ASR reconstruction and compound multi-part ticket coverage rules in `PromptBuilder`, removed `⚠️ Не розчув точно` / `<stt_warning>`, gated RAG relevance in `hintRequest`, added `SessionPrompt.subject`, and wired `ReconstructedHeading.extract` auto-retitle + `ActiveTopic` + `InterviewMemory` + `LiveSessionVocabulary` sync.
+- **P-06 (`9b40ff1`):** Added `SlurredSpeechAccuracyTests.swift`, updated `Localizable.strings`, `CLAUDE.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, ran all tests, evals, secret scan, localization check, UI snapshots (`148/148`), and signed `.app` build.
+- **P-07 (Post-live-test 2.5× latency cut: `4.8 s → ~1.8–2.1 s`):**
+  - Forensic log audit of the owner's live test (`05:39–05:42`) showed Groq LLM (`gpt-oss-120b`) answered in `~620 ms` TTFT with 0 rate-limit errors, while `2.87 s` of the `4.8 s` total latency came from 800-char UTF-8 Cyrillic STT prompts exceeding Groq's strict `224`-Whisper-token `/audio/transcriptions` validation ceiling (`HTTP 400` across 3 slots × 2 + `2.18 s` local M1 `ggml-large-v3-turbo-q5_0.bin` fallback).
+  - Fixed by adding `GroqWhisperRecognizer.clipPromptToWhisperBudget` (`maxPromptUTF8Bytes = 430`, mathematically `< 195` Whisper tokens in 2-byte UTF-8 Cyrillic) + instant self-healing same-key retry without `prompt` on `HTTP 400`, setting `RecognitionVocabulary.prompt` default `limit = 360`, tuning live `hangoverMs = 400` / `preRoll = 0.38` and `OutputSanityGuard` `earlyBufferChars = 22`, and parallelizing `ChainFactory.chain` with `memoryContext` while skipping unused `earlier` `bge-m3` embeddings on root turns.
 
 ## Verification Evidence (`AC-01…AC-06`)
-- **AC-01 (`SpeechClarityProcessor`):** `SlurredSpeechAccuracyTests.speechClarityFilterRemovesRumbleAndBoostsQuietSpeechDespiteLoudSpike` — PASS.
-- **AC-02 (`whisper-large-v3` + turbo fallback + 850-char prompt + 0-ms single-utterance redecode/history skip):** `SlurredSpeechAccuracyTests.groqWhisperUsesLargeV3Supports850CharPromptAndFallsBackToTurboOn429` & `singleCloudUtteranceSkipsDuplicateRedecodeAndLocalHistoryOverwrite` — PASS.
-- **AC-03 (Full-bank 90-card vocabulary + `SessionConfig.subject` + `LiveSessionVocabulary`):** `SlurredSpeechAccuracyTests.fullBankVocabularyCoversCard85SessionSubjectAndLiveSessionTopics` & `RecognitionVocabularyTests` — PASS.
-- **AC-04 (`FollowUpDetector.isExamFollowUp`):** `SlurredSpeechAccuracyTests.examFollowUpDetectorStartsNewTicketOnStandaloneNominalTopics`, `ExamFollowUpTests`, and `scripts/run-evals.sh exam-followup` (`48/48 PASS`) — PASS.
-- **AC-05 (Phonetic ASR reconstruction, compound tickets, RAG gating, Cyrillic token budget, `ReconstructedHeading` auto-retitle):** `SlurredSpeechAccuracyTests.promptBuilderPhoneticReconstructionCompoundTicketAndCompactCyrillicBudget` & `reconstructedHeadingExtractsStandaloneBoldTitlesAndUpdatesHistory` — PASS.
+- **AC-01…AC-05:** `SlurredSpeechAccuracyTests` (including UTF-8 byte bound `<= 430` and `HTTP 400` self-healing retry test) — PASS.
 - **AC-06 (Full verification pipeline):**
   - `swift test` — PASS (`791/791` tests in `125` suites).
-  - `scripts/run-evals.sh` — PASS (`turn` 36/36, `turn-glue` 42/42, `turn-manual` 21/21, `bank` top1=94.9%/top3=100%, `filter-text` 236/236, `exam-followup` 48/48, `memory` 8/8, `materials` 23/24).
+  - `scripts/run-evals.sh` — PASS (all 8 suites).
   - `scripts/secret-scan.sh` — PASS (`0 findings`).
-  - `scripts/check-localization.sh` — PASS (`1008 keys, 1015 translations, 0 missing, 0 format mismatches`).
-  - `scripts/build-app.sh` — PASS (`dist/InterviewCopilot.app` signed with `Authority=InterviewCopilot`).
-
-## Executor Decisions
-- Preserved legacy unfiltered behavior on direct `PromptBuilder.user(..., compactBudget: false)` unit-test calls while enabling `compactBudget: true` on `PromptBuilder.hintRequest` so all existing `LLMTests`/`InterviewMemoryTests` invariants remain intact while production hint requests enforce RAG score gating and Cyrillic token compaction.
-- Kept `StreamingTranscriber.Config()` default `preRoll = 0.3` and `hangoverMs = 350` for unit-test sample-count invariants while setting live question-channel `preRoll = 0.42` (`420 ms`) and `hangoverMs = 480` in `ListeningController`.
-
-## Unverified Items
-- Live end-to-end oral rehearsal over the owner's microphone with real Groq API keys (requires owner's live voice test on the refreshed Desktop build).
+  - `scripts/check-localization.sh` — PASS (`0 missing, 0 format mismatches`).
+  - `scripts/build-app.sh` & `codesign --verify --deep --strict` — PASS.

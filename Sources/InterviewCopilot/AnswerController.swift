@@ -28,9 +28,10 @@ final class AnswerController {
 
     /// Контекст истории для вопроса — в фоне (эмбеддинги), без главного потока. `turnID` — обмен текущего хода,
     /// он в историю не входит (у опережающего запроса хода ещё нет — и обмена в памяти тоже).
-    private func memoryContext(for question: String, turnID: Int? = nil) async -> MemoryContext {
+    private func memoryContext(for question: String, turnID: Int? = nil, needsEarlier: Bool = true) async -> MemoryContext {
         guard let memory else { return MemoryContext() }
-        let embed = self.embed()
+        // На обычном новом вопросе без отсылки к прошлому (`compactBudget` не включает `<earlier_in_interview>`) пропускаем лишний прогон bge-m3 (~150 мс).
+        let embed = (needsEarlier || ReferenceDetector.isBackReference(question)) ? self.embed() : nil
         return await Task.detached(priority: .userInitiated) { memory.context(for: question, turnID: turnID, embed: embed) }.value
     }
     /// Учёт токенов и запросов (P-10).
@@ -415,11 +416,14 @@ final class AnswerController {
             let expectedLang = PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: turn.text)
             generation = Task { [weak self] in
                 guard let self, self.activeGenerationID == genID else { return }
-                // История интервью (COPILOT-06) и ключи — не на главном потоке.
-                let memory = await self.memoryContext(for: turn.text, turnID: turn.id)
+                // История интервью и сборка цепочки ключей из Keychain выполняются параллельно (экономит ~60–180 мс до старта запроса).
+                async let memoryTask = self.memoryContext(for: turn.text, turnID: turn.id, needsEarlier: isFollowUp)
+                async let chainTask = Task.detached(priority: .userInitiated) {
+                    ChainFactory.chain(settings: settings, secrets: secrets, providers: providers)
+                }.value
+                let (memory, chain) = await (memoryTask, chainTask)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
                                                materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
-                let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
                               label: label, genID: genID, expectedLanguage: expectedLang) { [weak self] answer in

@@ -488,16 +488,16 @@ final class ListeningController {
         return speechGate == nil ? "Загружаю Silero…" : "Silero загружена"
     }
 
-    /// Порог громкости и расширенный захват хвоста фразы (hangoverMs = 480 мс, COPILOT-28 R-01), чтобы не срезались безударные окончания слов.
+    /// Порог громкости и сбалансированный захват хвоста фразы (hangoverMs = 400 мс), чтобы не срезать окончания и не добавлять лишнюю паузу.
     private static let liveCallVAD: EnergyVAD.Config = {
         var c = StreamingTranscriber.Config().vad
-        c.hangoverMs = 480
+        c.hangoverMs = 400
         return c
     }()
 
     private static let liveMicrophoneVAD: EnergyVAD.Config = {
         var c = StreamingTranscriber.microphoneVAD
-        c.hangoverMs = 480
+        c.hangoverMs = 400
         return c
     }()
 
@@ -1131,7 +1131,7 @@ final class ListeningController {
         case .success(let engine):
             var config = StreamingTranscriber.Config()
             config.finalReducedContext = reducedContext
-            config.preRoll = 0.42
+            config.preRoll = 0.38
             config.vad = source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD
             let deliveryEpoch = self.deliveryEpoch
             let secrets = model.secrets

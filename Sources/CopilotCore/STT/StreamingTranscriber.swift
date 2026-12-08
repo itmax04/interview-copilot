@@ -234,7 +234,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // Предыдущие реплики в подсказку не добавляются: на сжатом звуке whisper начинал их повторять (замер P-12).
         _ = recent
         let joined = parts.joined(separator: " ")
-        return joined.isEmpty ? nil : String(joined.prefix(850))
+        return joined.isEmpty ? nil : GroqWhisperRecognizer.clipPromptToWhisperBudget(joined)
     }
 
     public func setLanguage(_ code: String?) {

@@ -256,7 +256,7 @@ public enum RecognitionVocabulary {
                               sessionSubject: String = "",
                               recentTopics: [String] = [],
                               language: String,
-                              limit: Int = 800) -> String {
+                              limit: Int = 360) -> String {
         func lang(_ q: String) -> String {
             if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
             if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }

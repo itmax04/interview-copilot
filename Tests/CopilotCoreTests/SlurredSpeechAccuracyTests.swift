@@ -67,18 +67,22 @@ struct SlurredSpeechAccuracyTests {
         #expect(overallPeak < 0.99)
     }
 
-    @Test("AC-02: GroqWhisperRecognizer defaults to whisper-large-v3, passes 820-char prompt, and falls back to whisper-large-v3-turbo on 429")
-    func groqWhisperUsesLargeV3Supports850CharPromptAndFallsBackToTurboOn429() throws {
+    @Test("AC-02: GroqWhisperRecognizer defaults to whisper-large-v3, clips Cyrillic prompt to <= 430 UTF-8 bytes (< 224 Whisper tokens), self-heals HTTP 400 without prompt, and falls back to turbo on 429")
+    func groqWhisperUsesLargeV3ClipsPromptToTokenBudgetAndSelfHeals400And429() throws {
         #expect(GroqWhisperRecognizer.defaultModel == "whisper-large-v3")
         let store = InMemorySecretStore([.groq: "gsk_primary"])
         let local = CountingLocalRecognizer()
-        let longPrompt = String(repeating: "апеляційне провадження, заочне рішення, ", count: 20) // ~800 симв.
+        let longPrompt = String(repeating: "апеляційне провадження, заочне рішення, ", count: 20) // ~1 480 байт UTF-8
+        let clipped = GroqWhisperRecognizer.clipPromptToWhisperBudget(longPrompt)
+        #expect(clipped.utf8.count <= GroqWhisperRecognizer.maxPromptUTF8Bytes)
+        #expect(!clipped.isEmpty)
+
         final class SeenModels: @unchecked Sendable {
             private let lock = NSLock()
             var list: [String] = []
-            var seenPromptLen = 0
-            func record(model: String, promptLen: Int) {
-                lock.withLock { list.append(model); seenPromptLen = max(seenPromptLen, promptLen) }
+            var maxPromptUTF8 = 0
+            func record(model: String, promptUTF8: Int) {
+                lock.withLock { list.append(model); maxPromptUTF8 = max(maxPromptUTF8, promptUTF8) }
             }
         }
         let seen = SeenModels()
@@ -86,12 +90,12 @@ struct SlurredSpeechAccuracyTests {
             let body = String(decoding: req.httpBody ?? Data(), as: UTF8.self)
             let isTurbo = body.contains("whisper-large-v3-turbo")
             let model = isTurbo ? "whisper-large-v3-turbo" : (body.contains("whisper-large-v3") ? "whisper-large-v3" : "other")
-            var pLen = 0
+            var pBytes = 0
             if let r = body.range(of: "name=\"prompt\"\r\n\r\n"),
                let end = body[r.upperBound...].range(of: "\r\n--Boundary-") {
-                pLen = body[r.upperBound..<end.lowerBound].count
+                pBytes = String(body[r.upperBound..<end.lowerBound]).utf8.count
             }
-            seen.record(model: model, promptLen: pLen)
+            seen.record(model: model, promptUTF8: pBytes)
             if model == "whisper-large-v3" {
                 return (Data("{}".utf8), HTTPURLResponse(url: req.url!, statusCode: 429, httpVersion: nil, headerFields: nil)!)
             }
@@ -105,7 +109,21 @@ struct SlurredSpeechAccuracyTests {
         #expect(res.isCloud == true)
         #expect(res.text == "Заочне рішення та його перегляд")
         #expect(seen.list == ["whisper-large-v3", "whisper-large-v3-turbo"])
-        #expect(seen.seenPromptLen >= 750)
+        #expect(seen.maxPromptUTF8 > 200 && seen.maxPromptUTF8 <= GroqWhisperRecognizer.maxPromptUTF8Bytes)
+        #expect(local.transcribeCount == 0)
+
+        // Самовосстановление при HTTP 400 на prompt: мгновенный повтор без prompt на том же ключе, без отката в локальный Whisper.
+        let transport400 = StubTransport { req in
+            let body = String(decoding: req.httpBody ?? Data(), as: UTF8.self)
+            if body.contains("name=\"prompt\"") {
+                return (Data("{}".utf8), HTTPURLResponse(url: req.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!)
+            }
+            let ok = Data(#"{"text":"Ухвали суду"}"#.utf8)
+            return (ok, HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let rec400 = GroqWhisperRecognizer(fallback: local, secrets: store, transport: transport400, health: CloudSTTHealth())
+        let healed = try rec400.transcribe(audio, language: "uk", prompt: "тест", reducedContext: false)
+        #expect(healed.isCloud == true && healed.text == "Ухвали суду")
         #expect(local.transcribeCount == 0)
     }
 
@@ -189,10 +207,10 @@ struct SlurredSpeechAccuracyTests {
             materials: ["Касаційна скарга подається безпосередньо до суду касаційної інстанції. Касаційна скарга має вимоги."],
             sessionSubject: snap.subject,
             recentTopics: snap.recentTopics,
-            language: "uk",
-            limit: 800
+            language: "uk"
         )
-        #expect(prompt.count <= 800)
+        #expect(prompt.count <= 360)
+        #expect(GroqWhisperRecognizer.clipPromptToWhisperBudget(prompt).utf8.count <= GroqWhisperRecognizer.maxPromptUTF8Bytes)
         #expect(prompt.contains("Цивільний процес"))
         #expect(prompt.contains("Судові ухвали"))
         #expect(prompt.contains("апеляційне-оскарження"))

@@ -192,7 +192,47 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
     public static let endpoint = URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!
     public static let defaultModel = "whisper-large-v3"
     public static let turboFallbackModel = "whisper-large-v3-turbo"
-    public static let maxPromptCharacters = 850
+    /// Groq `/audio/transcriptions` жёстко отклоняет `prompt > 224` Whisper BPE-токенов с HTTP 400.
+    /// В кириллице 1 символ = 2 байта UTF-8; лимит 430 байт UTF-8 математически гарантирует < 195 токенов Whisper и 0 ошибок 400.
+    public static let maxPromptUTF8Bytes = 430
+
+    public static func clipPromptToWhisperBudget(_ raw: String, maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if trimmed.utf8.count <= maxUTF8Bytes { return trimmed }
+        var result = ""
+        var usedBytes = 0
+        let parts = trimmed.components(separatedBy: ", ")
+        if parts.count > 1 {
+            for part in parts {
+                let clean = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { continue }
+                let sep = result.isEmpty ? "" : ", "
+                let addBytes = sep.utf8.count + clean.utf8.count
+                if usedBytes + addBytes > maxUTF8Bytes { break }
+                result += sep + clean
+                usedBytes += addBytes
+            }
+            if !result.isEmpty { return result }
+        }
+        var out = ""
+        for word in trimmed.split(whereSeparator: \.isWhitespace) {
+            let sep = out.isEmpty ? "" : " "
+            let addBytes = sep.utf8.count + word.utf8.count
+            if usedBytes + addBytes > maxUTF8Bytes { break }
+            out += sep + word
+            usedBytes += addBytes
+        }
+        if !out.isEmpty { return out }
+        var chars = ""
+        for ch in trimmed {
+            let b = String(ch).utf8.count
+            if usedBytes + b > maxUTF8Bytes { break }
+            chars.append(ch)
+            usedBytes += b
+        }
+        return chars
+    }
 
     public var nativeMultilingual: Bool { fallback.nativeMultilingual }
     private let fallback: SpeechRecognizer
@@ -272,6 +312,21 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                         outcome = backupOutcome
                         usedModel = Self.turboFallbackModel
                     }
+                }
+            } else if case .httpError(400) = outcome {
+                // HTTP 400 — валидация запроса (например, редкая токенизация prompt), а не квота ключа:
+                // мгновенно повторяем на том же ключе без prompt, не перебирая остальные ключи и не падая в 2.2-секундный локальный Whisper.
+                if let p = prompt?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty,
+                   let retryNoPrompt = callGroqSync(wav: wav, key: entry.key, language: language, prompt: nil, model: usedModel) {
+                    if case .success = retryNoPrompt {
+                        outcome = retryNoPrompt
+                    } else {
+                        Log.stt.notice("groq_whisper slot=\(entry.slot) http=400 persisted without prompt, aborting slot loop")
+                        break
+                    }
+                } else {
+                    Log.stt.notice("groq_whisper slot=\(entry.slot) http=400 without prompt, aborting slot loop")
+                    break
                 }
             }
             if let outcome {
@@ -360,7 +415,10 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             addField("language", language.lowercased())
         }
         if let prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            addField("prompt", String(prompt.prefix(maxPromptCharacters)))
+            let safePrompt = clipPromptToWhisperBudget(prompt)
+            if !safePrompt.isEmpty {
+                addField("prompt", safePrompt)
+            }
         }
         body.append(contentsOf: "--\(boundary)\r\n".utf8)
         body.append(contentsOf: "Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n".utf8)

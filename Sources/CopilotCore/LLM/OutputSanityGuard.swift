@@ -47,7 +47,7 @@ public struct OutputSanityGuard: Sendable {
 
     /// Настройка защиты по виду генерации (COPILOT-27 R-09): карточки ParakeetAI начинаются сразу с жирного заголовка темы
     /// без маркера «❓», поэтому `requireUnderstoodLine` выключен для всех видов генерации.
-    public static func config(for kind: GenerationKind, expectedLanguage: String?, earlyBufferChars: Int = 45) -> Config {
+    public static func config(for kind: GenerationKind, expectedLanguage: String?, earlyBufferChars: Int = 22) -> Config {
         Config(expectedLanguage: expectedLanguage, requireUnderstoodLine: false, earlyBufferChars: earlyBufferChars)
     }
 
