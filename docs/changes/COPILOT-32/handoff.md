@@ -46,6 +46,11 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 - Executor decisions: fail-open (answer on raw text) on any check failure, because a lost question is worse; manual
   turns skip the check; draft adopted only after a `question` verdict; pending window and budget numbers are defaults
   for H-01.
+- Term bank added before H-01 (owner: «Да, добавить», relayed by the parent session): R-17…R-20, AC-09, AC-10.
+  No owner-curated term list existed (only auto keywords from cards/materials/profile in `RecognitionVocabulary`,
+  `TermDictionary`, wizard subject), so the bank extends those sources: `terms.md` in the profile folder + a session
+  field; used by the question check (subject + terms, corrects misheard terms in `clean`); Whisper prompt unchanged
+  until the P-03 measurement shows no intrusion growth; answer generation untouched. Built in P-01b.
 - Checks: documents only — `swift build`/`swift test` NOT RUN (no code changed).
 
 ## Next

@@ -55,6 +55,33 @@ than an occasional junk line» decides every ambiguous case below.
   (`handleOwnerQuestion`), voice input, screenshots and chat bypass the check — the owner asked for an answer. Exam
   mode uses the same check; an exam ticket topic counts as `question`.
 
+### Term bank (owner decision, 2026-12-08: «Да, добавить»)
+Numbered R-17…R-20 so that R-10…R-16 keep their numbers.
+Today there is no owner-curated term list: `RecognitionVocabulary.keywords` extracts terms automatically from cards
+(`questions.yaml`), materials and profile texts; `TermDictionary` (`LanguageGate`) is built from the same texts; the
+session wizard has a free-text subject (`LiveSessionVocabulary`). The term bank **extends these sources**: no second
+vocabulary.
+- **R-17 (Profile term bank):** the profile folder gets `terms.md`: one term per line (terms, abbreviations, names;
+  optional `term — spelling variants` form). `ProfileStore` loads it into `Profile.terms`; it is the owner's data,
+  stored with the profile, never in code or Git. Profile settings let the owner edit it. The session wizard, next to
+  the subject, has a field for extra terms for this session (stored with the session config, not written back to the
+  profile). New UI strings are single Russian literals via `L(…)` with English translations.
+- **R-18 (One merged list):** `RecognitionVocabulary` gets a single term source: profile terms + session terms
+  first (owner-curated, in the owner's order), then the existing auto-extracted keywords, de-duplicated
+  case-insensitively. `TermDictionary` includes the owner terms too, so English terms from the bank pass the language
+  gate.
+- **R-19 (Use in the question check, P-01):** the check request (R-01) receives the session subject and the merged
+  list (owner terms first, capped at **80 terms / 1200 characters**). The prompt tells the model to correct a
+  misheard term in `clean` to the closest bank term when the sound and the context match (example from the
+  ParakeetAI video: «свадочинство» → «судочинство»), never to insert a term that was not said, and to treat a fragment
+  about a bank topic as `incomplete` rather than `not_question`. The raw transcript is unchanged.
+- **R-20 (Whisper prompt only after measurement):** the Whisper prompt (`RecognitionVocabulary.prompt`, limit
+  `maxPromptUTF8Bytes` = 420) stays as today until P-03. A selected part of the owner terms enters it only if
+  `copilot-eval stt-prompt` shows **no growth** of bank intrusions against the current policy and the noise bench
+  shows no growth of noise → text (terms in the prompt make Whisper «hear» them in a cough, COPILOT-31). Otherwise the
+  terms are used only by the question check, and the decision with numbers goes to the handoff.
+- Answer generation (`PromptBuilder`, materials search) is not changed by the term bank.
+
 ### Owner-sound leak in «Звонок» mode
 - **R-10 (Leak diagnosis):** the cause of the owner's cough/sniff appearing as the interviewer's question in «Звонок»
   mode is found from logs and code, not guessed: which channel produced the final (`owner_final`, call channel
@@ -95,6 +122,14 @@ than an occasional junk line» decides every ambiguous case below.
   topics) runs against live Groq for each candidate model; the handoff has, per model: real questions classified
   `question` (target **100 %**, at least ≥ 98 %), junk classified `not_question`/`incomplete`, `clean` keeping all
   terms, p50/p90 latency. Without a key the eval is NOT RUN, not invented.
+- **AC-09 (Term bank):** tests show `terms.md` loading, session terms merged after profile terms, de-duplication with
+  the auto keywords, owner terms in `TermDictionary` (R-17, R-18); a synthetic check case with a misheard term
+  (e.g. «свадочинство» with «судочинство» in the bank) gets the corrected term in the `clean` heading — unit test with
+  `MockTransport` for the request (subject and terms sent, cap respected) and an eval case in `evals/question-check/`
+  for the live model (R-19).
+- **AC-10 (No intrusion growth):** `copilot-eval stt-prompt` with owner terms in the prompt reports bank intrusions
+  ≤ the current policy; the noise bench reports noise → text ≤ baseline. If either grows, the terms stay out of the
+  Whisper prompt (R-20) — both outcomes PASS when recorded with numbers.
 - **AC-03 (UI):** pill states shown in `UISnapshots` (light/dark window, dark overlay); `scripts/check-localization.sh`
   PASS.
 - **AC-04 (Leak):** diagnosis with log/code evidence in the handoff; regression test for the found path (R-11).
