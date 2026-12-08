@@ -211,6 +211,11 @@ struct PerfectSTTClarityTests {
         #expect(GroqWhisperRecognizer.maxPromptUTF8Bytes == 420)
         #expect(clipped.utf8.count <= 420)
         #expect(clipped.hasSuffix("провадження."))
+        // Точки внутри терминов не режут предложение; «?» не получает лишнюю точку.
+        let dotted = String(repeating: "Досвід з Node.js та Swift 5.9 у продакшені? ", count: 12)
+        let cut = GroqWhisperRecognizer.clipPromptToWhisperBudget(dotted)
+        #expect(cut.contains("Node.js") && !cut.contains("Node. js") && !cut.contains("?."))
+        #expect(cut.utf8.count <= 420)
     }
 
     @Test("AC-04: verbose_json is requested and parsed (duration-weighted avg_logprob, compression, no_speech)")
@@ -280,6 +285,7 @@ struct PerfectSTTClarityTests {
         #expect(FollowUpDetector.isFollowUp("Адруга стаття"))
         #expect(FollowUpDetector.isFollowUp("А в кримінальному праві?"))
         #expect(!FollowUpDetector.isFollowUp("А у вас был опыт с Kafka?"))
+        #expect(!FollowUpDetector.isFollowUp("А в чем разница между TCP и UDP?"))
         #expect(!FollowUpDetector.isExamFollowUp("Перша стаття Конституції України"))
         #expect(!FollowUpDetector.isExamFollowUp("Треті особи в цивільному процесі"))
         #expect(!TurnDetector.isShortFollowUp("Добре"))

@@ -341,8 +341,10 @@ public enum FollowUpDetector {
             let rest = " " + restRaw + " "
             if newTopicMarkers.contains(where: { rest.contains(" " + $0) }) { return false }
             // «А у вас был опыт с Kafka?» — вопрос о кандидате, а не продолжение темы.
+            // «А в чем разница между TCP и UDP?» — новый вопрос: «а в …» — продолжение только коротким хвостом (≤ 3 слов).
             if ["а в", "а во", "а у"].contains(start),
-               [" вас ", " вам ", " вами ", " тебе ", " тебя ", " тобі "].contains(where: { rest.contains($0) }) { return false }
+               [" вас ", " вам ", " вами ", " тебе ", " тебя ", " тобі "].contains(where: { rest.contains($0) })
+                || restRaw.split(whereSeparator: { $0.isWhitespace }).count > 3 { return false }
             if bareAspectNouns.contains(start), !restRaw.isEmpty {
                 let anaphoricScan = withoutInternalReflexive(rest)
                 return anaphoricMarkers.contains { anaphoricScan.contains(" " + $0 + " ") }

@@ -274,10 +274,23 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         // COPILOT-29 R-05: связный prompt режется по границе предложения, а не посреди перечня.
         var sentenceCut = ""
         var sentenceBytes = 0
-        for sentence in trimmed.split(separator: ".", omittingEmptySubsequences: true) {
+        // Конец предложения — «.?!…» перед пробелом: «Node.js», «3.5» и «т.д.» внутри предложения не режутся.
+        var sentences: [String] = []
+        var current = ""
+        var letters = Array(trimmed)
+        letters.append(" ")
+        for i in 0..<(letters.count - 1) {
+            current.append(letters[i])
+            if ".?!…".contains(letters[i]), letters[i + 1].isWhitespace {
+                sentences.append(current)
+                current = ""
+            }
+        }
+        if !current.trimmingCharacters(in: .whitespaces).isEmpty { sentences.append(current) }
+        for sentence in sentences {
             let clean = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { continue }
-            let piece = (sentenceCut.isEmpty ? "" : " ") + clean + "."
+            let piece = (sentenceCut.isEmpty ? "" : " ") + clean + (".?!…".contains(clean.last!) ? "" : ".")
             if sentenceBytes + piece.utf8.count > maxUTF8Bytes { break }
             sentenceCut += piece
             sentenceBytes += piece.utf8.count
@@ -324,12 +337,16 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         public var avgLogprob: Double?
         public var maxCompressionRatio: Double?
         public var maxNoSpeechProb: Double?
+        /// `no_speech_prob`, взвешенный длительностью: тихий хвостовой сегмент не делает весь клип «неуверенным».
+        public var meanNoSpeechProb: Double?
 
-        public init(text: String, avgLogprob: Double? = nil, maxCompressionRatio: Double? = nil, maxNoSpeechProb: Double? = nil) {
+        public init(text: String, avgLogprob: Double? = nil, maxCompressionRatio: Double? = nil, maxNoSpeechProb: Double? = nil,
+                    meanNoSpeechProb: Double? = nil) {
             self.text = text
             self.avgLogprob = avgLogprob
             self.maxCompressionRatio = maxCompressionRatio
             self.maxNoSpeechProb = maxNoSpeechProb
+            self.meanNoSpeechProb = meanNoSpeechProb
         }
 
         /// Пороги «не уверен»: средний логарифм вероятности токена ниже −0.45, повторяющийся текст (сжатие > 2.4)
@@ -341,7 +358,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         public var isLowConfidence: Bool {
             if let lp = avgLogprob, lp < Self.lowLogprob { return true }
             if let cr = maxCompressionRatio, cr > Self.highCompression { return true }
-            if let ns = maxNoSpeechProb, ns > Self.highNoSpeech { return true }
+            if let ns = meanNoSpeechProb ?? maxNoSpeechProb, ns > Self.highNoSpeech { return true }
             return false
         }
 
@@ -355,23 +372,27 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
               let text = json["text"] as? String else { return nil }
         var result = WhisperResult(text: text)
         guard let segments = json["segments"] as? [[String: Any]], !segments.isEmpty else { return result }
-        var weighted = 0.0, totalWeight = 0.0
+        var weighted = 0.0, totalWeight = 0.0, nsWeighted = 0.0, nsWeight = 0.0
         var maxCR: Double?, maxNS: Double?
         func number(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
         for seg in segments {
+            let start = number(seg["start"]) ?? 0
+            let w = max(0.05, (number(seg["end"]) ?? start) - start)
             if let lp = number(seg["avg_logprob"]) {
-                let start = number(seg["start"]) ?? 0
-                let end = number(seg["end"]) ?? start
-                let w = max(0.05, end - start)
                 weighted += lp * w
                 totalWeight += w
             }
             if let cr = number(seg["compression_ratio"]) { maxCR = max(maxCR ?? cr, cr) }
-            if let ns = number(seg["no_speech_prob"]) { maxNS = max(maxNS ?? ns, ns) }
+            if let ns = number(seg["no_speech_prob"]) {
+                maxNS = max(maxNS ?? ns, ns)
+                nsWeighted += ns * w
+                nsWeight += w
+            }
         }
         result.avgLogprob = totalWeight > 0 ? weighted / totalWeight : nil
         result.maxCompressionRatio = maxCR
         result.maxNoSpeechProb = maxNS
+        result.meanNoSpeechProb = nsWeight > 0 ? nsWeighted / nsWeight : nil
         return result
     }
 
@@ -481,7 +502,10 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                     // COPILOT-29 R-06: страховка только для неуверенных расшифровок (avg_logprob < −0.45 и т.п.) — один повтор
                     // на том же ключе: без prompt (смещение от подсказки — главный источник галлюцинаций на бормотании), а если
                     // prompt не было — на второй модели. Берётся вариант с лучшим avg_logprob. На уверенных клипах 0 мс.
-                    if first.isLowConfidence {
+                    // Без prompt и уже на turbo после 429 повторять негде: основная модель только что ответила 429.
+                    let altAvailable = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                        || usedModel == Self.defaultModel
+                    if first.isLowConfidence, altAvailable {
                         let hadPrompt = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
                         let altModel = hadPrompt ? usedModel : (usedModel == Self.defaultModel ? Self.turboFallbackModel : Self.defaultModel)
                         retryKind = hadPrompt ? "noprompt" : "altmodel"
