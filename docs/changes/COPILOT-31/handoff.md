@@ -6,7 +6,7 @@ ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from C
 
 [PR #12](https://github.com/itmax04/interview-copilot/pull/12) merged into `main` on 2026-12-08. The merge commit is `8377b09`, and the reviewed implementation commit is `c32cd51` on `feat/copilot-31-review-fixes`. `gh pr view 12` showed `MERGED`. After `git fetch origin main`, `git merge-base --is-ancestor c32cd51 origin/main` exited successfully.
 
-The Desktop app was updated from the signed `c32cd51` build. Its executable matched the release build. Strict signature verification passed after removing Finder metadata added by iCloud File Provider. iCloud may reapply that metadata.
+The Desktop app was updated from the signed `c32cd51` build. Its executable matched the release build. Strict signature verification passed after removing Finder metadata added by iCloud File Provider. iCloud may reapply that metadata. The Desktop copy was launched on 2026-12-08. Before launch, its executable matched the release build and passed `codesign --verify --deep`. The running process path confirmed it was the Desktop copy.
 
 Next, when the owner has a live retest result, compare the reported behavior against R-03 through R-06 and record any reproducible issue. The merge and Desktop update are complete.
 
