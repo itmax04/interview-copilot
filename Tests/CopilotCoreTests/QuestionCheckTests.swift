@@ -332,6 +332,139 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         g.reset()
         #expect(g.pendingText.isEmpty)
     }
+
+    // MARK: P-07 — auto-answer a stuck `incomplete` after 6 s (owner decision 2026-12-08, review #3)
+
+    private func waitingGate(_ checker: QuestionChecking, sink: Sink, sleeper: ManualSleeper) -> QuestionGate {
+        let g = QuestionGate(checker: checker, context: { QuestionCheckContext(subject: "System Design", terms: ["Saga"]) },
+                             sleep: { await sleeper.sleep($0) })
+        g.onAnswer = { sink.answered.append($0) }
+        g.onStatus = { sink.statuses.append($0) }
+        g.onNoAnswer = { sink.noAnswer += 1 }
+        return g
+    }
+
+    @Test func autoAnswerWaitIsSixSeconds() {
+        #expect(PendingQuestionText.autoAnswerAfter == 6)
+    }
+
+    @Test func incompleteThenSilenceAnswersThePendingTextOnce() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Расскажите про индексы"))
+        #expect(sink.answered.isEmpty)
+        #expect(sleeper.requested == [PendingQuestionText.autoAnswerAfter])
+        sleeper.fire()
+        await g.autoAnswerWait?.value
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].id == 1)
+        #expect(sink.answered[0].cleanQuestion == "Расскажите про индексы")
+        #expect(sink.answered[0].question == "Расскажите про индексы")
+        #expect(!sink.answered[0].isContinuation)
+        #expect(sink.statuses.last == .question)
+        #expect(g.pendingText.isEmpty)
+        // Never twice: the wait is spent, nothing else is armed.
+        sleeper.fire()
+        await g.autoAnswerWait?.value
+        #expect(sink.answered.count == 1)
+        #expect(checker.recorded.count == 1)
+    }
+
+    @Test func continuationWithinTheWaitCancelsTheAutoAnswer() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: "")),
+                                       .verdict(.init(verdict: .question, clean: "Расскажите про индексы в Postgres"))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Расскажите про"))
+        let firstWait = g.autoAnswerWait
+        await g.submit(turn(1, "Расскажите про индексы в Postgres", continuation: true, previous: "Расскажите про",
+                            newPart: "индексы в Postgres"))
+        #expect(sink.answered.count == 1)
+        sleeper.fire()
+        await firstWait?.value
+        await g.autoAnswerWait?.value
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].question == "Расскажите про индексы в Postgres")
+    }
+
+    @Test func notQuestionNeverAutoAnswers() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .notQuestion, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "ага, добре"))
+        #expect(g.autoAnswerWait == nil)
+        sleeper.fire()
+        #expect(sink.answered.isEmpty)
+        #expect(sleeper.requested.isEmpty)
+    }
+
+    @Test func resetCancelsTheAutoAnswer() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Расскажите про"))
+        let wait = g.autoAnswerWait
+        #expect(wait != nil)
+        g.reset()
+        sleeper.fire()
+        await wait?.value
+        #expect(sink.answered.isEmpty)
+    }
+
+    @Test func manualTurnCancelsTheAutoAnswer() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: ""))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Расскажите про"))
+        let wait = g.autoAnswerWait
+        var manual = turn(2, "Расскажите про индексы")
+        manual.manual = true
+        await g.submit(manual)
+        sleeper.fire()
+        await wait?.value
+        #expect(sink.answered.map(\.id) == [2])
+    }
+
+    @Test func turnArrivingRightAtTheDeadlineGivesOneAnswer() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .incomplete, clean: "")),
+                                       .verdict(.init(verdict: .question, clean: "Расскажите про индексы в Postgres"))])
+        let sink = Sink()
+        let sleeper = ManualSleeper()
+        let g = waitingGate(checker, sink: sink, sleeper: sleeper)
+        await g.submit(turn(1, "Расскажите про"))
+        let wait = g.autoAnswerWait
+        sleeper.fire()   // the deadline passes, but the main actor is still busy with the new turn
+        await g.submit(turn(1, "Расскажите про индексы в Postgres", continuation: true, previous: "Расскажите про",
+                            newPart: "индексы в Postgres"))
+        await wait?.value
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].question == "Расскажите про индексы в Postgres")
+    }
+}
+
+/// Test sleeper: every `sleep` waits until `fire()`; records the requested intervals.
+final class ManualSleeper: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var asked: [TimeInterval] = []
+    private var fired = 0
+    var requested: [TimeInterval] { lock.withLock { asked } }
+    func sleep(_ seconds: TimeInterval) async {
+        await withCheckedContinuation { c in
+            lock.withLock { asked.append(seconds); waiting.append(c) }
+        }
+    }
+    /// Resumes every sleeper waiting now.
+    func fire() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in let w = waiting; waiting = []; return w }
+        all.forEach { $0.resume() }
+    }
 }
 
 /// COPILOT-32 AC-02: the eval dataset loads and the summary counts what the handoff reports.
