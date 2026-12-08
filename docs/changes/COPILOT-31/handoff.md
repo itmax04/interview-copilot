@@ -180,6 +180,23 @@ Owner verdict: live check passed — questions recognised without errors, answer
   1–2 finals) so the quiet-short rule covers the first seconds — retest 1 utt 3 (−54.8 dBFS) and retest 3 utt 5
   (−57.2 dBFS) would both be dropped.
 
+## Retest 4 audit (PID 64153, Desktop app on `8337687`, 2026-12-08 10:35:56–10:36:33, numbers only)
+Short exam session (≈ 40 s, 10 clips): 3 finals, 2 turns, 7 filtered (5 `hallucination`, 2 `vad` quiet-short).
+- Fix 2 works: from the 2nd final on the gate has a level (`level=-32.7` after utt 5, `-38.1` after utt 8); utt 6
+  (1030 ms, −55.2) and utt 10 (970 ms, −59.3) dropped `quiet=1 keep=0` before Groq.
+- No interjection or sound tag on screen. 5 `hallucination` drops (1010–14090 ms; 4 after `groq_whisper low_confidence`);
+  the log carries no text, so which rule fired is not visible.
+- Turn 1 question is clean on screen (redecode of the joined 3522 ms audio, 6 → 4 words; bank card matched 0.776).
+- Leftovers:
+  | utt | class | audio_ms | dBFS | level | why it passed |
+  |---|---|---|---|---|---|
+  | 1 | punctuation-only final (no letters) | 852 | −57.3 | – (first clip) | `normalize` gives "" and `isLikely` returns false for an empty text; the final was emitted, joined into turn 1 (provisional 6 words), and took 8975 ms phrase_end_to_final |
+  | 8 | «attention on screen» filler (3rd time: retest 1 utt 3, retest 3 utt 5) | 2170 | −43.6 | −32.7 (10.9 dB below) | not in the phrase list, low-confidence retry `context`, too loud for quiet-short; became turn 2, hint started, then `not_a_question` |
+- Side effect: utt 8 fed the level (−32.7 → −38.1), so utt 9 (1430 ms, −57.7) was 19.6 dB below and went to Groq (then
+  dropped as `hallucination`) — accepted N2 (noise finals feed the median).
+- Candidate fixes (not done): (1) drop a final with no letter or digit (punctuation only) before emission; (2) add the
+  uk/ru «attention on screen» filler to the multi-word outro phrases (any length) — three retests, never a question.
+
 ## Checks
 - Retest 3 fixes (`8602d10` interjections, `8337687` level from the first final): new tests red before each fix
   (20 + 2 issues in `SoundTagFilterTests.hyphenatedInterjectionsAreDropped`; 5 issues in `PromptBiasPartialTests`), green
