@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-03 done; next P-04**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-05 done (R-16 kept off); next P-06**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -277,3 +277,57 @@ P-04 — window-trimming classifier (R-14, R-15; AC-06), standard: compare again
 ### Next
 P-05 — Parakeet agreement (R-16), standard: candidate rule on the bench with `--classifier on`; adopt only with no loss of
 quiet ru/uk questions. No push.
+
+## P-05 — Parakeet agreement (R-16, 2026-12-08)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-05a | `ParakeetAgreement` (pure rule: cloud final of ≥ 2 words while local hears 0 words or 1 word of ≤ 3 letters = hallucination; one-word cloud finals such as «Почему?» never checked) + `StreamingTranscriber.Config.parakeetAgreement` (default **false**): after the existing hallucination / no_speech guards, a cloud final of ≥ 2 words gets a local pass on the same (trimmed, enhanced) audio via `recognizer.transcribe(…, prompt: nil, reducedContext: true)` (= Parakeet, the partial path); disagreement → `filtered reason=disagree … local_words= cloud_words= local_ms=` + discarded audio `reason=disagree`; `agreement_ok` log otherwise; fail-open on a local error. Tests `ParakeetAgreementTests` (rule) + `ParakeetAgreementTranscriberTests` (drop, keep, off = no local pass, local final not checked, one-word final skips the pass) | `ede6a55` | `--filter ParakeetAgreement` PASS 8/8 | P-05b |
+| P-05b | `copilot-eval noise-bench --agreement off\|on`; `Outcome.discardReasons`; drop count per kind; cost of one local pass per question case (wall ms, process CPU ms) | `0e297ef` | `swift build` PASS | P-05c |
+| P-05c | Margin line: question/mix cases where local Parakeet on the case audio hears ≤ 2 words | `8202136` | bench runs below | P-05d |
+
+### AC-06 — R-16 on the bench (same build, synthetic, 38 cases, policy `current`)
+| | noise→text partial | noise→text final | glued | cloud calls on noise | lost | damaged | dropped by R-16 |
+|---|---|---|---|---|---|---|---|
+| classifier on, agreement off (P-04 numbers, re-run) | 1/12 (1) | 0/12 | 1/8 (1 word) | 3 | 0/26 | 1/26 | — |
+| classifier on, agreement on | 1/12 (1) | 0/12 | 1/8 (1 word) | 3 | 0/26 | 1/26 | **0** |
+| classifier off, agreement on (R-16 alone) | 2/12 (2) | **0/12** | 1/8 (1 word) | 14 | 0/26 | 1/26 | 2 (both breathing clips at native level, «Звук виховування.») |
+- R-16 alone catches the two noise finals the classifier also catches; on top of the classifier it drops nothing (no noise
+  final is left for it). It saves no cloud call: it runs after Groq.
+- Lost/damaged do not go up in any configuration (damaged = the same `m-uk-q3-…-under` «змагайності» as the baseline).
+- **Margin** (local Parakeet on the whole case audio; 0 words, or 1 word of ≤ 3 letters, against a cloud phrase = drop):
+  `q-ru-q2=1` and `q-ru-q2-quiet=1` («Почему?», safe: one-word cloud finals are not checked), `q-en-q1=1` («Why?», same),
+  `q-uk-q1=2`, `q-uk-q1-quiet=2` («А чому?»), `q-uk-q2=2`, `q-uk-q2-quiet=2` («Що далі?»),
+  `m-uk-q1-…-19118-A-24-after=2`, `m-ru-q2-…-19118-A-24-after-quiet=1`, and **`m-uk-q1-1-30709-A-23-before-quiet=0`** —
+  on quiet «А чому?» after breathing Parakeet hears **no word**. In the pipeline the question survived (its final segment
+  differs from the whole mix), but one VAD join of the breathing and the question, or Whisper's «А чому?» against an
+  empty Parakeet, would drop a real question.
+- **Cost**: one local pass per cloud final of ≥ 2 words, serial after Groq: wall p50 70 ms, p90 81 ms, max 87 ms; process
+  CPU p50 40 ms, p90 63 ms, ≈ 20 ms CPU per second of audio (26 phrases, 51.6 s audio; M-series Mac, bench otherwise idle;
+  ANE time is not counted as CPU). Adds that much to phrase end → final.
+
+### Decision (R-16): **not adopted — flag stays off in the app**
+- The formal bar (lost/damaged not higher) is met, but on the bench R-16 removes **nothing** the classifier leaves
+  (0 drops), adds ~70 ms to every multi-word cloud final, and its margin on quiet uk questions is zero (Parakeet hears 0
+  words on `m-uk-q1-…-before-quiet`). Owner's trade-off: losing a question is worse than an occasional junk line —
+  a rule with no measured gain and a zero margin on the weak case is not worth the risk.
+- Kept in code behind `Config.parakeetAgreement = false` (no `ListeningController` change) and in the bench
+  (`--agreement on`), so the owner's local recordings (`--local`) can re-measure it; revisit only if local noise finals
+  remain after the classifier.
+
+### Executor decisions (P-05)
+- «Short word» = at most 3 letters; «phrase» = at least 2 words (letters/digits only; punctuation ignored). One-word
+  cloud finals are never checked, which keeps «Почему?» / «Why?» safe by construction.
+- The local pass uses the partial path (`reducedContext: true` → Groq recognizer's local fallback = Parakeet in the app),
+  without a prompt, and runs only after a cloud final (a local final is never checked against itself).
+- Cost measured as a separate Parakeet pass over each question case's audio after the bench (same engine instance),
+  not inside the real-time run, so partial traffic does not blur it.
+
+### Checks (P-05)
+- `swift run -c release copilot-eval noise-bench --classifier on --agreement off|on`, `--classifier off --agreement on`:
+  PASS (exit 0), numbers above. Local part NOT RUN (no owner recordings).
+- `swift build` PASS; `swift test --no-parallel` **PASS 916 tests / 143 suites** (no flakes in this run).
+- Live call: NOT RUN (owner, H-03).
+
+### Next
+P-06 — full checks, independent review (relay-review), signed app on the Desktop, owner retest H-03. No push.
