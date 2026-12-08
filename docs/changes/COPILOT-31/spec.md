@@ -19,7 +19,7 @@ ID: COPILOT-31-spec · Status: **approved** · Date: 2026-12-08 · Intent: [inte
   far passes the partial speech check (R-05 quiet-short rule + Silero `isSpeech` when the gate is installed). Once an
   utterance has passed, later partials of it are not re-checked. Finals are unchanged by this check.
 - **R-05 (Session speech level):** each transcriber tracks the median dBFS of its last 9 emitted finals of ≥ 1 s
-  (known after 3). A clip is **quiet-short** when it is < 2400 ms and its dBFS is ≥ 20 dB below that level. Before
+  (known after 3; known from the first final since the retest 3 fix — see handoff). A clip is **quiet-short** when it is < 2400 ms and its dBFS is ≥ 20 dB below that level. Before
   the level is known nothing is quiet-short.
 - **R-06 (Noise before Groq):** with cloud STT, a quiet-short segment is dropped before recognition
   (`filtered reason=vad`); `speech_gate` adds `level=<dBFS|-> quiet=0|1`. Local STT rules are unchanged.

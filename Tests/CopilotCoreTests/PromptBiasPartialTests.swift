@@ -51,14 +51,16 @@ struct PromptBiasPartialTests {
 
     // MARK: R-05
 
-    @Test("R-05: session speech level is the median of the last 9 finals ≥ 1 s, known after 3")
+    @Test("R-05: session speech level is the median of the last 9 finals ≥ 1 s, known from the first")
     func sessionSpeechLevel() {
         let tracker = SpeechLevelTracker()
         #expect(tracker.level == nil)
-        tracker.record(dBFS: -30, durationMs: 3000)
         tracker.record(dBFS: -60, durationMs: 900)    // короче 1 с — не учитывается
-        tracker.record(dBFS: -34, durationMs: 2000)
         #expect(tracker.level == nil)
+        tracker.record(dBFS: -30, durationMs: 1000)
+        #expect(tracker.level == -30)                 // retest 3: уровень нужен с первого итога
+        tracker.record(dBFS: -34, durationMs: 2000)
+        #expect(tracker.level == -32)                 // два итога — среднее
         tracker.record(dBFS: -32, durationMs: 1500)
         #expect(tracker.level == -32)
         for _ in 0..<9 { tracker.record(dBFS: -50, durationMs: 4000) }
@@ -86,6 +88,21 @@ struct PromptBiasPartialTests {
         // Тихий настоящий вопрос (≈ −50 dBFS, ≥ 2,4 с) остаётся даже с Silero 0,16 (utt 52 был 2,37 с при −51,0).
         #expect(SileroSpeechGate.accepts((max: 0.16, speechChunks: 0), durationMs: 2500, energyDB: -51, cloudSTT: true, sessionSpeechDB: -33))
         #expect(SileroSpeechGate.accepts((max: 0.16, speechChunks: 0), durationMs: 2370, energyDB: -51, cloudSTT: true, sessionSpeechDB: -34.2))
+    }
+
+    @Test("Retest 3: a quiet short filler right after the first final is dropped before Groq")
+    func earlyQuietFillerIsDropped() {
+        // Числа аудита: первый итог ретеста 1 (−34,3 dBFS) и utt 3 (1970 мс, −54,8); ретеста 3 (−29,9) и utt 5 (1130 мс, −57,2).
+        for (first, filler) in [((db: Float(-34.3), ms: 4000), (db: Float(-54.8), ms: 1970)),
+                                ((db: Float(-29.9), ms: 3000), (db: Float(-57.2), ms: 1130))] {
+            let tracker = SpeechLevelTracker()
+            tracker.record(dBFS: first.db, durationMs: first.ms)
+            #expect(!SileroSpeechGate.accepts((max: 1, speechChunks: 5), durationMs: filler.ms, energyDB: filler.db,
+                                              cloudSTT: true, sessionSpeechDB: tracker.level))
+            // Тихий настоящий вопрос не короче 2,4 с остаётся и при уровне из одного итога.
+            #expect(SileroSpeechGate.accepts((max: 0.16, speechChunks: 0), durationMs: 2500, energyDB: -53.2,
+                                             cloudSTT: true, sessionSpeechDB: tracker.level))
+        }
     }
 
     /// Хронология живого лога PID 25477 (utt 1…52 без utt 24): F — оставленный итог, N — шум.
@@ -242,8 +259,8 @@ struct PromptBiasPartialTests {
         }
         let seen = levels.lock.withLock { levels.seen }
         #expect(seen.count == 4)
-        #expect(seen.prefix(3).allSatisfy { $0 == nil })
-        #expect(seen.last.flatMap { $0 } != nil)
+        #expect(seen.first.flatMap { $0 } == nil)
+        #expect(seen.dropFirst().allSatisfy { $0 != nil })   // уровень известен с первого итога
         #expect(t.speechLevel.level != nil)
     }
 }

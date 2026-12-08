@@ -1,11 +1,12 @@
 import Foundation
 
-/// COPILOT-31 R-05: уровень речи сессии — медиана dBFS последних 9 выданных итогов не короче 1 с (известен после 3).
+/// COPILOT-31 R-05: уровень речи сессии — медиана dBFS последних 9 выданных итогов не короче 1 с (известен с первого:
+/// retest 3 — тихий филлер 1,1–2,0 с сразу после первого итога иначе доходил до Groq и прилипал к вопросу).
 /// По нему короткий тихий шум (шмыганье, шорох) отличается от речи этого же канала: нормализованный Silero их не
 /// различает (живой тест COPILOT-30: шум до 1,00, настоящая тихая фраза 0,16).
 public final class SpeechLevelTracker: @unchecked Sendable {
     public static let window = 9
-    public static let minFinals = 3
+    public static let minFinals = 1
     public static let minDurationMs = 1000
 
     private let lock = NSLock()
@@ -21,7 +22,7 @@ public final class SpeechLevelTracker: @unchecked Sendable {
         }
     }
 
-    /// Медиана окна; nil — итогов меньше трёх.
+    /// Медиана окна; nil — ещё нет ни одного итога не короче 1 с.
     public var level: Float? {
         let values = lock.withLock { recent }
         guard values.count >= Self.minFinals else { return nil }

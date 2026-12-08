@@ -108,6 +108,16 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   the cap). Kept: a hyphenated word in a question («купівлі-продажу», «будь-ласка», «що-небудь»), an interjection
   followed by words, «Хмара-хмара» (`SoundTagFilterTests.hyphenatedInterjectionsAreDropped`). Grey partials go through
   the same `isLikely` and get the same rule.
+- **Retest 3 fix 2: the session speech level is known from the first final ≥ 1 s (`SpeechLevelTracker.minFinals` 3 → 1).**
+  Evidence: retest 1 utt 3 (1970 ms, −54.8 dBFS) and retest 3 utt 5 (1130 ms, −57.2 dBFS) were the 2nd clip of their
+  session with `level=-`; the first finals were −34.3 / −29.9 dBFS, so both are 20.5 / 27.3 dB below and now drop as
+  quiet-short before Groq (`PromptBiasPartialTests.earlyQuietFillerIsDropped`). Calibration replay (PID 25477 timeline,
+  `scratchpad/sim.py`): minimum 1, 2 or 3 finals give the same result — 0 of 27 kept finals lost, 16 of 26 noise clips
+  dropped (AC-03 test unchanged). Residual risk, accepted: while the level rests on 1–2 finals, a loud first final
+  (≥ −31.0 dBFS; 1 of 27 kept finals in the calibration, −25.3) would drop a real short final as quiet as utt 52
+  (2370 ms, −51.0) if it came next; from the 3rd final the median is as before. Thresholds (2400 ms, 20 dB, 1000 ms)
+  unchanged — no new evidence for them. Partial gating uses the same `speechLevel.level`, so it also applies from the
+  2nd utterance; `gateReceivesSessionLevel` now expects `nil` only for the first gate call.
 
 ## Retest audit (PID 43975, Desktop app on `dc4aa2b`, 2026-12-08 09:39–09:40, numbers only)
 Groq `whisper-large-v3`, cloud for every utterance; no local STT finals. Grey partials are not logged, so only finals
