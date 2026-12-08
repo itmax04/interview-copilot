@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-01 in progress (see «P-01 progress»)**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **P-03 done; next P-04**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -163,3 +163,67 @@ Expected: `mic_foreign … decision=drop_call_mode` at each cough, no `turn_end`
 ### Next
 P-03 (bench + term-prompt measurement, standard),
 which needs **H-02** (downloads/recordings approval) first. No push.
+
+## P-03 — bench and term-prompt measurement (2026-12-08)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-03a | R-12: opt-in «Сохранять и отброшенный шум (для настройки фильтра)» (`AppSettings.saveDiscardedAudio`, off by default, under «Сохранять аудио вопросов на этом Mac»). `StreamingTranscriber.setDiscardedAudioSink` gets `DiscardedAudio` (utterance, reason, samples) at `filtered reason=vad / hallucination / no_speech / empty / voice`; `reportJunkFinal` for finals dropped by the language filter (`reason=lang`). `ListeningController` saves via `QuestionAudioStore.saveDiscarded` → `<session start>-d<utt>.wav` + `DiscardedSidecar` (`kind, reason, durationSeconds, sampleRate, dBFS, sileroMax`, optional `classifierLabels` for P-04; no text) in the same folder (same retention, «Удалить сохранённое аудио», 600/700). `stt-bakeoff.py collect` skips `-d` clips | `58a3f70` | `swift build` PASS; `--filter "DiscardedAudioTests\|QuestionAudioStoreTests"` PASS 11/11; `check-localization.sh` PASS (1017 keys, 0 missing) | P-03b |
+| P-03b | R-13: `copilot-eval noise-bench` (`Sources/copilot-eval/NoiseBenchRunner.swift`, core `NoiseBench` in `Sources/CopilotCore/STT/NoiseBench.swift`), manifest `evals/noise-bench/cases.json` (38 synthetic cases), fixtures by `scripts/replay-vocal-noise.sh --fixtures` into git-ignored `evals/audio/noise-bench/`. R-20: `RecognitionVocabulary.prompt(ownerTerms:)` (default empty → prompt unchanged; the app does not pass it), `stt-prompt` policies `terms` / `terms-guarded` + `owner_intrusions`, synthetic `ownerTerms` in `evals/stt-prompt/cases.json` | `ad77b7b` | `--filter "NoiseBenchTests\|OwnerTermPromptTests\|TermBankTests"` PASS 18/18; bench and stt-prompt runs below | P-03c |
+
+### Bench method (R-13)
+- Path: `StreamingTranscriber` with a fresh `Config` (classifier draft off — default `false`), call-channel VAD (pre-roll 0.45 s,
+  hangover 460 ms), Silero `accepts(cloudSTT: true)` with session level −27 dBFS, partial check `isSpeech`; partials on
+  Parakeet (local, as in the app); finals through `GroqWhisperRecognizer` whose HTTP transport decodes the posted WAV with
+  local `ggml-large-v3-q5_0.bin` with the posted prompt and language and answers `verbose_json` (`avg_logprob` = ln of the
+  average token probability, `no_speech_prob`). Real-time 20 ms frames. Language set per case (owner setting «Авто» not
+  simulated); the language text filter and the turn detector are not in the path — a case's finals joined = the turn.
+- Fixtures: ESC-50 `1-19111-A-24`, `1-19118-A-24` (coughing), `1-1791-A-26`, `1-30039-A-26` (laughing), `1-18631-A-23`,
+  `1-30709-A-23` (breathing) from commit `33c8ce9…` (H-02); SHA256 pinned in the manifest on the first download
+  (trust-on-first-use at a pinned commit), checked on every run, downloaded into a fresh temporary folder first. `say`
+  questions: ru Milena, uk Lesya, en Samantha. ESC-50 is CC BY-NC — local use only, not in Git.
+- Metrics: noise → text = noise-only cases with a partial / a final (+ counts), glued words in mixes (words not in the
+  question), cloud calls on noise; questions lost (< 50 % reference words) / damaged (extra or missing words).
+
+### AC-05 baseline (policy `current` = today's prompt: bank + subject), synthetic, 38 cases
+`noise→text: partial 2/12 cases (2 partials), final 2/12 cases (2 finals), glued into a question 1/8 (1 words), cloud calls on noise 14 | questions: lost 0/26, damaged 1/26 | cloud calls total 40`
+- Noise finals: both breathing clips at native level → «Звук виховування.» (2 cloud calls each: low-confidence retry).
+  Coughs and laughter at both levels were discarded (each still cost 1 cloud call; −52 dBFS cough: 0).
+- Damaged: `m-uk-q3-…-under` (laughter under «Розкажіть про принцип змагальності сторін.») → «змагайності» — a misheard
+  term, counted as glued (1 word).
+- Quiet questions (−40 dBFS, incl. «Почему?», «А чому?», «Що далі?»): all kept, 0 lost.
+- Local part: **NOT RUN** — no owner recordings yet (R-12 recording just added; `--local <dir>`).
+
+### AC-10 — owner terms in the Whisper prompt (R-20)
+- `stt-prompt` (19 cases × clean/noisy, local large-v3):
+  `bank` WER 8.3 % bank_intrusions 0 owner_intrusions 0 decoy_words 0 term_hits 44/54;
+  `terms` WER 9.1 % bank_intrusions 0 **owner_intrusions 1 decoy_words 1** term_hits 42/54;
+  `terms-guarded` WER 9.5 % 0 / 0 / 0, 41/54; `guarded` 9.9 % 0/0/0 41/54; `none` 10.7 % 40/54; `context` 12.7 % 40/54.
+- Noise bench `terms`: `noise→text: partial 2/12, final 2/12 (2 finals), glued 0/8 (0 words), cloud calls on noise 14 | questions: lost 0/26, damaged 0/26 | cloud total 40` — no growth (the term fixed «змагальності»).
+- **Decision: terms stay out of the Whisper prompt** (today's prompt kept): `terms` grew owner-term intrusions 0 → 1 and
+  decoy words 0 → 1 against the current policy and had a higher WER with fewer term hits; R-20 adopts only with no
+  growth. Owner terms keep working in the question check (P-01). No app code change: the app never passes `ownerTerms`.
+
+### Executor decisions (P-03)
+- Groq is simulated by local whisper-large-v3 (same model family as Groq `whisper-large-v3`, q5_0): no key and no network
+  in this environment, and the prompt still reaches the decoder. Absolute numbers may differ from live Groq; the
+  policy comparison uses the same decoder on both sides.
+- Discarded segments keep the classifier labels field optional (`classifierLabels`), filled from P-04; the draft
+  `reason=vocal_noise` discard does not record audio yet (draft code, P-04).
+- «Junk finals» saved = finals dropped by the language filter (`reason=lang`); turns rejected by the question check
+  (`not_question`) are not recorded (their audio is the turn's, owned by the question-audio path).
+- `scripts/replay-vocal-noise.sh` now builds the bench fixtures; `--replay-test` still runs the P-04 draft
+  `VocalNoiseReplayTests` (uncommitted) with the old `question.wav` / `followup.wav` at −28 dB (needs ffmpeg).
+
+### Checks (P-03)
+- Committed tree `ad77b7b` (without the classifier draft; detached worktree): `swift build` PASS, `swift test` **PASS 893 tests / 138 suites**.
+- `scripts/check-localization.sh` PASS (1017 keys, 0 missing).
+- `swift run -c release copilot-eval noise-bench` (`--policy current`, `--policy terms`): PASS, numbers above; local part NOT RUN.
+- `swift run -c release copilot-eval stt-prompt`: PASS (exit 0), numbers above.
+- Live call with the new setting: NOT RUN (owner).
+
+### Next
+P-04 — window-trimming classifier (R-14, R-15; AC-06), standard: compare against the AC-05 baseline above
+(`copilot-eval noise-bench`, target: breathing finals 2/12 → lower, lost 0/26 stays 0). Owner action: turn on
+«Сохранять и отброшенный шум (для настройки фильтра)» on the next calls, then `copilot-eval noise-bench --local
+~/Library/Application\ Support/InterviewCopilot/question-audio` gives the local numbers. AC-02 live eval still the owner's. No push.
