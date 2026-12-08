@@ -64,7 +64,7 @@ enum NoiseBenchRunner {
 
     /// R-16 cost: one local Parakeet pass over the case audio (what the agreement check adds per cloud final of ≥ 2
     /// words): wall-clock ms and process CPU ms (all threads; the bench is idle otherwise; ANE time is not CPU).
-    static func agreementCost(_ audio: [Float], language: String, engine: any SpeechRecognizer) -> (wallMs: Double, cpuMs: Double)? {
+    static func agreementCost(_ audio: [Float], language: String, engine: any SpeechRecognizer) -> (wallMs: Double, cpuMs: Double, localWords: Int)? {
         func cpu() -> Double {
             var u = rusage()
             getrusage(RUSAGE_SELF, &u)
@@ -73,8 +73,8 @@ enum NoiseBenchRunner {
         }
         let c0 = cpu()
         let w0 = DispatchTime.now().uptimeNanoseconds
-        guard (try? engine.transcribe(audio, language: language, prompt: nil, reducedContext: true)) != nil else { return nil }
-        return (Double(DispatchTime.now().uptimeNanoseconds - w0) / 1_000_000, cpu() - c0)
+        guard let r = try? engine.transcribe(audio, language: language, prompt: nil, reducedContext: true) else { return nil }
+        return (Double(DispatchTime.now().uptimeNanoseconds - w0) / 1_000_000, cpu() - c0, ParakeetAgreement.words(r.text).count)
     }
 
     final class Events: @unchecked Sendable {

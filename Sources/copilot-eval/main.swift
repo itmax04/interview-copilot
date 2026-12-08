@@ -821,10 +821,14 @@ case "noise-bench":
             print("noise-bench: agreement dropped \(disagree.reduce(0) { $0 + $1.discardReasons.filter { $0 == "disagree" }.count }) segments in \(disagree.count) cases (noise \(noiseHit), mix/question \(disagree.count - noiseHit))"
                   + (disagree.isEmpty ? "" : ": " + disagree.map(\.caseID).joined(separator: " ")))
             // Cost of one local pass per checked final: Parakeet over each question case's audio (≈ the phrase).
+            var margin: [String] = []
             let costs: [(wallMs: Double, cpuMs: Double, seconds: Double)] = inputs.filter { $0.kind != .noise }.compactMap { input in
                 guard let c = NoiseBenchRunner.agreementCost(input.audio, language: input.language, engine: partialEngine) else { return nil }
+                if c.localWords <= 2 { margin.append("\(input.id)=\(c.localWords)") }
                 return (c.wallMs, c.cpuMs, Double(input.audio.count) / 16_000)
             }
+            // Margin: question audio where local Parakeet hears ≤ 2 words (0 or 1 short word would be dropped).
+            print("noise-bench: agreement margin (questions with ≤ 2 local words): " + (margin.isEmpty ? "none" : margin.joined(separator: " ")))
             if !costs.isEmpty {
                 let wall = costs.map { $0.wallMs }.sorted(), cpu = costs.map { $0.cpuMs }.sorted()
                 let audioS = costs.reduce(0) { $0 + $1.seconds }
