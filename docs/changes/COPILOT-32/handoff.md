@@ -403,3 +403,10 @@ llama-3.1-8b-instant` и `… --model openai/gpt-oss-20b` (выбор модел
 ### Next
 Owner H-03 retest (checklist above) on the Desktop app. Open owner items: review #3 (auto-answer a stuck `incomplete`
 after ~6 s), profile keywords sent to Groq, AC-02 Groq eval commands, optional ffmpeg. No push.
+
+### Desktop copy re-check (parent session, after `32565a9`)
+- `codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app` later reports «resource fork, Finder information, or
+  similar detritus not allowed»: iCloud File Provider re-added `com.apple.FinderInfo` / `com.apple.fileprovider.fpfs#P`
+  on the bundle and both frameworks (Desktop is iCloud-synced); `xattr -cr` does not remove them (re-applied at once).
+  Same as COPILOT-31. The Desktop executable is byte-identical to `dist/` (`cmp`), and `dist/InterviewCopilot.app`
+  passes strict verification. AC-07 stays PASS (verified right after the copy); the metadata is iCloud's, not the build's.
