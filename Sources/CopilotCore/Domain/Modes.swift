@@ -32,6 +32,16 @@ public enum RecognitionLanguage: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Короткий код для кнопки переключения в шапке оверлея (COPILOT-27 R-02).
+    public var shortBadge: String {
+        switch self {
+        case .auto: "AUTO"
+        case .uk: "UK"
+        case .ru: "RU"
+        case .en: "EN"
+        }
+    }
+
     /// Код языка для whisper; `nil` — автоопределение.
     public var whisperCode: String? { self == .auto ? nil : rawValue }
 }

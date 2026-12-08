@@ -22,6 +22,7 @@ enum UISnapshots {
         try? secrets.set("synthetic-key-0000", for: .groq)
         try? secrets.set("synthetic-key-0000", for: .gemini)
         try? secrets.set("synthetic-key-0001", for: .groq, slot: 2)   // второй ключ Groq — строка «Ключ 2»
+        try? secrets.setSTT("synthetic-stt-0000", for: .deepgram)
         let model = AppModel(settingsStore: SettingsStore(defaults: UserDefaults(suiteName: suite)!), secrets: secrets)
         model.settings.onboardingCompleted = true
         let listening = ListeningController(model: model)
@@ -45,6 +46,14 @@ enum UISnapshots {
                  PanelView(model: pm).background(Color(white: 0.13)))
         }
 
+        // COPILOT-26 P-06: ручной режим на узком оверлее, на английском и на светлом фоне.
+        for name in ["manual-ready", "manual-waiting", "manual-mic", "manual-notice"] {
+            guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
+            let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
+            shot("panel-\(name)-narrow", NSSize(width: 300, height: 200), dark: true, PanelView(model: pm).background(Color(white: 0.13)))
+            shot("panel-\(name)-light", NSSize(width: 420, height: 200), dark: false, PanelView(model: pm).background(Color(white: 0.9)))
+        }
+
         // Настройки — каждая вкладка.
         // P17: контейнер с разделами слева; длинная страница звука — выше.
         for t in SettingsTab.allCases {
@@ -52,6 +61,19 @@ enum UISnapshots {
             shot("settings-\(name)", NSSize(width: 1000, height: t == .audio ? 1240 : 680),
                  SettingsView(model: model, hotkeyFailures: { [:] }, tab: t))
         }
+
+        // COPILOT-26 P-07: строка «Клавиша ответа» в Settings → Hotkeys — все состояния.
+        let savedChoice = model.settings.answerKeyChoice
+        let hotkeyStates: [(String, AnswerKeyChoice, AnswerKeyMonitor.Access)] = [
+            ("right-denied", .rightOption, .denied), ("right-granted", .rightOption, .granted),
+            ("fkey", .functionKey, .unknown), ("off", .off, .unknown),
+        ]
+        for (name, choice, access) in hotkeyStates {
+            model.settings.answerKeyChoice = choice
+            shot("settings-hotkeys-\(name)", NSSize(width: 640, height: 420),
+                 HotkeysSettingsView(model: model, accessOverride: access, failures: { [:] }).background(IC.background))
+        }
+        model.settings.answerKeyChoice = savedChoice
 
         // Окно «Профиль» — каждая вкладка.
         let preparer = QuestionPreparer(bank: bank, model: model)
@@ -146,6 +168,14 @@ enum UISnapshots {
         // COPILOT-10: английский интерфейс (перевод — из en.lproj пакета или папки Resources проекта).
         L10n.loadTable(fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(.en)
+        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice", "manual-empty", "manual-not-question"] {
+            guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
+            let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
+            if name == "manual-notice" { pm.answerNotice = L("Нет нового текста от собеседника") }
+            shot("panel-\(name)-en", NSSize(width: 420, height: 200), dark: true, PanelView(model: pm).background(Color(white: 0.13)))
+        }
+        UILanguage.shared.apply(.ru)
+        UILanguage.shared.apply(.en)
         ws.recognitionStatus = L("Распознавание: %@", "Parakeet v3")
         for (name, section) in [("today", WorkspaceSection.today), ("sessions", .sessions), ("profiles", .profiles), ("mock", .mock)] {
             ws.section = section
@@ -161,6 +191,9 @@ enum UISnapshots {
             if step == .check { wizard.preflight = Preflight.evaluate(samplePreflight()) }
             shot("en-wizard-\(step.rawValue + 1)", NSSize(width: 900, height: 640), SessionWizardView(state: wizard).localizedRoot())
         }
+        model.settings.answerKeyChoice = .rightOption
+        shot("en-settings-hotkeys-right-denied", NSSize(width: 640, height: 420),
+             HotkeysSettingsView(model: model, accessOverride: .denied, failures: { [:] }).background(IC.background))
         for (name, preview, record) in carryoverStates(mock) where ["idle", "proposals"].contains(name) {
             shot("en-carryover-\(name)", NSSize(width: 950, height: name == "proposals" ? 1900 : 1020), SessionDetail(
                 session: record, reviews: nil, carryoverPreview: CarryoverPreview(profiles: profiles, blocked: preview.blocked, running: preview.running),
@@ -421,7 +454,7 @@ enum UISnapshots {
         }
         func session(_ m: PanelModel) {
             listening(m); m.state = .listening; m.sessionActive = true; m.sessionTimer = "12:40"
-            m.micLevel = -32; m.callLevel = -24
+            m.micLevel = -32; m.callLevel = -24; m.activeSTTBadge = "Deepgram"
         }
         @discardableResult
         func answer(_ m: PanelModel, _ q: String, _ text: String, source: String, latency: Double) -> (entry: Int, version: Int) {
@@ -567,6 +600,52 @@ enum UISnapshots {
             ("private", { m in session(m); m.hiddenFromCapture = true; m.visibilityResult = "Не видно в захвате экрана · 24.10.2026, macOS 15.6" }),
             ("error", { $0.state = .error("Захват звука остановлен macOS. Пауза → Продолжить, чтобы включить снова.") }),
             ("paused", { $0.state = .paused; $0.sourceName = "Google Chrome" }),
+            // COPILOT-26 P-06: «Ответить» (ручной режим), «Слышу», notice, ожидание конца фразы, недоступность, mock.
+            ("manual-ready", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerKeyLabel = "⌥"
+            }),
+            ("manual-heard", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false
+                m.heardText = "…и как вы тогда делили модули приложения между командами, чтобы не мешать друг другу при релизах?"
+            }),
+            ("manual-heard-long", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false
+                m.heardText = "…расскажите пожалуйста подробно про архитектуру платёжного модуля и как вы организовали тестирование сетевого слоя на практике"
+            }),
+            ("manual-waiting", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerWaiting = true
+                m.heardText = "…как вы делили модули приложения между командами"
+            }),
+            ("manual-notice", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerNotice = "Нет нового текста от собеседника"
+            }),
+            ("manual-paused", { m in
+                session(m); m.state = .paused; m.pauseAvailable = true; m.autoGenerate = false; m.heardText = "не должна показываться"
+            }),
+            ("manual-voice", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.voiceRecording = true
+            }),
+            ("manual-fkey", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerKeyLabel = "F5"
+            }),
+            ("manual-mic", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.ownerMicAvailable = true; m.strongModelAvailable = true
+                m.heardText = "Какой у вас опыт со SwiftUI?"
+            }),
+            // COPILOT-26 P-07: тексты с названием клавиши — пустая лента и плашка «Не вопрос».
+            ("manual-empty", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.lines = []; m.partial = nil; m.answerKeyName = "⌥ справа"
+            }),
+            ("manual-empty-fkey", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.lines = []; m.partial = nil
+                m.answerKeyLabel = "F5"; m.answerKeyName = "F5"
+            }),
+            ("manual-not-question", { m in
+                session(m); m.pauseAvailable = true; m.autoGenerate = false; m.detection = .notQuestion; m.answerKeyName = "⌥ справа"
+            }),
+            ("manual-collapsed", { m in session(m); m.pauseAvailable = true; m.autoGenerate = false; m.collapsed = true }),
+            ("auto-ready", { m in session(m); m.pauseAvailable = true; m.autoGenerate = true; m.heardText = "не должна показываться" }),
+            ("mock-no-button", { m in session(m); m.pauseAvailable = true; m.autoGenerate = false; m.answerButtonHidden = true }),
             ("pause-button", { m in
                 session(m); m.pauseAvailable = true
                 answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)

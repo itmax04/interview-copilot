@@ -28,9 +28,10 @@ final class AnswerController {
 
     /// Контекст истории для вопроса — в фоне (эмбеддинги), без главного потока. `turnID` — обмен текущего хода,
     /// он в историю не входит (у опережающего запроса хода ещё нет — и обмена в памяти тоже).
-    private func memoryContext(for question: String, turnID: Int? = nil) async -> MemoryContext {
+    private func memoryContext(for question: String, turnID: Int? = nil, needsEarlier: Bool = true) async -> MemoryContext {
         guard let memory else { return MemoryContext() }
-        let embed = self.embed()
+        // На обычном новом вопросе без отсылки к прошлому (`compactBudget` не включает `<earlier_in_interview>`) пропускаем лишний прогон bge-m3 (~150 мс).
+        let embed = (needsEarlier || ReferenceDetector.isBackReference(question)) ? self.embed() : nil
         return await Task.detached(priority: .userInitiated) { memory.context(for: question, turnID: turnID, embed: embed) }.value
     }
     /// Учёт токенов и запросов (P-10).
@@ -46,6 +47,8 @@ final class AnswerController {
     var onGlueRestored: ((Turn, String) -> Void)?
     /// COPILOT-22 R-13: действие владельца (уточнение, «Повторить», сильная модель, скриншот, голос) заканчивает склейку.
     var onEndGlue: (() -> Void)?
+    /// COPILOT-28 R-07: чисто восстановленный заголовок темы из первой жирной строки ответа: (сырой вопрос STT, чистый заголовок).
+    var onTopicReconstructed: ((String, String) -> Void)?
     /// Настройки текущей сессии из мастера (COPILOT-09): тип звонка, вакансия, указания, первая модель.
     var session: () -> SessionConfig? = { nil }
 
@@ -64,6 +67,9 @@ final class AnswerController {
     private var isExamCall: Bool { session()?.type == .exam }
     /// Активная тема/билет текущего диалога (E-02): сохраняется через всю цепочку доп. вопросов и перебиваний.
     private var activeTopic: ActiveTopic?
+    /// COPILOT-29 R-08: тема до последнего нового вопроса — короткий вопрос («Адруга?»), который детектор не признал
+    /// уточнением, всё равно получает её как <active_topic>.
+    private var previousTopic: ActiveTopic?
     /// Время последнего вопроса и счётчик синтетических turnID для повтора голосом владельца.
     private var lastQuestionAt: Date?
     private var nextOwnerTurnID = -1000
@@ -75,7 +81,7 @@ final class AnswerController {
     private var sessionPrompt: SessionPrompt? {
         let d = model.settings.answerStyle
         guard let c = session() else { return d == .standard ? nil : SessionPrompt(style: d) }
-        return SessionPrompt(type: c.type, instructions: c.instructions, style: c.effectiveStyle(default: d))
+        return SessionPrompt(type: c.type, instructions: c.instructions, subject: c.subject, style: c.effectiveStyle(default: d))
     }
 
     /// Профиль в промпте: обычный звонок и экзамен — только инструкции профиля (без резюме/легенд работодателей,
@@ -211,6 +217,7 @@ final class AnswerController {
             if isFollowUp {
                 activeTopic?.followUpDepth += 1
             } else {
+                if let old = activeTopic { previousTopic = old }
                 activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry,
                                           rootQuestion: turn.text)
             }
@@ -296,6 +303,7 @@ final class AnswerController {
             if isFollowUp {
                 activeTopic?.followUpDepth += 1
             } else {
+                if let old = activeTopic { previousTopic = old }
                 activeTopic = ActiveTopic(rootExchangeID: memory?.currentExchangeID, rootEntryID: ids.entry, rootQuestion: question)
             }
             answerNormally(turn, slot: Slot(entry: ids.entry, version: ids.version), genID: genID,
@@ -413,11 +421,14 @@ final class AnswerController {
             let expectedLang = PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: turn.text)
             generation = Task { [weak self] in
                 guard let self, self.activeGenerationID == genID else { return }
-                // История интервью (COPILOT-06) и ключи — не на главном потоке.
-                let memory = await self.memoryContext(for: turn.text, turnID: turn.id)
+                // История интервью и сборка цепочки ключей из Keychain выполняются параллельно (экономит ~60–180 мс до старта запроса).
+                async let memoryTask = self.memoryContext(for: turn.text, turnID: turn.id, needsEarlier: isFollowUp)
+                async let chainTask = Task.detached(priority: .userInitiated) {
+                    ChainFactory.chain(settings: settings, secrets: secrets, providers: providers)
+                }.value
+                let (memory, chain) = await (memoryTask, chainTask)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
                                                materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
-                let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
                               label: label, genID: genID, expectedLanguage: expectedLang) { [weak self] answer in
@@ -534,6 +545,26 @@ final class AnswerController {
         }
     }
 
+    /// COPILOT-28 R-07: обновляет заголовок карточки в истории, корень `activeTopic` и живой словарь сессии чистым восстановленным термином.
+    private func applyReconstructedHeading(_ heading: String, entryID: Int, rawQuestion: String) {
+        if let entry = panel.history.entry(entryID) {
+            let lastInstruction = entry.versions.last?.instruction ?? ""
+            let isPhraseClick = lastInstruction.hasPrefix("Фраза:") || lastInstruction.hasPrefix("Phrase:")
+            if !isPhraseClick {
+                if entry.rootEntryID == nil {
+                    panel.history.refineRoot(entry: entryID, question: heading)
+                    if activeTopic?.rootEntryID == entryID {
+                        activeTopic?.rootQuestion = heading
+                        activeTopic?.rootTitle = AnswerHistory.title(for: heading)
+                    }
+                } else {
+                    panel.history.retitle(entry: entryID, question: heading)
+                }
+            }
+        }
+        onTopicReconstructed?(rawQuestion, heading)
+    }
+
     /// Вывод ответа в его версию истории (S-03, S-04, R-10; COPILOT-09 R-08). `speculative` — ответ начат опережающим
     /// запросом (метрика COPILOT-04). `genID` изолирует поток от старых генераций; `sanityGuard` отсекает мусор и смесь языков.
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
@@ -548,6 +579,7 @@ final class AnswerController {
         var revealed = (sanityGuard == nil || (sanityGuard?.config.earlyBufferChars ?? 0) <= 0)
         var lastCheckedCount = 0
         var rejected = false
+        var headingApplied = false
         return { [weak self] event in
             guard let self else { return }
             if let genID, self.activeGenerationID != genID { return }
@@ -595,8 +627,14 @@ final class AnswerController {
                     if let latency { v.latency = latency }
                     v.status = .streaming
                 }
+                if !headingApplied, purpose == .hint, refine == nil,
+                   let heading = ReconstructedHeading.extract(from: shown, requireNewline: true) {
+                    headingApplied = true
+                    self.applyReconstructedHeading(heading, entryID: slot.entry, rawQuestion: turn.text)
+                }
             case .restart:
                 text = ""
+                headingApplied = false
                 revealed = (sanityGuard == nil || (sanityGuard?.config.earlyBufferChars ?? 0) <= 0)
                 lastCheckedCount = 0
                 self.panel.history.update(entry: slot.entry, version: slot.version) { $0.text = "" }
@@ -636,6 +674,11 @@ final class AnswerController {
                             if let latency { v.latency = latency }
                         }
                         v.status = .complete
+                    }
+                    if !headingApplied, purpose == .hint, refine == nil,
+                       let heading = ReconstructedHeading.extract(from: shown, requireNewline: false) {
+                        headingApplied = true
+                        self.applyReconstructedHeading(heading, entryID: slot.entry, rawQuestion: turn.text)
                     }
                     // Строка «понял вопрос» (COPILOT-15 R-10) — только для владельца на панели: в память и историю идёт ответ.
                     let answer = UnderstoodLine.answer(text)
@@ -913,6 +956,7 @@ final class AnswerController {
     func clearTask() {
         tasks.clear()
         activeTopic = nil
+        previousTopic = nil
         lastQuestionAt = nil
         onTaskChange?(nil)
     }
@@ -922,8 +966,9 @@ final class AnswerController {
         let isFollowUp = explicitFollowUp ?? FollowUpDetector.isFollowUp(question)
         let active = tasks.active()
         if active != nil, isFollowUp { tasks.touch() }
+        let contextTopic = isFollowUp ? activeTopic : (FollowUpDetector.isShortQuestion(question) ? previousTopic : nil)
         return FollowUpContext(activeTask: active?.promptSummary, isFollowUp: isFollowUp,
-                               activeTopic: isFollowUp ? activeTopic : nil,
+                               activeTopic: contextTopic,
                                transcriptUnclear: TranscriptSanityCheck.looksUnclear(question))
     }
 

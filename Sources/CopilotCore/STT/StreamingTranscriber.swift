@@ -100,7 +100,9 @@ public final class StreamingTranscriber: @unchecked Sendable {
     }
     private var redecodeCache: [(utterances: [Int], waited: Bool, result: QuestionRedecode)] = []
     /// Звук последних вопросов для фонового прохода Whisper по истории (R-07): живёт дольше `release` хода, не больше трёх.
-    private var historyAudio: [(utterances: [Int], audio: QuestionAudio)] = []
+    private var historyAudio: [(utterances: [Int], audio: QuestionAudio, isCloud: Bool)] = []
+    /// Фразы, уже распознанные облачным STT (COPILOT-28 R-03): для одиночной фразы не делаем второй холостой HTTP-вызов redecode и не перезаписываем локальным 5-битным Whisper.
+    private var cloudFinals: [(utterance: Int, transcription: Transcription)] = []
     /// Идущие повторные распознавания по списку фраз (не больше четырёх); очищается на паузе вместе с эпохой.
     private var redecodeInFlight: [(id: UUID, utterances: [Int], waits: Bool, task: Task<QuestionRedecode?, Never>)] = []
     private var historyPass: HistoryPassScheduler!
@@ -142,8 +144,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
             isBusy: { [weak self] in self?.lock.withLock { self?.utteranceStart != nil } ?? true },
             run: { [weak self] job in
                 guard let self else { return nil }
-                let language = HybridRecognizer.revisionLanguage(language: job.language, text: job.oldText)
-                return try? self.recognizer.revise(job.audio.samples, language: job.language ?? language, prompt: nil)
+                let target = job.language ?? HybridRecognizer.revisionLanguage(language: nil, text: job.oldText)
+                return try? self.recognizer.revise(job.audio.samples, language: target, prompt: self.prompt(for: target))
             },
             apply: { [weak self] job, result in
                 guard let handler = self?.lock.withLock({ self?.onHistoryText }) else { return }
@@ -157,11 +159,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
         lock.withLock { onHistoryText = handler }
     }
 
-    /// После хода: поставить проход Whisper по звуку вопроса. Нет звука или распознаватель не уточняет — ничего не делает.
+    /// После хода: поставить проход Whisper по звуку вопроса. Нет звука, фраза уже из облака или распознаватель не уточняет — ничего не делает.
     public func submitHistoryPass(utterances: [Int], turn: Int, text: String) {
-        let audio = lock.withLock { historyAudio.first { $0.utterances == utterances }?.audio }
-        guard let audio else { return }
-        let language = lock.withLock { lastLanguage }
+        let (entry, language, allCloud) = lock.withLock {
+            let hit = historyAudio.first { $0.utterances == utterances }
+            let cloud = !utterances.isEmpty && utterances.allSatisfy { u in cloudFinals.contains { $0.utterance == u } }
+            return (hit, self.language ?? self.lastLanguage, cloud)
+        }
+        guard let entry, !entry.isCloud, !allCloud else { return }
+        let audio = entry.audio
         let probe = Transcription(text: text, language: language ?? "", languageProbabilities: [:], audioSeconds: audio.seconds,
                                   elapsedMs: 0, noSpeechProbability: 0)
         guard recognizer.revisionNeeded(probe, language: language) else { return }
@@ -181,9 +187,11 @@ public final class StreamingTranscriber: @unchecked Sendable {
 
     /// Детектор для источника «Микрофон Mac» (COPILOT-05): шум комнаты у микрофона −46…−58 dBFS, голос рядом −25…−30 dBFS.
     /// Порог −62 dBFS (тихий звук Meet) открывал реплики на шуме, и Whisper превращал их в слова («Дякую!»).
+    /// COPILOT-29 R-02: −45 dBFS резал бормотание и безударные окончания (−41…−48 dBFS в комнате −70 dBFS), поэтому
+    /// абсолютный пол −55 dBFS, а над постоянным шумом комнаты порог поднимает адаптивный `noiseFloor + margin`.
     public static let microphoneVAD: EnergyVAD.Config = {
         var c = Config().vad
-        c.minSpeechDB = -45
+        c.minSpeechDB = -55
         return c
     }()
 
@@ -193,14 +201,48 @@ public final class StreamingTranscriber: @unchecked Sendable {
             vad = EnergyVAD(config: vadConfig)
             utteranceStart = nil
         }
+        // Другой источник звука — другой уровень речи (решение исполнителя COPILOT-31; пауза уровень не сбрасывает).
+        speechLevel.reset()
     }
 
     /// Проверка «в реплике есть речь» перед распознаванием итога (COPILOT-05 R-02); nil — без проверки.
     public func setSpeechGate(_ gate: (@Sendable ([Float]) -> Bool)?) {
+        guard let gate else { return setSpeechGate(withLevel: nil) }
+        setSpeechGate(withLevel: { @Sendable samples, _ in gate(samples) })
+    }
+
+    /// То же с уровнем речи сессии (COPILOT-31 R-06): второй аргумент — `speechLevel.level` (nil — ещё не известен).
+    public func setSpeechGate(withLevel gate: (@Sendable ([Float], Float?) -> Bool)?) {
         lock.withLock { speechGate = gate }
     }
 
-    private var speechGate: (@Sendable ([Float]) -> Bool)?
+    private var speechGate: (@Sendable ([Float], Float?) -> Bool)?
+
+    /// COPILOT-31 R-05: уровень речи этого канала — медиана dBFS последних выданных итогов.
+    public let speechLevel = SpeechLevelTracker()
+
+    /// COPILOT-31 R-04: проверка «это речь» для серого partial (Silero `isSpeech`); nil — только правило «тихий короткий».
+    public func setPartialSpeechCheck(_ check: (@Sendable ([Float]) -> Bool)?) {
+        lock.withLock { partialSpeechCheck = check }
+    }
+
+    private var partialSpeechCheck: (@Sendable ([Float]) -> Bool)?
+    /// Реплика, чей partial уже прошёл проверку речи: дальше её partial не проверяются.
+    private var partialPassedUtterance: Int?
+
+    /// COPILOT-31 R-04: показывать ли partial. Распознавание и определение языка уже прошли — подавляется только показ.
+    private func partialAllowed(_ u: Int, audio: [Float], text: String) -> Bool {
+        let seconds = Double(audio.count) / Double(buffer.sampleRate)
+        if HallucinationFilter.isLikely(text, audioSeconds: seconds) { return false }
+        let (passed, check) = lock.withLock { (partialPassedUtterance == u, partialSpeechCheck) }
+        if passed { return true }
+        let durationMs = Int(seconds * 1000)
+        let energy = audio.isEmpty ? -120 : EnergyVAD.rmsDB(audio[...])
+        if SpeechLevel.isQuietShort(durationMs: durationMs, energyDB: energy, sessionSpeechDB: speechLevel.level) { return false }
+        if let check, !check(audio) { return false }
+        lock.withLock { partialPassedUtterance = u }
+        return true
+    }
 
     /// Проверка голоса владельца (COPILOT-05 R-03): сходство с отпечатком и решение; nil — реплика не проверяется
     /// (короче 1 с или ошибка модели). Без проверки — nil.
@@ -228,7 +270,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // Предыдущие реплики в подсказку не добавляются: на сжатом звуке whisper начинал их повторять (замер P-12).
         _ = recent
         let joined = parts.joined(separator: " ")
-        return joined.isEmpty ? nil : String(joined.suffix(600))
+        return joined.isEmpty ? nil : GroqWhisperRecognizer.clipPromptToWhisperBudget(joined)
     }
 
     public func setLanguage(_ code: String?) {
@@ -246,7 +288,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             paused = value
             utteranceStart = nil
             vad.reset()
-            if value { epoch += 1; redecodeInFlight.removeAll() }
+            if value { epoch += 1; redecodeInFlight.removeAll(); cloudFinals.removeAll(); historyAudio.removeAll() }
             return value
         }
         if cancel {
@@ -364,6 +406,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
                 utteranceLanguage = result.language
                 utteranceLanguageConfidence = 1
             }
+            guard partialAllowed(u, audio: audio, text: result.text),
+                  lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
             onEvent(.partial(utterance: u, text: result.text))
             return
         }
@@ -398,7 +442,10 @@ public final class StreamingTranscriber: @unchecked Sendable {
             guard let r = try? recognizer.transcribe(audio, language: lang, prompt: prompt(for: lang), reducedContext: true) else { return }
             result = r
         }
-        guard lock.withLock({ u == utterance && utteranceStart != nil }), !result.text.isEmpty else { return }
+        guard lock.withLock({ u == utterance && utteranceStart != nil }), !result.text.isEmpty,
+              partialAllowed(u, audio: audio, text: result.text),
+              // Проверка речи может занять время: реплика могла закрыться, пока она шла (review N1).
+              lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
         onEvent(.partial(utterance: u, text: result.text))
     }
 
@@ -457,6 +504,21 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // после результата: прогон забрал звук при старте. Общий `Task` не наследует отмену ожидающего.
         // COPILOT-17 R-07: ожидание Whisper только у хода (`release`); черновик его не ждёт и не отравляет кэш — запись без
         // ожидания не годится ходу, который ждёт, а запись с ожиданием годится всем.
+        if utterances.count == 1, let single = utterances.first,
+           let cloud = lock.withLock({ cloudFinals.last(where: { $0.utterance == single })?.transcription }) {
+            let trimmed = cloud.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                if release, turn >= 0 {
+                    let sink = lock.withLock { questionAudioSink }
+                    if let sink, let audio = questionRanges.audio(for: utterances, ring: buffer) {
+                        sink(audio, turn, Int(cloud.elapsedMs), cloud.language)
+                    }
+                }
+                if release { questionRanges.release(utterances: utterances) }
+                return QuestionRedecode(text: trimmed, language: cloud.language, source: .joined,
+                                        audioMs: Int(cloud.audioSeconds * 1000), decodeMs: 0, isCloud: true)
+            }
+        }
         let waits = release && redecoder.waitsForWhisper
         let work: Task<QuestionRedecode?, Never> = lock.withLock {
             if let hit = redecodeCache.first(where: { $0.utterances == utterances && ($0.waited || !waits) })?.result { return Task { hit } }
@@ -477,8 +539,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
             return task
         }
         let result = await work.value
+        if let result, result.isCloud {
+            lock.withLock {
+                if let idx = historyAudio.lastIndex(where: { $0.utterances == utterances }) {
+                    historyAudio[idx].isCloud = true
+                }
+            }
+        }
         if release, turn >= 0, let result {
-            let (audio, sink) = lock.withLock { (historyAudio.last { $0.0 == utterances }?.1, questionAudioSink) }
+            let (audio, sink) = lock.withLock { (historyAudio.last { $0.utterances == utterances }?.audio, questionAudioSink) }
             if let audio, let sink { sink(audio, turn, result.decodeMs, result.language) }
         }
         if release { questionRanges.release(utterances: utterances) }
@@ -490,12 +559,15 @@ public final class StreamingTranscriber: @unchecked Sendable {
             Log.metrics.notice("redecode_failed turn=\(turn) reason=no_audio")
             return nil
         }
-        lock.withLock {
-            historyAudio.append((utterances, audio))
+        let (explicit, last) = lock.withLock { () -> (String?, String?) in
+            historyAudio.append((utterances, audio, false))
             if historyAudio.count > 3 { historyAudio.removeFirst() }
+            return (self.language, self.lastLanguage)
         }
-        let language = recognizer.nativeMultilingual ? nil : lock.withLock { lastLanguage }
-        return await redecoder.run(audio, language: language, turn: turn,
+        // COPILOT-27 R-02: явно заданный язык сессии (например, uk) сохраняется при перераспознавании всего вопроса.
+        let language = explicit ?? (recognizer.nativeMultilingual ? nil : last)
+        let promptText = prompt(for: language ?? last)
+        return await redecoder.run(audio, language: language, prompt: promptText, turn: turn,
                                    provisionalWords: provisional.split { $0.isWhitespace }.count, waits: waits, budget: budget)
     }
 
@@ -512,7 +584,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             return
         }
         // COPILOT-05 R-02: нейросетевая проверка — шум без речи не распознаётся и не становится репликой.
-        if let gate = lock.withLock({ speechGate }), !gate(audio) {
+        if let gate = lock.withLock({ speechGate }), !gate(audio, speechLevel.level) {
             Log.metrics.notice("filtered reason=vad utt=\(u) audio_ms=\(audio.count / 16)")
             discard(u, phraseEnd)
             return
@@ -536,7 +608,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             let result = try finalTranscription(audio, language: lang, epoch: scheduledEpoch)
             let seconds = Double(audio.count) / Double(buffer.sampleRate)
             // Выдумки Whisper на тишине и шуме («Дякую!», «Спасибо за просмотр») — как отброшенный шум (COPILOT-05).
-            if HallucinationFilter.isLikely(result.text, audioSeconds: seconds) {
+            if HallucinationFilter.isLikely(result.text, audioSeconds: seconds, lowConfidence: result.isLowConfidence) {
                 Log.metrics.notice("filtered reason=hallucination utt=\(u) audio_ms=\(Int(seconds * 1000))")
                 discard(u, phraseEnd)
                 return
@@ -566,6 +638,10 @@ public final class StreamingTranscriber: @unchecked Sendable {
             }
             // Тишина и шум: whisper иногда «слышит» речь там, где её нет.
             guard !result.text.isEmpty, result.noSpeechProbability < 0.8 else {
+                if !result.text.isEmpty {
+                    // COPILOT-30 R-04: облачный no_speech_prob теперь доходит сюда — видно в логе, если отбросит речь.
+                    Log.metrics.notice("filtered reason=no_speech utt=\(u) audio_ms=\(Int(seconds * 1000)) no_speech=\(result.noSpeechProbability, format: .fixed(precision: 2))")
+                }
                 // Без этого события определение хода ждало бы итог шума до следующей фразы (R-38).
                 discard(u, phraseEnd)
                 return
@@ -591,12 +667,18 @@ public final class StreamingTranscriber: @unchecked Sendable {
             lock.withLock {
                 recentFinals.append((result.language, result.text))
                 if recentFinals.count > 6 { recentFinals.removeFirst() }
+                if result.isCloud {
+                    cloudFinals.append((u, result))
+                    if cloudFinals.count > 16 { cloudFinals.removeFirst() }
+                }
             }
             let emitted = DispatchTime.now().uptimeNanoseconds
             Log.metrics.notice("transcript_final utt=\(u) lang=\(result.language, privacy: .public) audio_ms=\(Int(result.audioSeconds * 1000)) stt_ms=\(Int(result.elapsedMs)) phrase_end_to_final_ms=\(Int((emitted - phraseEnd) / 1_000_000))")
             if let speaker { questionRanges.setRoute(utterance: u, owner: speaker.owner) }
             if let speaker { onEvent(.speaker(utterance: u, owner: speaker.owner, similarity: speaker.similarity)) }
             onEvent(.final(utterance: u, text: result.text, language: result.language, phraseEnd: phraseEnd, emittedAt: emitted))
+            // COPILOT-31 R-05: уровень речи — по звуку, который видел детектор речи (после очистки).
+            speechLevel.record(dBFS: EnergyVAD.rmsDB(audio[...]), durationMs: Int(seconds * 1000))
         } catch {
             Log.stt.error("final transcription failed: \(String(describing: error), privacy: .public)")
             discard(u, phraseEnd)

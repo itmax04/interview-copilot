@@ -15,7 +15,10 @@ public struct QuestionAudio: Sendable, Equatable {
 /// Правила R-02: диапазон от начала первой фразы хода (с pre-roll) до конца последней. Если фразы идут подряд
 /// (номера без пропусков), диапазон ≤ 30 с и ещё в кольцевом буфере — он читается из буфера целиком, со всеми
 /// паузами. Иначе (ход длиннее буфера, пропущенная или отброшенная фраза, репетиция, где часть фраз — ответы владельца)
-/// фразы склеиваются с паузами по 150 мс.
+/// фразы склеиваются с паузами по 160 мс.
+///
+/// COPILOT-29 R-04: пауза между соседними фразами длиннее `maxRingGapSeconds` (0,6 с) тоже ведёт к склейке — на секундах
+/// мёртвой тишины посреди клипа Whisper галлюцинирует и дублирует слова («Адруга Адруга стаття» после 4,2 с тишины).
 public final class QuestionAudioRange: @unchecked Sendable {
     struct Span {
         var utterance: Int
@@ -26,7 +29,8 @@ public final class QuestionAudioRange: @unchecked Sendable {
         var owner: Bool?
     }
 
-    public static let gapSeconds = 0.15
+    public static let gapSeconds = 0.16
+    public static let maxRingGapSeconds = 0.6
     public static let maxRingSeconds = 30.0
 
     private let sampleRate: Int
@@ -75,7 +79,9 @@ public final class QuestionAudioRange: @unchecked Sendable {
         let ids = picked.map(\.utterance)
         let consecutive = zip(ids, ids.dropFirst()).allSatisfy { $1 == $0 + 1 }
         let seconds = Double(last.end - first.start) / Double(sampleRate)
-        let continuous = consecutive && !filtered && picked.count == utterances.count
+        let maxGap = Int64(Self.maxRingGapSeconds * Double(sampleRate))
+        let shortGaps = zip(picked, picked.dropFirst()).allSatisfy { $1.start - $0.end <= maxGap }
+        let continuous = consecutive && !filtered && picked.count == utterances.count && shortGaps
         if continuous, seconds <= Self.maxRingSeconds, first.start >= ring.startPosition {
             let samples = ring.read(from: first.start, to: last.end)
             if !samples.isEmpty { return QuestionAudio(samples: samples, source: .ring, utterances: ids) }

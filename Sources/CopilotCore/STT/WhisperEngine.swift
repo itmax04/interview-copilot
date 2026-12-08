@@ -30,6 +30,10 @@ public struct Transcription: Sendable, Equatable {
     public var noSpeechProbability: Float
     /// Средняя вероятность текстовых токенов — уверенность модели в тексте (сравнение uk/ru).
     public var averageTokenProbability: Float = 0
+    /// Признак того, что текст получен от облачного STT (Groq / Deepgram / Speechmatics): не требует повторного redecode одиночной фразы и фонового локального Whisper.
+    public var isCloud: Bool = false
+    /// COPILOT-31: первая расшифровка Groq была неуверенной (`WhisperResult.isLowConfidence`), даже если повтор её заменил.
+    public var isLowConfidence: Bool = false
 }
 
 /// Распознавание речи — абстракция для тестов `StreamingTranscriber` без модели.
@@ -243,7 +247,8 @@ public final class WhisperEngine: SpeechRecognizer, @unchecked Sendable {
 
     /// Убирает пробелы по краям, служебные вставки вроде «[музыка]», «(applause)» и зацикленные повторы фраз.
     static func clean(_ text: String) -> String {
-        var t = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)"#, with: "", options: .regularExpression)
+        // COPILOT-30 R-01: пометки звуков — «[Music]», «(сміх)», «*сміється*», «♪ музика ♪».
+        var t = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|(?<![\p{L}\p{N}*])\*\p{L}(?:[\p{L} ]{0,30}\p{L})?\*(?![\p{L}\p{N}*])|♪[^♪]*♪|♪"#, with: "", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         t = collapseRepeats(t.trimmingCharacters(in: .whitespacesAndNewlines))
         return t.trimmingCharacters(in: .whitespacesAndNewlines)

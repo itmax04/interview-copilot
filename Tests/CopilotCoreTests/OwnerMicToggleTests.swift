@@ -98,9 +98,10 @@ struct OwnerMicToggleTests {
     @Test func hotkeyDefaults() {
         #expect(HotkeyBinding.defaults[.toggleMic]?.displayString == "⌃⌥M")
         #expect(HotkeyBinding.sessionDefaults[.toggleMic]?.displayString == "⇧⌘M")
-        #expect(HotkeyAction.allCases.last == .voiceQuestion)
-        #expect(HotkeyAction.allCases.dropLast(2).last == .toggleMic)
-        #expect(HotkeyAction.allCases.firstIndex(of: .nextAnswer) == HotkeyAction.allCases.count - 4)
+        #expect(HotkeyAction.allCases.last == .answerKey)
+        #expect(HotkeyAction.allCases.dropLast().last == .voiceQuestion)
+        #expect(HotkeyAction.allCases.dropLast(3).last == .toggleMic)
+        #expect(HotkeyAction.allCases.firstIndex(of: .nextAnswer) == HotkeyAction.allCases.count - 5)
     }
 
     @Test func speakingSignalReturnsWhenMicIsReenabledMidPhrase() {

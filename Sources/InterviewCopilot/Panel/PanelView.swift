@@ -156,7 +156,7 @@ struct PanelView: View {
         case .listening, .paused:
             TranscriptStrip(model: model)
             if !model.taskImages.isEmpty { TaskChip(model: model) }
-            DetectionChip(model: model)
+            StatusAndAutoBar(model: model)
             if model.history.current != nil { AnswerCard(model: model) }
         }
     }
@@ -237,7 +237,7 @@ private struct Toolbar: View {
                            label: "\(model.paused ? L("Продолжить") : L("Пауза")) \(model.hotkey(.togglePause))") { model.onTogglePause?() }
                     .foregroundStyle(model.paused ? AnyShapeStyle(IC.amber) : AnyShapeStyle(.foreground))
             }
-            ForEach([("doc", "Ответ", HotkeyAction.answerNow), ("crop", "Скриншот", .screenshot), ("bubble.left", "Чат", .chat)], id: \.1) { icon, title, action in
+            ForEach([("text.bubble", "Ответить", HotkeyAction.answerNow), ("crop", "Скриншот", .screenshot), ("bubble.left", "Чат", .chat)], id: \.1) { icon, title, action in
                 if action == .chat, model.ownerMicAvailable {
                     IconButton(symbol: model.ownerMicOff ? "mic.slash.fill" : "mic.fill",
                                label: "\(model.ownerMicOff ? "Микрофон выкл." : "Микрофон") \(model.hotkey(.toggleMic))") { model.onToggleOwnerMic?() }
@@ -249,14 +249,17 @@ private struct Toolbar: View {
                         .disabled(!model.allows(.voiceClarify))
                         .foregroundStyle(model.voiceClarifyArmed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
                 }
-                IconButton(symbol: icon, label: "\(title) \(model.hotkey(action))", blockedHelp: L("На паузе")) {
-                    switch action {
-                    case .answerNow: model.onAnswerNow?()
-                    case .screenshot: model.onScreenshot?()
-                    default: model.onToggleChat?()
+                if !(action == .answerNow && model.answerButtonHidden) {
+                    IconButton(symbol: icon, label: "\(title) \(action == .answerNow && model.manualAnswer ? model.answerKeyLabel : model.hotkey(action))", blockedHelp: L("На паузе")) {
+                        switch action {
+                        case .answerNow: model.onAnswerNow?()
+                        case .screenshot: model.onScreenshot?()
+                        default: model.onToggleChat?()
+                        }
                     }
+                    .disabled(action == .answerNow ? (!model.allows(.answerNow) || model.answerBlockedReason != nil) : action == .screenshot ? !model.allows(.screenshot) : false)
+                    .foregroundStyle(action == .answerNow && model.manualAnswer ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
                 }
-                .disabled(action == .answerNow ? !model.allows(.answerNow) : action == .screenshot ? !model.allows(.screenshot) : false)
             }
             if let timer = model.sessionTimer {
                 Text(timer).font(.system(size: model.fontSize - 2, weight: .medium).monospacedDigit()).lineLimit(1).fixedSize()
@@ -273,12 +276,19 @@ private struct Toolbar: View {
     }
 
     private var fullBody: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
                 if model.sessionActive {
                     LevelWave(level: model.micLevel, icon: "mic.fill", label: "Микрофон", silent: false)
-                    Rectangle().fill(ICDark.divider).frame(width: 1, height: 20)
+                    Rectangle().fill(ICDark.divider).frame(width: 1, height: 18)
                     LevelWave(level: model.callLevel, icon: "speaker.wave.2.fill", label: "Звук звонка", silent: model.callSilentSeconds != nil)
+                    Text(verbatim: model.activeSTTBadge)
+                        .font(.system(size: max(9, model.fontSize - 4), weight: .semibold))
+                        .foregroundStyle(model.activeSTTBadge == "Local" ? ICDark.secondary : IC.green)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(ICDark.raised, in: Capsule())
+                        .lineLimit(1).fixedSize()
+                        .help(L("Активный движок распознавания: %@", model.activeSTTBadge))
                 } else {
                     ICLogo(size: 22)
                     ICStatusPill(text: statusText, color: statusColor, size: max(10, model.fontSize - 3))
@@ -286,7 +296,7 @@ private struct Toolbar: View {
                 Spacer(minLength: 4)
                 if model.sessionActive, let timer = model.sessionTimer {
                     Text(timer)
-                        .font(.system(size: model.fontSize - 1, weight: .medium).monospacedDigit())
+                        .font(.system(size: model.fontSize - 2, weight: .medium).monospacedDigit())
                         .lineLimit(1).fixedSize()
                         .foregroundStyle(.white.opacity(0.85))
                         .accessibilityLabel("Время сессии \(timer)")
@@ -297,11 +307,11 @@ private struct Toolbar: View {
                 OverlayMenu(model: model)
                 if model.sessionActive {
                     Button { model.onEndSession?() } label: {
-                        HStack(spacing: 6) {
-                            Circle().fill(.white).frame(width: 9, height: 9)
+                        HStack(spacing: 5) {
+                            Circle().fill(.white).frame(width: 8, height: 8)
                             Text("Завершить").font(.system(size: model.fontSize - 2, weight: .semibold))
                         }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
                         .background(IC.red, in: RoundedRectangle(cornerRadius: 9))
                         .fixedSize()
                     }
@@ -311,7 +321,7 @@ private struct Toolbar: View {
                 }
             }
             if model.sessionActive && model.paused && !model.collapsed {
-                // COPILOT-21 R-01: строка статуса «Пауза» (в сессии пилюли статуса нет). Цвет не единственный признак — текст и кнопка «Продолжить».
+                // COPILOT-21 R-01: строка статуса «Пауза». Цвет не единственный признак — текст и кнопка «Продолжить».
                 HStack { ICStatusPill(text: "Пауза", color: IC.amber, size: max(10, model.fontSize - 3)); Spacer(minLength: 0) }
                     .accessibilityElement(children: .combine)
             }
@@ -321,11 +331,27 @@ private struct Toolbar: View {
         }
     }
 
+    /// COPILOT-26 R-09 / COPILOT-27 R-07: «Ответить» работает и в автоответе (⌘↩), и в ручном режиме (⌥ / F-клавиша).
+    @ViewBuilder private var answerButton: some View {
+        let manual = model.manualAnswer
+        let waiting = model.answerWaiting
+        let keys = manual ? model.answerKeyLabel : model.hotkey(.answerNow)
+        let blocked = model.answerBlockedReason
+        let rule = L("Ответить на всё, что собеседник сказал с прошлого ответа")
+        ICOverlayButton(title: waiting ? L("Жду конца фразы…") : L("Ответить"), icon: waiting ? "ellipsis" : "text.bubble",
+                        keys: keys, size: model.fontSize, amber: waiting, primary: manual && !waiting, waiting: waiting) { model.onAnswerNow?() }
+            .frame(minWidth: manual ? (waiting ? 180 : 110) : nil)
+            .disabled(blocked != nil || !model.allows(.answerNow))
+            .help(blocked ?? (waiting ? L("Нажмите ещё раз, чтобы ответить сразу") : keys.isEmpty ? rule : L("%@ (%@)", rule, keys)))
+            .accessibilityLabel(waiting ? L("Жду конца фразы, нажмите ещё раз, чтобы ответить сразу")
+                                : keys == "⌥" ? L("Ответить на вопрос, нажмите правый Option")
+                                : keys.isEmpty ? L("Ответить на вопрос") : L("Ответить на вопрос, %@", keys))
+            .accessibilityHint(blocked ?? "")
+    }
+
     private var actionRow: some View {
         HStack(spacing: 6) {
-            ICOverlayButton(title: "Ответ", icon: "doc", keys: model.hotkey(.answerNow), size: model.fontSize) { model.onAnswerNow?() }
-                .disabled(!model.allows(.answerNow))
-                .help(model.help(.answerNow, L("Ответить на последнюю реплику сейчас")))
+            if !model.answerButtonHidden { answerButton }
             ICOverlayButton(title: "Скриншот", icon: "crop", keys: model.hotkey(.screenshot), size: model.fontSize) { model.onScreenshot?() }
                 .disabled(!model.allows(.screenshot))
                 .help(model.help(.screenshot, L("Снимок экрана с задачей → решение")))
@@ -411,7 +437,7 @@ private struct LevelWave: View {
     let label: String
     let silent: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let heights: [CGFloat] = [6, 11, 16, 20, 14, 18, 10, 13, 7]
+    private static let heights: [CGFloat] = [6, 12, 18, 14, 17, 11, 7]
 
     var body: some View {
         // NaN (сбойный уровень) не доходит до `Int(...)`: это был бы сбой приложения.
@@ -440,10 +466,14 @@ private struct OverlayMenu: View {
     var body: some View {
         Menu {
             Toggle("Автоответ на вопросы", isOn: Binding(get: { model.autoGenerate }, set: { _ in model.onToggleAuto?() }))
+            Picker("Источник звука", selection: Binding(get: { model.quickAudioMode }, set: { model.onSelectAudioMode?($0) })) {
+                ForEach(QuickAudioMode.allCases) { Text($0.menuTitle).tag($0) }
+            }
             Picker("Язык звонка", selection: Binding(get: { model.language }, set: { model.onSelectLanguage?($0) })) {
                 ForEach(RecognitionLanguage.allCases, id: \.self) { Text($0.menuTitle).tag($0) }
             }
             Divider()
+            Button(L("Скрыть панель (%@)", model.hotkey(.togglePanel))) { model.onHidePanel?() }
             Button("Крупнее") { model.onZoom?(1) }
             Button("Мельче") { model.onZoom?(-1) }
             Button("Обычный размер (\(Int((model.zoom * 100).rounded()))%)") { model.onZoom?(0) }
@@ -473,7 +503,7 @@ private struct OverlayMenu: View {
 // MARK: Без сессии
 
 private struct NoSessionView: View {
-    let model: PanelModel
+    @Bindable var model: PanelModel
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let app = model.callDetected {
@@ -516,7 +546,9 @@ private struct NoSessionView: View {
                     .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 if !model.quickProfiles.isEmpty {
                     let currentName = model.quickProfiles.first(where: { $0.id == model.quickProfileID })?.name ?? model.quickProfiles[0].name
@@ -535,10 +567,28 @@ private struct NoSessionView: View {
                         .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
                     .fixedSize()
                 }
             }
+            HStack(spacing: 6) {
+                QuickAudioModeMenu(model: model, compact: false)
+                QuickLanguageMenu(model: model)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 7) {
+                Image(systemName: "tag")
+                    .font(.system(size: max(10, model.fontSize - 3)))
+                    .foregroundStyle(ICDark.secondary)
+                TextField("Предмет или тема (необязательно)", text: $model.quickSubject)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: max(11, model.fontSize - 2)))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
             HStack(spacing: 8) {
                 Button { model.onQuickStart?(model.quickSessionType, model.quickProfileID.isEmpty ? nil : model.quickProfileID) } label: {
                     HStack(spacing: 8) {
@@ -567,63 +617,156 @@ private struct NoSessionView: View {
     }
 }
 
-// MARK: Расшифровка и статус вопроса
+// MARK: Быстрые переключатели источника и языка (COPILOT-27 R-02, R-06)
+
+private struct QuickAudioModeMenu: View {
+    let model: PanelModel
+    let compact: Bool
+
+    var body: some View {
+        Menu {
+            ForEach(QuickAudioMode.allCases) { mode in
+                Button {
+                    model.onSelectAudioMode?(mode)
+                } label: {
+                    Label(mode.menuTitle, systemImage: mode.iconName)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: model.quickAudioMode.iconName)
+                    .font(.system(size: max(10, model.fontSize - 3), weight: .semibold))
+                if !compact {
+                    Text(model.quickAudioMode.shortTitle).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8))
+                }
+            }
+            .font(.system(size: max(10, model.fontSize - 3), weight: .medium))
+            .padding(.horizontal, compact ? 7 : 9).padding(.vertical, 5)
+            .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L("Источник звука: %@", model.quickAudioMode.menuTitle))
+        .accessibilityLabel(L("Источник звука: %@", model.quickAudioMode.shortTitle))
+    }
+}
+
+private struct QuickLanguageMenu: View {
+    let model: PanelModel
+
+    var body: some View {
+        Menu {
+            ForEach([RecognitionLanguage.uk, .ru, .en, .auto], id: \.self) { lang in
+                Button(lang.menuTitle) { model.onSelectLanguage?(lang) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(verbatim: model.language.shortBadge)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8))
+            }
+            .font(.system(size: max(10, model.fontSize - 3), weight: .semibold))
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(ICDark.raised, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L("Язык распознавания и ответов: %@", model.language.menuTitle))
+        .accessibilityLabel(L("Язык: %@", model.language.menuTitle))
+    }
+}
+
+// MARK: Непрерывная живая строка транскрипции и строка статуса / автоответа (ParakeetAI, COPILOT-27 R-11)
 
 private struct TranscriptStrip: View {
     let model: PanelModel
 
+    private var emptyText: String {
+        if model.state == .paused { return L("Пауза: ничего не слушаю и не отправляю.") }
+        if model.manualAnswer, let key = model.answerKeyName { return L("Жду собеседника · ответ: %@ или «Ответить»", key) }
+        return L("Слушаю собеседника…")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Собеседник").font(.system(size: max(9, model.fontSize - 4))).foregroundStyle(ICDark.secondary)
-                Group {
-                    if let partial = model.partial {
-                        (Text(partial) + Text(" ▍").foregroundColor(.white.opacity(0.6)))
-                    } else if let last = model.lines.last(where: { $0.filtered == nil }) {
-                        if model.transcriptExpanded {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(Array(PhraseSplitter.sentences(last.text).enumerated()), id: \.offset) { _, row in
-                                    PhraseRow(model: model, text: row, provisional: last.provisional)
+                Circle()
+                    .fill(model.state == .paused ? IC.amber : (model.partial != nil ? IC.green : Color.white.opacity(0.45)))
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+
+                if model.transcriptExpanded {
+                    VStack(alignment: .leading, spacing: 3) {
+                        let visibleLines = model.lines.filter { $0.filtered == nil }
+                        if visibleLines.isEmpty, model.partial == nil {
+                            Text(emptyText).foregroundStyle(.white.opacity(0.6))
+                        } else {
+                            ForEach(visibleLines, id: \.id) { line in
+                                TranscriptLineView(model: model, line: line)
+                            }
+                            if let partial = model.partial {
+                                (Text(partial) + Text(" ▍").foregroundColor(.white.opacity(0.6)))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    let stream = model.tickerText
+                    if stream.isEmpty {
+                        Text(emptyText)
+                            .font(.system(size: model.fontSize - 1))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ScrollViewReader { proxy in
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 4) {
+                                    Text(stream)
+                                        .font(.system(size: model.fontSize - 1, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    if model.partial != nil {
+                                        Text("▍").foregroundStyle(IC.green)
+                                    }
+                                    Color.clear.frame(width: 1, height: 1).id("ticker-end")
                                 }
                             }
-                        } else {
-                            Text(last.text)
+                            .defaultScrollAnchor(.trailing)
+                            .onChange(of: stream) { _, _ in
+                                proxy.scrollTo("ticker-end", anchor: .trailing)
+                            }
                         }
-                    } else {
-                        Text(model.state == .paused ? "Пауза: ничего не слушаю и не отправляю." : "Жду, когда собеседник заговорит…")
-                            .foregroundStyle(.white.opacity(0.6))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(L("Собеседник: %@", stream))
                     }
                 }
-                .lineLimit(model.transcriptExpanded ? nil : 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(L("Собеседник: %@", model.partial ?? model.lines.last?.text ?? L("тишина")))
-                }
-                Button { model.onClearTranscript?() } label: {
-                    HStack(spacing: 5) {
-                        Text("Очистить").font(.system(size: max(10, model.fontSize - 3)))
-                        ICKeycap(text: model.hotkey(.clearTranscript), dark: true)
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
-                    .fixedSize()
-                }
-                .buttonStyle(.plain)
-                .help("Очистить расшифровку и «последние реплики» для следующего ответа; память интервью остаётся")
+
                 IconButton(symbol: model.transcriptExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                            label: model.transcriptExpanded ? "Свернуть расшифровку" : "Развернуть расшифровку") {
                     model.transcriptExpanded.toggle()
                 }
             }
-            if model.transcriptExpanded || model.lines.contains(where: { $0.filtered != nil && $0.id == model.lines.last?.id }) {
-                ForEach(model.transcriptExpanded ? model.lines.dropLast() : [], id: \.id) { line in TranscriptLineView(model: model, line: line) }
-                if let last = model.lines.last, last.filtered != nil { TranscriptLineView(model: model, line: last) }
+            if !model.transcriptExpanded, let last = model.lines.last, last.filtered != nil {
+                TranscriptLineView(model: model, line: last)
+            } else if model.transcriptExpanded {
+                ForEach(model.lines.filter { $0.filtered != nil }, id: \.id) { line in
+                    TranscriptLineView(model: model, line: line)
+                }
             }
         }
-        .padding(.vertical, 10)
-        .overlay(alignment: .top) { Rectangle().fill(ICDark.divider).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(ICDark.divider).frame(height: 1) }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ICDark.stroke))
     }
 }
 
@@ -682,20 +825,68 @@ private struct PhraseRow: View {
     }
 }
 
-private struct DetectionChip: View {
+/// Строка статуса и управления автоответом в 1 клик под живой лентой (ParakeetAI: `• Auto Answer On` / `⟳ Generating…` / `• Question detected` + `Очистить ⌘R`).
+private struct StatusAndAutoBar: View {
     let model: PanelModel
+
+    private var waiting: Bool {
+        if case .waiting? = model.history.current?.current?.status, model.history.isViewingLatest { return true }
+        return false
+    }
+
     var body: some View {
-        // P02: «Готовлю ответ…» — пока у нового вопроса нет текста; иначе — статус распознавания (AC-04).
-        let waiting: Bool = {
-            if case .waiting? = model.history.current?.current?.status, model.history.isViewingLatest { return true }
-            return false
-        }()
-        switch model.detection.display(answerWaiting: waiting) {
-        case .hidden: EmptyView()
-        case .preparing: ICStatusPill(text: "Готовлю ответ…", color: IC.accent, spinner: true, size: size)
-        case .checking: ICStatusPill(text: "Проверяю…", color: IC.amber, size: size)
-        case .detected: ICStatusPill(text: "Вопрос найден", color: IC.green, size: size)
-        case .notQuestion: ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.hotkey(.answerNow)), color: Color(hex: 0xA1A1AA), size: size)
+        HStack(spacing: 6) {
+            Button {
+                model.onToggleAuto?()
+            } label: {
+                statusPill
+            }
+            .buttonStyle(.plain)
+            .help(model.autoGenerate ? L("Автоответ включён — нажмите, чтобы переключить в ручной режим") : L("Автоответ выключен — нажмите, чтобы включить автоответ"))
+            .accessibilityLabel(model.autoGenerate ? L("Автоответ включён") : L("Автоответ выключен"))
+
+            Spacer(minLength: 2)
+
+            QuickAudioModeMenu(model: model, compact: true)
+            QuickLanguageMenu(model: model)
+
+            Button { model.onClearTranscript?() } label: {
+                HStack(spacing: 5) {
+                    Text("Очистить").font(.system(size: max(10, model.fontSize - 3)))
+                    ICKeycap(text: model.hotkey(.clearTranscript), dark: true)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(ICDark.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ICDark.stroke))
+                .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .help("Очистить расшифровку и «последние реплики» для следующего ответа; память интервью остаётся")
+        }
+    }
+
+    @ViewBuilder private var statusPill: some View {
+        if let notice = model.answerNotice {
+            ICStatusPill(text: notice, color: IC.amber, size: size)
+        } else {
+            switch model.detection.display(answerWaiting: waiting) {
+            case .preparing:
+                ICStatusPill(text: "Готовлю ответ…", color: IC.accent, spinner: true, size: size)
+            case .checking:
+                ICStatusPill(text: "Проверяю…", color: IC.amber, size: size)
+            case .detected:
+                ICStatusPill(text: "Вопрос найден", color: IC.green, size: size)
+            case .notQuestion:
+                ICStatusPill(text: L("Не вопрос · ответить вручную %@", model.manualAnswer ? (model.answerKeyName ?? model.hotkey(.answerNow)) : model.hotkey(.answerNow)),
+                             color: Color(hex: 0xA1A1AA), size: size)
+            case .hidden:
+                if model.autoGenerate {
+                    ICStatusPill(text: L("Автоответ Вкл"), color: IC.green, size: size)
+                } else {
+                    ICStatusPill(text: L("Автоответ Выкл · %@", model.answerKeyName ?? model.hotkey(.answerNow)),
+                                 color: Color(hex: 0xA1A1AA), size: size)
+                }
+            }
         }
     }
 

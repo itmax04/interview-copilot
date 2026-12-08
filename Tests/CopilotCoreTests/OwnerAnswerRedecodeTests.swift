@@ -159,6 +159,6 @@ struct OwnerAnswerRedecodeTests {
         range.setRoute(utterance: 2, owner: true)   // голос владельца — ответ, не вопрос
         let audio = range.audio(for: [1, 2, 3], ring: ring)
         #expect(audio?.source == .joined)
-        #expect(audio?.samples.count == 6 * 16_000 + Int(0.15 * 16_000))
+        #expect(audio?.samples.count == 6 * 16_000 + Int(QuestionAudioRange.gapSeconds * 16_000))
     }
 }

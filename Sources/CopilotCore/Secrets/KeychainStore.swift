@@ -8,8 +8,85 @@ public protocol SecretStore: Sendable {
     func set(_ value: String, for provider: ProviderID, slot: Int) throws
     func get(_ provider: ProviderID, slot: Int) throws -> String?
     func delete(_ provider: ProviderID, slot: Int) throws
-    /// Имена всех сохраненных ключей (`groq`, `groq#2`…) — одним запросом, без чтения значений.
+    func setRaw(_ value: String, account: String, label: String) throws
+    func getRaw(_ account: String) throws -> String?
+    func deleteRaw(_ account: String) throws
+    /// Имена всех сохраненных ключей (`groq`, `groq#2`, `stt.deepgram`…) — одним запросом, без чтения значений.
     func accounts() -> Set<String>
+}
+
+/// Облачные провайдеры потокового распознавания речи (COPILOT-27 R-04, R-05). Хранятся отдельно от `ProviderID`,
+/// чтобы не менять цепочку языковых моделей `AppSettings.chain`.
+public enum STTProviderID: String, Codable, CaseIterable, Sendable {
+    case deepgram
+    case speechmatics
+
+    public var displayName: String {
+        switch self {
+        case .deepgram: "Deepgram Nova-3"
+        case .speechmatics: "Speechmatics"
+        }
+    }
+
+    public var accountPrefix: String { "stt.\(rawValue)" }
+}
+
+public enum STTKeySlots {
+    public static func account(_ provider: STTProviderID, _ slot: Int = 1) -> String {
+        slot <= 1 ? provider.accountPrefix : "\(provider.accountPrefix)#\(slot)"
+    }
+
+    public static func slot(of account: String, provider: STTProviderID) -> Int? {
+        let base = provider.accountPrefix
+        if account == base { return 1 }
+        let prefix = base + "#"
+        guard account.hasPrefix(prefix), let n = Int(account.dropFirst(prefix.count)), n >= 2 else { return nil }
+        return n
+    }
+}
+
+extension SecretStore {
+    public func setSTT(_ value: String, for provider: STTProviderID, slot: Int = 1) throws {
+        let label = "Interview Copilot — \(provider.displayName) STT key" + (slot > 1 ? " \(slot)" : "")
+        try setRaw(value, account: STTKeySlots.account(provider, slot), label: label)
+    }
+
+    public func getSTT(_ provider: STTProviderID, slot: Int = 1) throws -> String? {
+        try getRaw(STTKeySlots.account(provider, slot))
+    }
+
+    public func deleteSTT(_ provider: STTProviderID, slot: Int = 1) throws {
+        try deleteRaw(STTKeySlots.account(provider, slot))
+    }
+
+    public func sttSlots(_ provider: STTProviderID, in accounts: Set<String>? = nil) -> [Int] {
+        let all = accounts ?? self.accounts()
+        return all.compactMap { STTKeySlots.slot(of: $0, provider: provider) }.sorted()
+    }
+
+    public func containsSTT(_ provider: STTProviderID) -> Bool { !sttSlots(provider).isEmpty }
+
+    public func sttKeys(_ provider: STTProviderID, in accounts: Set<String>? = nil) -> [(slot: Int, key: String)] {
+        sttSlots(provider, in: accounts).compactMap { slot in
+            guard let key = try? getSTT(provider, slot: slot), !key.isEmpty else { return nil }
+            return (slot, key)
+        }
+    }
+
+    public func freeExtraSTTSlot(_ provider: STTProviderID) -> Int {
+        let used = Set(sttSlots(provider))
+        var n = 2
+        while used.contains(n) { n += 1 }
+        return n
+    }
+
+    public func compactSTTSlots(_ provider: STTProviderID) throws {
+        for (index, slot) in sttSlots(provider).enumerated() where slot != index + 1 {
+            guard let value = try getSTT(provider, slot: slot) else { continue }
+            try setSTT(value, for: provider, slot: index + 1)
+            try deleteSTT(provider, slot: slot)
+        }
+    }
 }
 
 public enum KeySlots {
@@ -91,32 +168,36 @@ public struct KeychainStore: SecretStore {
         self.service = service
     }
 
-    private func baseQuery(_ provider: ProviderID, _ slot: Int) -> [String: Any] {
+    private func rawQuery(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: KeySlots.account(provider, slot),
+            kSecAttrAccount as String: account,
         ]
     }
 
-    public func set(_ value: String, for provider: ProviderID, slot: Int) throws {
+    private func baseQuery(_ provider: ProviderID, _ slot: Int) -> [String: Any] {
+        rawQuery(KeySlots.account(provider, slot))
+    }
+
+    public func setRaw(_ value: String, account: String, label: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw SecretStoreError.emptyValue }
         let data = Data(trimmed.utf8)
         let update: [String: Any] = [kSecValueData as String: data]
-        var status = SecItemUpdate(baseQuery(provider, slot) as CFDictionary, update as CFDictionary)
+        var status = SecItemUpdate(rawQuery(account) as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
-            var add = baseQuery(provider, slot)
+            var add = rawQuery(account)
             add[kSecValueData as String] = data
             add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            add[kSecAttrLabel as String] = "Interview Copilot — \(provider.displayName) API key" + (slot > 1 ? " \(slot)" : "")
+            add[kSecAttrLabel as String] = label
             status = SecItemAdd(add as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw SecretStoreError.keychain(status) }
     }
 
-    public func get(_ provider: ProviderID, slot: Int) throws -> String? {
-        var query = baseQuery(provider, slot)
+    public func getRaw(_ account: String) throws -> String? {
+        var query = rawQuery(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
@@ -126,9 +207,22 @@ public struct KeychainStore: SecretStore {
         return String(data: data, encoding: .utf8)
     }
 
-    public func delete(_ provider: ProviderID, slot: Int) throws {
-        let status = SecItemDelete(baseQuery(provider, slot) as CFDictionary)
+    public func deleteRaw(_ account: String) throws {
+        let status = SecItemDelete(rawQuery(account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw SecretStoreError.keychain(status) }
+    }
+
+    public func set(_ value: String, for provider: ProviderID, slot: Int) throws {
+        let label = "Interview Copilot — \(provider.displayName) API key" + (slot > 1 ? " \(slot)" : "")
+        try setRaw(value, account: KeySlots.account(provider, slot), label: label)
+    }
+
+    public func get(_ provider: ProviderID, slot: Int) throws -> String? {
+        try getRaw(KeySlots.account(provider, slot))
+    }
+
+    public func delete(_ provider: ProviderID, slot: Int) throws {
+        try deleteRaw(KeySlots.account(provider, slot))
     }
 
     /// Все ключи приложения одним запросом атрибутов (без значений): цепочка собирается перед каждым ответом,
@@ -155,18 +249,30 @@ public final class InMemorySecretStore: SecretStore, @unchecked Sendable {
         for (p, v) in initial { values[KeySlots.account(p, 1)] = v }
     }
 
-    public func set(_ value: String, for provider: ProviderID, slot: Int) throws {
+    public func setRaw(_ value: String, account: String, label: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw SecretStoreError.emptyValue }
-        lock.withLock { values[KeySlots.account(provider, slot)] = trimmed }
+        lock.withLock { values[account] = trimmed }
+    }
+
+    public func getRaw(_ account: String) throws -> String? {
+        lock.withLock { values[account] }
+    }
+
+    public func deleteRaw(_ account: String) throws {
+        lock.withLock { values[account] = nil }
+    }
+
+    public func set(_ value: String, for provider: ProviderID, slot: Int) throws {
+        try setRaw(value, account: KeySlots.account(provider, slot), label: "")
     }
 
     public func get(_ provider: ProviderID, slot: Int) throws -> String? {
-        lock.withLock { values[KeySlots.account(provider, slot)] }
+        try getRaw(KeySlots.account(provider, slot))
     }
 
     public func delete(_ provider: ProviderID, slot: Int) throws {
-        lock.withLock { values[KeySlots.account(provider, slot)] = nil }
+        try deleteRaw(KeySlots.account(provider, slot))
     }
 
     public func accounts() -> Set<String> { lock.withLock { Set(values.keys) } }

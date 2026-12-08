@@ -150,17 +150,15 @@ struct SpeechGateTests {
 
 @Suite("Микрофон: шум комнаты и выдумки Whisper — COPILOT-05, живой лог 2026-10-23")
 struct MicrophoneNoiseTests {
-    /// Шум у микрофона −50 dBFS (комната): со старым порогом (−62) открывал реплику, с порогом микрофона — нет.
-    @Test func roomNoiseDoesNotOpenUtteranceWithMicrophoneThreshold() {
-        // Амплитуда ~0,0045 ≈ −47 dBFS по пику, RMS ниже: уровень шума комнаты из лога (−46…−58).
-        let room = EnergyVADTests.tone(ms: 1500, amplitude: 0.0045)
-        let quiet = EnergyVADTests.noise(ms: 3000, amplitude: 0.0001)
-        var callVAD = EnergyVAD(config: StreamingTranscriber.Config().vad)
-        _ = callVAD.process(quiet)
-        #expect(callVAD.process(room).contains(true))
+    /// Постоянный шум у микрофона −50 dBFS (комната). COPILOT-29 R-02: абсолютный пол −55 dBFS пропускает бормотание
+    /// −43…−50 dBFS, а постоянный фон отсекает адаптивный порог «шум + 10 дБ», когда шум заполнил окно оценки (3 с).
+    @Test func steadyRoomNoiseIsRejectedByAdaptiveFloorWithMicrophoneThreshold() {
+        // Амплитуда ~0,0045 ≈ −47 dBFS по пику, RMS ≈ −50 dBFS: уровень шума комнаты из лога (−46…−58).
+        let room = EnergyVADTests.tone(ms: 4000, amplitude: 0.0045)
         var micVAD = EnergyVAD(config: StreamingTranscriber.microphoneVAD)
-        _ = micVAD.process(quiet)
-        #expect(!micVAD.process(room).contains(true))
+        _ = micVAD.process(room)
+        // Фон длится дольше окна шума: он больше не речь.
+        #expect(!micVAD.process(EnergyVADTests.tone(ms: 1500, amplitude: 0.0045)).contains(true))
         // Голос рядом с микрофоном (−25…−30 dBFS) по-прежнему речь.
         #expect(micVAD.process(EnergyVADTests.tone(ms: 1000, amplitude: 0.05)).contains(true))
     }
@@ -174,6 +172,61 @@ struct MicrophoneNoiseTests {
         #expect(!HallucinationFilter.isLikely("Дякую!", audioSeconds: 3.5))
         #expect(!HallucinationFilter.isLikely("Спасибо, а теперь расскажите о себе", audioSeconds: 2))
         #expect(!HallucinationFilter.isLikely("", audioSeconds: 0.5))
+    }
+
+    /// COPILOT-31 retest: концовки роликов из нескольких слов приходили от Groq на отрезках 6,0 и 7,8 с —
+    /// длиннее 2,5 с и порога «тихий короткий». Такую фразу целиком отбрасываем при любой длине.
+    @Test func multiWordOutroIsDroppedOnLongClips() {
+        #expect(HallucinationFilter.isLikely("Дякую за перегляд!", audioSeconds: 7.79))
+        #expect(HallucinationFilter.isLikely("Дякую за перегляд!", audioSeconds: 6.01))
+        #expect(HallucinationFilter.isLikely("Спасибо за просмотр.", audioSeconds: 12))
+        #expect(HallucinationFilter.isLikely("Thanks for watching!", audioSeconds: 9))
+        #expect(HallucinationFilter.isLikely("Продовження буде...", audioSeconds: 5))
+        #expect(HallucinationFilter.isLikely("Підписуйтесь на канал", audioSeconds: 4))
+        // Одно слово благодарности на длинном отрезке и вопрос, где фраза только часть, — речь.
+        #expect(!HallucinationFilter.isLikely("Дякую!", audioSeconds: 7.79))
+        #expect(!HallucinationFilter.isLikely("Thank you.", audioSeconds: 4))
+        #expect(!HallucinationFilter.isLikely("Дякую за перегляд, а тепер скажіть, що таке позовна давність?", audioSeconds: 7.79))
+        #expect(!HallucinationFilter.isLikely("Дякую за увагу до деталей: назвіть строки позовної давності", audioSeconds: 6))
+    }
+
+    /// COPILOT-31 retest 4: «увага на екран» — фраза-заполнитель трёх ретестов (1,1–2,2 с, не тихая), никогда не вопрос.
+    @Test func attentionOnScreenFillerIsDroppedAtAnyLength() {
+        for text in ["Увага на екран!", "увага на екран", "Внимание на экран.", "Внимание на экран!"] {
+            for seconds in [1.13, 2.17, 6.0] {
+                #expect(HallucinationFilter.isLikely(text, audioSeconds: seconds), "\(text) \(seconds)")
+            }
+        }
+        #expect(!HallucinationFilter.isLikely("Увага на екран: що таке сервітут?", audioSeconds: 3))
+        #expect(!HallucinationFilter.isLikely("Що видно на екрані?", audioSeconds: 2))
+        #expect(!HallucinationFilter.isLikely("Увага", audioSeconds: 1))
+    }
+
+    /// COPILOT-31 retest 4: первый клип сессии (852 мс) Groq расшифровал одной точкой — итог без букв и цифр не речь.
+    @Test func punctuationOnlyTextIsDropped() {
+        for text in [".", "...", "…", "?", "!", " . ", "-", "—", "?!", "*"] {
+            #expect(HallucinationFilter.isLikely(text, audioSeconds: 0.85), "\(text)")
+            #expect(HallucinationFilter.isLikely(text, audioSeconds: 5), "\(text)")
+        }
+        #expect(!HallucinationFilter.isLikely("", audioSeconds: 0.85))      // пустой текст отсекается раньше
+        for text in ["2?", "1990", "5.", "Ні.", "А?", "№ 3?"] {
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 0.85), "\(text)")
+        }
+    }
+
+    /// COPILOT-31 retest 2: одиночное «спасибо» (4,95 и 5,25 с) и пометка смеха (3,0 с) прошли порог 2,5 с, но Groq
+    /// сам пометил их неуверенными. С флагом неуверенности такие реплики отбрасываются при любой длине.
+    @Test func lowConfidenceFillerIsDroppedAtAnyLength() {
+        #expect(HallucinationFilter.isLikely("Дякую!", audioSeconds: 4.95, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Дякую!", audioSeconds: 5.25, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Сміх", audioSeconds: 3.01, lowConfidence: true))
+        #expect(HallucinationFilter.isLikely("Thank you.", audioSeconds: 6, lowConfidence: true))
+        // Уверенная расшифровка — прежний порог 2,5 с.
+        #expect(!HallucinationFilter.isLikely("Дякую!", audioSeconds: 4.95))
+        #expect(!HallucinationFilter.isLikely("Сміх", audioSeconds: 3.01, lowConfidence: false))
+        // Неуверенный настоящий вопрос не трогаем.
+        #expect(!HallucinationFilter.isLikely("Дякую, а що таке позовна давність?", audioSeconds: 4.95, lowConfidence: true))
+        #expect(!HallucinationFilter.isLikely("А в чому полягає його суть?", audioSeconds: 3, lowConfidence: true))
     }
 }
 

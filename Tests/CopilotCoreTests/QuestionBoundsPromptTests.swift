@@ -13,16 +13,15 @@ struct QuestionBoundsPromptTests {
         [request(), request(profile: Profile(name: "p")), request(type: .regular), request(type: .exam)].map(\.system)
     }
 
-    @Test("Every hint prompt asks to extract the question and answer only it")
+    @Test("Every hint prompt focuses on the extracted question without preamble and omits «❓»")
     func extractOnly() {
         for s in allSystems {
-            for text in ["followed by the question extracted from the interviewer's current utterance",
-                         "without the preamble, story, greetings or filler", "Keep in it any constraint stated earlier",
-                         "name all of them", "the latest wording wins", "do not correct the wording and do not add any term",
-                         "The answer replies only to the extracted question", "do not answer it, summarise it or comment on it", "do not mention its details",
-                         "never bring into it a topic, project", "without the \"❓\" line"] {
+            for text in ["Answer only what the speaker actually asks or requests in the current utterance",
+                         "without preamble, story, greetings or filler", "Keep any constraint stated earlier",
+                         "cover all of them", "the latest wording wins", "do not mention details from the preamble"] {
                 #expect(s.contains(text), "\(text)")
             }
+            #expect(!s.contains("❓"))
             #expect(!s.contains("restated as you understood it"))
         }
     }
@@ -32,20 +31,20 @@ struct QuestionBoundsPromptTests {
         let r = request()
         #expect(r.messages.count == 1)
         let user = r.messages[0].text
-        #expect(user.contains("the question extracted from the current utterance"))
+        #expect(user.contains("answer ONLY the question or topic extracted from the current utterance"))
         #expect(user.contains("Write the answer as if only the extracted question had been asked"))
         #expect(user.contains("clients, product, plans or schedule (unless replying \"—\")."))
         #expect(!user.contains("restatement"))
     }
 
-    @Test("A back reference keeps its claim in «❓», drops «as if only», and the no-agreement rule comes last, about the answer line")
+    @Test("A back reference keeps its claim, drops «as if only», and the no-agreement rule comes last")
     func backReference() throws {
-        for s in allSystems { #expect(s.contains("that claim is part of the question, not preamble: keep it in the line")) }
+        for s in allSystems { #expect(s.contains("that claim is part of the question, not preamble")) }
         let user = PromptBuilder.hintRequest(question: "Ви згадували, що працювали з Kafka?", transcript: [], cards: [], baseCard: nil,
                                              profile: nil, redactPII: false, memory: MemoryContext(backReference: true)).messages[0].text
         #expect(!user.contains("as if only the extracted question had been asked"))
         #expect(user.contains("Do not mention anything else the speaker told about their company"))
-        let rule = "never begin the answer line after the \"❓\" line with \"Так\", \"Да\" or \"Yes\""
+        let rule = "never begin with \"Так\", \"Да\" or \"Yes\" (including right under any bold title line)"
         #expect(user.contains(rule))
         let reminder = try #require(user.range(of: "Format reminder")), claim = try #require(user.range(of: rule))
         #expect(reminder.lowerBound < claim.lowerBound)
@@ -55,6 +54,14 @@ struct QuestionBoundsPromptTests {
     @Test("All three system prompts list the non-question kinds and the short-question counter-rule")
     func nonQuestions() {
         for s in allSystems {
+            #expect(s.contains(PromptBuilder.realQuestionRule))
+            // COPILOT-29 R-09: в экзамене «—» только для проверки связи и голого «Дякую / Добре».
+            if s.contains("live exam copilot") {
+                #expect(s.contains(PromptBuilder.examNoAnswerRule))
+                #expect(s.contains("reply with exactly \"—\""))
+                #expect(!s.contains("a statement with no question or request"))
+                continue
+            }
             for text in ["greetings and goodbyes", "sound, screen and connection checks", "thanks and acknowledgements («ок, спасибо»)",
                          "talk addressed to another participant", "remarks about the call's own logistics",
                          "a statement with no question or request", "reply with exactly \"—\"",
@@ -76,10 +83,11 @@ struct QuestionBoundsPromptTests {
         default: "Write the candidate's answer."
         }
         let plain = request(type: type).messages[0].text
-        let gate = try #require(plain.range(of: PromptBuilder.nonQuestionGate + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task))
+        let gateText = type == .exam ? PromptBuilder.examNonQuestionGate : PromptBuilder.nonQuestionGate
+        let gate = try #require(plain.range(of: gateText + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task))
         #expect(plain.components(separatedBy: task).count == 2)
         #expect(plain[..<gate.lowerBound].range(of: task) == nil)
-        #expect(!request(type: type, forced: true).messages[0].text.contains(PromptBuilder.nonQuestionGate))
+        #expect(!request(type: type, forced: true).messages[0].text.contains(gateText))
     }
 
     @Test("A forced request must be answered: no allowed dash in the message, the system part is unchanged",
@@ -91,8 +99,9 @@ struct QuestionBoundsPromptTests {
         #expect(forced.messages[0].text.contains("Replying \"—\" is not allowed now"))
         #expect(!forced.messages[0].text.contains("unless replying"))
         #expect(!plain.messages[0].text.contains("explicitly asked"))
-        #expect(plain.messages[0].text.contains(PromptBuilder.unforcedReminder))
-        #expect(!forced.messages[0].text.contains(PromptBuilder.unforcedReminder))
+        let reminder = type == .exam ? PromptBuilder.examUnforcedReminder : PromptBuilder.unforcedReminder
+        #expect(plain.messages[0].text.contains(reminder))
+        #expect(!forced.messages[0].text.contains(reminder))
         #expect(plain.messages[0].text.contains("(unless replying \"—\")"))
     }
 
@@ -120,17 +129,17 @@ struct QuestionBoundsPromptTests {
         }
     }
 
-    @Test("Scenario verdicts: preamble words fail in the line or the body; both halves must be covered")
+    @Test("Scenario verdicts: preamble words fail in bold heading or body; both halves must be covered")
     func verdicts() {
-        let ok = "❓ Как вы ищете причину медленного SQL-запроса?\nСмотрю план запроса."
+        let ok = "**Пошук причини повільного SQL-запиту**\nСмотрю план запроса."
         #expect(PromptScenarios.extraction(ok, topic: ["sql"], preamble: ["офис"]) == nil)
-        #expect(PromptScenarios.extraction("❓ SQL после переезда в офис?\nПлан.", topic: ["sql"], preamble: ["офис"]) != nil)
-        #expect(PromptScenarios.extraction("❓ Как ищете медленный SQL?\nПоздравляю с новым офисом.", topic: ["sql"], preamble: ["офис"]) != nil)
-        #expect(PromptScenarios.extraction("❓ Про команду?\nОтвет.", topic: ["sql"], preamble: ["офис"]) != nil)
+        #expect(PromptScenarios.extraction("**SQL после переезда в офис**\nПлан.", topic: ["sql"], preamble: ["офис"]) != nil)
+        #expect(PromptScenarios.extraction("**Как ищете медленный SQL**\nПоздравляю с новым офисом.", topic: ["sql"], preamble: ["офис"]) != nil)
+        #expect(PromptScenarios.extraction("**Про команду**\nОтвет.", topic: ["sql"], preamble: ["офис"]) != nil)
         #expect(PromptScenarios.extraction("Смотрю план SQL.", topic: ["sql"], preamble: ["офис"]) != nil)
-        let both = "❓ Кэш каталога при меняющихся ценах?\nКэш с коротким TTL, цены — отдельно."
+        let both = "**Кэш каталога при меняющихся ценах**\nКэш с коротким TTL, цены — отдельно."
         #expect(PromptScenarios.covers(both, [["кэш"], ["цен"]]) == nil)
-        #expect(PromptScenarios.covers("❓ Кэш каталога?\nКэш и цены.", [["кэш"], ["цен"]]) != nil)
-        #expect(PromptScenarios.covers("❓ Кэш и цены?\nТолько кэш.", [["кэш"], ["цен"]]) != nil)
+        #expect(PromptScenarios.covers("**Кэш каталога**\nКэш и цены.", [["кэш"], ["цен"]]) != nil)
+        #expect(PromptScenarios.covers("**Кэш и цены**\nТолько кэш.", [["кэш"], ["цен"]]) != nil)
     }
 }

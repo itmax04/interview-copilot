@@ -425,6 +425,10 @@ struct SessionWizardView: View {
                     Text("Из профиля берутся инструкции и материалы; резюме и вопросы — нет.").font(.system(size: 11)).foregroundStyle(IC.secondary)
                 }
             }
+            field("Предмет или тема") {
+                TextField("Например: Цивільне право та процес / System Design", text: $state.config.subject)
+                    .textFieldStyle(.roundedBorder)
+            }
             if state.config.type == .interview {
                 if state.showJobLink || !state.jobLink.isEmpty {
                     field("Ссылка на вакансию") {
@@ -490,6 +494,14 @@ struct SessionWizardView: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(IC.card, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(IC.line))
+    }
+
+    /// COPILOT-26 R-12: подпись под переключателем называет клавишу ответа из настроек.
+    private var answerCaption: String {
+        if let key = state.model.settings.answerKeyName {
+            return L("Выключено — ответ по клавише %@ или кнопке «Ответить»; в расшифровке слышно всё", key)
+        }
+        return L("Выключено — ответ по кнопке «Ответить» или ⌃⌥↩; в расшифровке слышно всё")
     }
 
     private var settings: some View {
@@ -571,8 +583,8 @@ struct SessionWizardView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Дополнительно").font(.system(size: 14, weight: .semibold))
-                Toggle("Автоответ на вопросы (рекомендуется)", isOn: $state.config.autoGenerate).toggleStyle(.switch)
-                Text("Выключено — ответ только по кнопке «Ответ»; расшифровка идет всегда.").font(.system(size: 11)).foregroundStyle(IC.secondary)
+                Toggle("Автоответ на вопросы", isOn: $state.config.autoGenerate).toggleStyle(.switch)
+                Text(answerCaption).font(.system(size: 11)).foregroundStyle(IC.secondary)
                 Toggle("Сохранять расшифровку", isOn: $state.config.saveTranscript).toggleStyle(.switch)
                 Toggle("Разбор после завершения", isOn: $state.config.reviewAfterEnd).toggleStyle(.switch)
                     .disabled(!state.config.saveTranscript)

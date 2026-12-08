@@ -19,19 +19,19 @@ struct QuestionAudioRangeTests {
         range.record(utterance: u, start: s, end: e, audio: ring.read(from: s, to: e))
     }
 
-    @Test("Continuous range up to 30 s is read from the ring with the pauses between phrases")
+    @Test("Continuous range up to 30 s with short pauses (≤ 0.6 s) is read from the ring with the pauses between phrases")
     func continuousReadsRing() {
         let ring = ring(filledSeconds: 20)
         let range = QuestionAudioRange()
         phrase(range, 1, 1, 4, ring: ring)
-        phrase(range, 2, 5, 9, ring: ring)
+        phrase(range, 2, 4.5, 9, ring: ring)
         let audio = range.audio(for: [1, 2], ring: ring)
         #expect(audio?.source == .ring)
         #expect(audio?.samples.count == 8 * sr)
         #expect(audio?.samples.first == ring.read(from: Int64(sr), to: Int64(sr) + 1).first)
     }
 
-    @Test("A range longer than 30 s joins the saved phrases with 150 ms gaps")
+    @Test("A range longer than 30 s joins the saved phrases with 160 ms gaps")
     func longRangeJoins() {
         let ring = ring(filledSeconds: 70)
         let range = QuestionAudioRange()
@@ -40,7 +40,7 @@ struct QuestionAudioRangeTests {
         range.record(utterance: 2, start: Int64(22 * sr), end: Int64(40 * sr), audio: [Float](repeating: 0.1, count: 18 * sr))
         let audio = range.audio(for: [1, 2], ring: ring)
         #expect(audio?.source == .joined)
-        #expect(audio?.samples.count == 38 * sr + Int(0.15 * Double(sr)))
+        #expect(audio?.samples.count == 38 * sr + Int(0.16 * Double(sr)))
     }
 
     @Test("A dropped phrase in the middle (gap in numbers) joins instead of reading the ring")
@@ -51,7 +51,7 @@ struct QuestionAudioRangeTests {
         phrase(range, 3, 6, 8, ring: ring)   // 2 was noise and is gone
         let audio = range.audio(for: [1, 3], ring: ring)
         #expect(audio?.source == .joined)
-        #expect(audio?.samples.count == 4 * sr + Int(0.15 * Double(sr)))
+        #expect(audio?.samples.count == 4 * sr + Int(0.16 * Double(sr)))
     }
 
     @Test("A range already pushed out of the ring falls back to the saved audio")
@@ -78,7 +78,7 @@ struct QuestionAudioRangeTests {
         let audio = range.audio(for: [1, 2, 3], ring: ring)
         #expect(audio?.source == .joined)
         #expect(audio?.utterances == [1, 3])
-        #expect(audio?.samples.count == 4 * sr + Int(0.15 * Double(sr)))
+        #expect(audio?.samples.count == 4 * sr + Int(0.16 * Double(sr)))
     }
 
     @Test("Released and dropped phrases free their audio; unknown phrases give nil")

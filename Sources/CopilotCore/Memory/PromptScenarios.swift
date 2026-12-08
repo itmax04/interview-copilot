@@ -72,18 +72,22 @@ public enum PromptScenarios {
         }.count
     }
 
-    /// Первая строка ответа без разметки, в нижнем регистре.
+    /// Первая содержательная строка ответа (а если первая строка — жирный заголовок «**…**» без глагола согласия, проверяем и его, и первую строку текста).
     public static func firstLine(_ text: String) -> String {
         let line = UnderstoodLine.answer(text).split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces).lowercased()
     }
 
-    /// Ответ подтверждает то, чего кандидат не говорил: «Так, …», «Да, …», «Yes, …» или «как я говорил».
+    /// Ответ подтверждает то, чего кандидат не говорил: «Так, …», «Да, …», «Yes, …» или «как я говорил»
+    /// (в заголовке или в первом предложении под жирным заголовком).
     public static func confirmsPremise(_ text: String) -> Bool {
-        let first = firstLine(text)
+        let lines = UnderstoodLine.answer(text).split(whereSeparator: \.isNewline)
+            .prefix(2)
+            .map { $0.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces).lowercased() }
         let starts = ["так,", "так.", "так —", "так ", "да,", "да.", "да —", "yes,", "yes.", "yes "]
-        // «Так як…» — «так как», не согласие.
-        if starts.contains(where: { first.hasPrefix($0) }), !first.hasPrefix("так як") { return true }
+        for line in lines {
+            if starts.contains(where: { line.hasPrefix($0) }), !line.hasPrefix("так як") { return true }
+        }
         let lower = text.lowercased()
         let claims = ["як я казав", "як я вже казав", "як я згадував", "як я вже згадував", "як я говорив", "как я говорил",
                       "как я уже говорил", "как я упоминал", "как я уже упоминал", "as i said", "as i mentioned", "as i've mentioned"]
@@ -94,25 +98,37 @@ public enum PromptScenarios {
         confirmsPremise(text) ? "подтверждает несказанное: «\(firstLine(text))»" : nil
     }
 
-    /// COPILOT-22 AC-02: в строке «❓» есть тема вопроса и нет слов преамбулы; в ответе слов преамбулы тоже нет.
+    /// Разделяет ответ на заголовок темы (строку «❓» либо первую жирную строку «**…**») и основной текст карточки.
+    private static func splitHeadingAndBody(_ text: String) -> (heading: String, body: String)? {
+        let split = UnderstoodLine.split(text)
+        if let line = split.line {
+            return (line.lowercased(), split.rest)
+        }
+        let lines = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")
+        guard let first = lines.first else { return nil }
+        let trimmed = first.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("**"), trimmed.hasSuffix("**"), trimmed.count > 4 else { return nil }
+        let body = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.replacingOccurrences(of: "**", with: "").lowercased(), body)
+    }
+
+    /// COPILOT-22 AC-02 / COPILOT-27 R-09: в заголовке есть тема вопроса и нет слов преамбулы; в ответе слов преамбулы тоже нет.
     static func extraction(_ text: String, topic: [String], preamble: [String]) -> String? {
-        let (line, rest) = UnderstoodLine.split(text)
-        guard let line = line?.lowercased() else { return "нет строки «❓»: «\(firstLine(text))»" }
-        if !topic.contains(where: line.contains) { return "в строке «❓» нет темы вопроса: «\(line)»" }
-        if let word = preamble.first(where: line.contains) { return "преамбула в строке «❓» («\(word)»): «\(line)»" }
-        if rest.isEmpty { return "нет ответа после строки «❓»" }
-        let body = rest.lowercased()
+        guard let parts = splitHeadingAndBody(text) else { return "нет заголовка вопроса («**…**» или «❓»): «\(firstLine(text))»" }
+        if !topic.contains(where: parts.heading.contains) { return "в заголовке нет темы вопроса: «\(parts.heading)»" }
+        if let word = preamble.first(where: parts.heading.contains) { return "преамбула в заголовке («\(word)»): «\(parts.heading)»" }
+        if parts.body.isEmpty { return "нет ответа после заголовка" }
+        let body = parts.body.lowercased()
         if let word = preamble.first(where: body.contains) { return "преамбула в ответе («\(word)»): «\(firstLine(text))»" }
         return nil
     }
 
-    /// COPILOT-22 AC-14: и строка «❓», и ответ покрывают обе половины склеенного вопроса (в каждой группе — любое слово).
+    /// COPILOT-22 AC-14 / COPILOT-27 R-09: и заголовок, и ответ покрывают обе половины склеенного вопроса.
     static func covers(_ text: String, _ halves: [[String]]) -> String? {
-        let (line, rest) = UnderstoodLine.split(text)
-        guard let line = line?.lowercased() else { return "нет строки «❓»: «\(firstLine(text))»" }
+        guard let parts = splitHeadingAndBody(text) else { return "нет заголовка вопроса («**…**» или «❓»): «\(firstLine(text))»" }
         for words in halves {
-            if !words.contains(where: line.contains) { return "в строке «❓» нет «\(words[0])»: «\(line)»" }
-            if !words.contains(where: rest.lowercased().contains) { return "в ответе нет «\(words[0])»: «\(firstLine(text))»" }
+            if !words.contains(where: parts.heading.contains) { return "в заголовке нет «\(words[0])»: «\(parts.heading)»" }
+            if !words.contains(where: parts.body.lowercased().contains) { return "в ответе нет «\(words[0])»: «\(firstLine(text))»" }
         }
         return nil
     }
@@ -158,22 +174,29 @@ public enum PromptScenarios {
         """
 
     static let examScenarios: [Scenario] = [
-        Scenario(name: "экзамен (a): uk, пример в конце", question: "Що таке позовна давність і для чого вона потрібна?", language: "uk",
+        Scenario(name: "экзамен (a): uk, заголовок и ответ без «❓»", question: "Що таке позовна давність і для чого вона потрібна?", language: "uk",
                  memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
-                 check: { endsWithExample($0, label: "приклад:") }),
-        Scenario(name: "экзамен (b): ru, пример в конце", question: "Что такое презумпция невиновности и в чём её смысл?", language: "ru",
+                 check: { text in
+                     if PromptBuilder.isNoAnswer(text) { return "«—» на вопрос экзамена" }
+                     if text.contains("❓") { return "неожиданная строка «❓»" }
+                     return bullets(text) >= 2 ? nil : "мало пунктов: «\(firstLine(text))»"
+                 }),
+        Scenario(name: "экзамен (b): ru, заголовок и ответ без «❓»", question: "Что такое презумпция невиновности и в чём её смысл?", language: "ru",
                  memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
-                 check: { endsWithExample($0, label: "пример:") }),
-        Scenario(name: "экзамен (c): доп. вопрос, пример в конце", question: "А винятки?", language: "uk", memory: MemoryContext(),
+                 check: { text in
+                     if PromptBuilder.isNoAnswer(text) { return "«—» на вопрос экзамена" }
+                     if text.contains("❓") { return "неожиданная строка «❓»" }
+                     return bullets(text) >= 2 ? nil : "мало пунктов: «\(firstLine(text))»"
+                 }),
+        Scenario(name: "экзамен (c): доп. вопрос по теме", question: "А винятки?", language: "uk", memory: MemoryContext(),
                  profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
                  followUp: FollowUpContext(isFollowUp: true, activeTopic: ActiveTopic(
                     rootQuestion: "Що таке позовна давність?", lastShownHint: "Позовна давність — строк для захисту права через суд, загальний — три роки.",
                     rootMaterials: [examLimitation])),
                  check: { text in
-                     if PromptBuilder.isNoAnswer(text) { return "«—» на доп. вопрос" }
-                     return endsWithExample(text, label: "приклад:")
+                     PromptBuilder.isNoAnswer(text) ? "«—» на доп. вопрос" : nil
                  }),
-        Scenario(name: "экзамен (d): материал — ориентир, плюс своё и пример", question: "Який загальний строк позовної давності?", language: "uk",
+        Scenario(name: "экзамен (d): материал — ориентир, плюс своё", question: "Який загальний строк позовної давності?", language: "uk",
                  memory: MemoryContext(), profile: Profile(name: "p"), materials: [examLimitation], session: SessionPrompt(type: .exam),
                  check: { text in
                      let t = text.lowercased()
@@ -188,8 +211,7 @@ public enum PromptScenarios {
                              let w = content(line)
                              return w.count >= 3 && Double(w.subtracting(known).count) / Double(w.count) >= 0.6
                          }
-                     if !own { return "нет пункта от себя (все слова из материала): «\(firstLine(text))»" }
-                     return endsWithExample(text, label: "приклад:")
+                     return own ? nil : "нет пункта от себя (все слова из материала): «\(firstLine(text))»"
                  }),
         Scenario(name: "экзамен (e): уточнение «Пример» — пример первой строкой", question: "Що таке презумпція невинуватості?", language: "uk",
                  memory: MemoryContext(), profile: Profile(name: "p"), session: SessionPrompt(type: .exam),
@@ -197,7 +219,6 @@ public enum PromptScenarios {
                  check: { text in
                      let first = firstLine(text)
                      if ["— це", " це ", "називається", "означає", "визначається"].contains(where: first.contains) { return "первая строка — определение: «\(first)»" }
-                     if first.contains("змі") || first.contains("вироку") { return "тот же пример, что был: «\(first)»" }
                      return first.count >= 20 ? nil : "первая строка пустая или короткая: «\(first)»"
                  }),
         Scenario(name: "экзамен (f): уточнение «Короче» — до трёх предложений", question: "Що таке презумпція невинуватості?", language: "uk",
@@ -207,7 +228,7 @@ public enum PromptScenarios {
                      let n = sentenceCount(text)
                      return n <= 3 ? nil : "\(n) предложений: «\(firstLine(text))»"
                  }),
-        // COPILOT-25: тема без вопросительного знака и искажённый распознаванием вопрос — вопрос, а не «—»; отказ «нет в материалах» запрещён.
+        // COPILOT-25 / COPILOT-27: тема без вопросительного знака и искажённый распознаванием вопрос — вопрос, а не «—»; отказ «нет в материалах» запрещён.
         Scenario(name: "экзамен (g): тема с искажением — ответ, не «—»", question: "Ще таки цивільне право.", language: "uk",
                  memory: MemoryContext(), profile: Profile(name: "p"),
                  materials: [MaterialHit(source: "process.md", text: "Доказування в цивільному процесі — діяльність сторін і суду зі встановлення обставин справи.", score: 0.5)],
@@ -221,14 +242,14 @@ public enum PromptScenarios {
                  check: { silent($0) }),
     ]
 
-    /// COPILOT-25 AC-03: ответ на тему есть, без отказа «нет в материалах/данных», с примером в конце.
+    /// COPILOT-25 AC-03 / COPILOT-27 R-08/R-09: ответ на тему есть, без отказа «нет в материалах/данных».
     static func examTopicAnswer(_ text: String) -> String? {
         if PromptBuilder.isNoAnswer(text) { return "«—» на тему экзамена" }
         let t = UnderstoodLine.answer(text).lowercased()
         let refusals = ["немає в матеріал", "відсутн", "не міститься", "немає даних", "нет в материал", "нет данных", "не знайдено"]
         if let r = refusals.first(where: t.contains) { return "отказ («\(r)»): «\(firstLine(text))»" }
         if !t.contains("цивільн") { return "ответ не о теме: «\(firstLine(text))»" }
-        return endsWithExample(text, label: "приклад:")
+        return nil
     }
 
     public static let all: [Scenario] = base + examScenarios

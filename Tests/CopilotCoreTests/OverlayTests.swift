@@ -122,9 +122,10 @@ struct OverlayTests {
     @Test func sessionHotkeysUseCommandAndDoNotCollideWithAlwaysOnOnes() {
         let s = HotkeyBinding.sessionDefaults
         #expect(s[.answerNow]?.displayString == "⌘↩")
-        #expect(s[.screenshot]?.displayString == "⇧⌘↩")
+        #expect(s[.screenshot]?.displayString == "⌘H")
+        #expect(s[.togglePanel]?.displayString == "⌘B")
         #expect(s[.chat]?.displayString == "⇧⌘Space")
-        #expect(s[.clearTranscript]?.displayString == "⇧⌘⌫")
+        #expect(s[.clearTranscript]?.displayString == "⌘R")
         #expect(s[.previousAnswer]?.displayString == "⌘←" && s[.nextAnswer]?.displayString == "⌘→")
         #expect(s.values.allSatisfy { $0.isValidGlobal && $0.modifiers & UInt32(cmdKey) != 0 })
         #expect(Set(s.values).isDisjoint(with: Set(HotkeyBinding.defaults.values)))

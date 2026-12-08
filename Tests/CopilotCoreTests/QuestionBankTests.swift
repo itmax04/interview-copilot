@@ -182,13 +182,14 @@ struct RecognitionVocabularyTests {
     ]
 
     @Test func picksLanguage() {
-        #expect(RecognitionVocabulary.prompt(cards: cards, language: "ru") == "Расскажите о себе Как работает async/await в Swift?")
-        #expect(RecognitionVocabulary.prompt(cards: cards, language: "uk") == "Розкажіть про себе Як працює async/await у Swift?")
-        #expect(RecognitionVocabulary.prompt(cards: cards, language: "en") == "Tell me about yourself")
+        // COPILOT-29 R-05: вопросы — законченные предложения, термины — отдельным предложением, а не хвостом через запятую.
+        #expect(RecognitionVocabulary.prompt(cards: cards, language: "ru") == "Расскажите о себе. Как работает async/await в Swift?")
+        #expect(RecognitionVocabulary.prompt(cards: cards, language: "uk") == "Розкажіть про себе. Як працює async/await у Swift?")
+        #expect(RecognitionVocabulary.prompt(cards: cards, language: "en") == "Tell me about yourself. Key terms: Swift.")
     }
 
     @Test func respectsLimit() {
-        #expect(RecognitionVocabulary.prompt(cards: cards, language: "ru", limit: 20) == "Расскажите о себе")
+        #expect(RecognitionVocabulary.prompt(cards: cards, language: "ru", limit: 20) == "Расскажите о себе.")
     }
 }
 

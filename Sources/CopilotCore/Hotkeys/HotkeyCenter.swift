@@ -17,6 +17,9 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     case voiceClarify
     /// «Голосовой ввод вопроса»: запись речи собеседника → текст в чат или сразу ответ (COPILOT-23 R-02).
     case voiceQuestion
+    /// Клавиша ответа (COPILOT-26 R-07): одиночный тап правого ⌥ или F-клавиша. Пока без привязки к действию —
+    /// в `HotkeyBinding.defaults` её нет, Carbon её не регистрирует (см. `HotkeyBinding.isValid(for:)`).
+    case answerKey
 
     public var title: String {
         switch self {
@@ -34,6 +37,7 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
         case .toggleMic: L10n.t("Микрофон выкл. / вкл.")
         case .voiceClarify: L10n.t("Уточнение голосом (одна фраза)")
         case .voiceQuestion: L10n.t("Голосовой ввод вопроса")
+        case .answerKey: L10n.t("Клавиша ответа")
         }
     }
 }
@@ -71,13 +75,14 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
     public static let cmd = UInt32(cmdKey)
     public static let cmdShift = UInt32(cmdKey | shiftKey)
 
-    /// Схема ParakeetAI — только во время сессии (решение владельца Q10): вне сессии ⌘-сочетания не перехватываются.
+    /// Схема ParakeetAI — только во время сессии (COPILOT-27 R-08): вне сессии ⌘-сочетания не перехватываются.
     /// ⌃⌥-сочетания действуют всегда.
     public static let sessionDefaults: [HotkeyAction: HotkeyBinding] = [
         .answerNow: HotkeyBinding(keyCode: UInt32(kVK_Return), modifiers: cmd),
-        .screenshot: HotkeyBinding(keyCode: UInt32(kVK_Return), modifiers: cmdShift),
+        .screenshot: HotkeyBinding(keyCode: UInt32(kVK_ANSI_H), modifiers: cmd),
+        .togglePanel: HotkeyBinding(keyCode: UInt32(kVK_ANSI_B), modifiers: cmd),
         .chat: HotkeyBinding(keyCode: UInt32(kVK_Space), modifiers: cmdShift),
-        .clearTranscript: HotkeyBinding(keyCode: UInt32(kVK_Delete), modifiers: cmdShift),
+        .clearTranscript: HotkeyBinding(keyCode: UInt32(kVK_ANSI_R), modifiers: cmd),
         .previousAnswer: HotkeyBinding(keyCode: UInt32(kVK_LeftArrow), modifiers: cmd),
         .nextAnswer: HotkeyBinding(keyCode: UInt32(kVK_RightArrow), modifiers: cmd),
         .toggleMic: HotkeyBinding(keyCode: UInt32(kVK_ANSI_M), modifiers: cmdShift),
@@ -101,6 +106,10 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
             (kVK_ANSI_9, "9"),
         ]
         for (code, name) in letters { m[UInt32(code)] = name }
+        // F1…F20: имена нужны клавише ответа (COPILOT-26): без них кейкап показывал бы «#96».
+        let fKeys: [Int] = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+                            kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
+        for (i, code) in fKeys.enumerated() { m[UInt32(code)] = "F\(i + 1)" }
         return m
     }()
 
@@ -124,6 +133,28 @@ public struct HotkeyBinding: Codable, Equatable, Hashable, Sendable {
 
     /// Без модификаторов глобальную клавишу назначать нельзя — сломает обычный ввод.
     public var isValidGlobal: Bool { modifiers & UInt32(controlKey | optionKey | cmdKey) != 0 }
+
+    /// Функциональные клавиши F1…F20 (`kVK_F*`) — единственные клавиши без модификатора, которые можно назначить глобально,
+    /// и только для клавиши ответа (COPILOT-26 R-08). Остальным действиям по-прежнему нужен ⌃, ⌥ или ⌘.
+    static let functionKeyCodes: Set<UInt32> = [
+        UInt32(kVK_F1), UInt32(kVK_F2), UInt32(kVK_F3), UInt32(kVK_F4), UInt32(kVK_F5), UInt32(kVK_F6), UInt32(kVK_F7),
+        UInt32(kVK_F8), UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11), UInt32(kVK_F12), UInt32(kVK_F13),
+        UInt32(kVK_F14), UInt32(kVK_F15), UInt32(kVK_F16), UInt32(kVK_F17), UInt32(kVK_F18), UInt32(kVK_F19),
+        UInt32(kVK_F20),
+    ]
+
+    /// F-клавиши для выбора в Settings (COPILOT-26 R-08): F5…F19; F1…F4 заняты яркостью и Mission Control на многих клавиатурах.
+    public static let answerFunctionKeyOptions: [UInt32] = [
+        UInt32(kVK_F5), UInt32(kVK_F6), UInt32(kVK_F7), UInt32(kVK_F8), UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11),
+        UInt32(kVK_F12), UInt32(kVK_F13), UInt32(kVK_F14), UInt32(kVK_F15), UInt32(kVK_F16), UInt32(kVK_F17),
+        UInt32(kVK_F18), UInt32(kVK_F19),
+    ]
+
+    /// Допустимо ли сочетание для действия: общее правило — модификатор обязателен; `answerKey` — ещё и голая F-клавиша.
+    public func isValid(for action: HotkeyAction) -> Bool {
+        if isValidGlobal { return true }
+        return action == .answerKey && Self.functionKeyCodes.contains(keyCode) && modifiers == 0
+    }
 }
 
 /// Регистрация глобальных горячих клавиш через Carbon `RegisterEventHotKey` (ADR-0001 п. 9, без сторонних пакетов).
@@ -156,8 +187,9 @@ public final class HotkeyCenter {
         var assigned: [HotkeyBinding: HotkeyAction] = [:]
         failures = [:]
         for action in HotkeyAction.allCases {
+            // Клавиша ответа без назначенного сочетания не регистрируется (нет дефолта, см. `HotkeyAction.answerKey`).
             guard let b = bindings[action] ?? HotkeyBinding.defaults[action] else { continue }
-            guard b.isValidGlobal else {
+            guard b.isValid(for: action) else {
                 failures[action] = L10n.t("нужен модификатор ⌃, ⌥ или ⌘")
                 continue
             }

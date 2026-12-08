@@ -13,6 +13,11 @@ public enum AudioSourceSetting: Codable, Equatable, Sendable {
     case microphone
 }
 
+/// Клавиша ответа (COPILOT-26 R-08): одиночный правый ⌥, F-клавиша или выключено.
+public enum AnswerKeyChoice: String, Codable, CaseIterable, Sendable {
+    case rightOption, functionKey, off
+}
+
 /// Тема окон (COPILOT-10): как в системе, светлая или темная. Оверлей на звонке всегда темный.
 public enum AppTheme: String, Codable, CaseIterable, Sendable {
     case system, light, dark
@@ -52,13 +57,15 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     public var anthropic = "claude-sonnet-5-5"
     /// Groq: gpt-oss-120b — бесплатный тариф 1000 запросов в день (console.groq.com/docs/rate-limits, 2026-10-23).
     public var groq = "openai/gpt-oss-120b"
+    /// Запасная модель Groq со своей отдельной корзиной TPM на бесплатном ключе (COPILOT-27 R-10); пусто — выключено.
+    public var groqBackup = "llama-3.3-70b-versatile"
     public var cerebras = "gpt-oss-120b"
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, cerebras, custom }
+    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +75,7 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         deepseek = (try? c.decodeIfPresent(String.self, forKey: .deepseek)) ?? d.deepseek
         anthropic = (try? c.decodeIfPresent(String.self, forKey: .anthropic)) ?? d.anthropic
         groq = (try? c.decodeIfPresent(String.self, forKey: .groq)) ?? d.groq
+        groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
     }
@@ -113,8 +121,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Самые быстрые — первыми (R-36): Groq и Cerebras отвечают за доли секунды, Gemini Free бывает перегружен.
     /// Свой API (COPILOT-04 R-06) — в конце; без адреса и модели пропускается.
     public var chain: [ProviderID] = [.groq, .cerebras, .gemini, .deepseek, .anthropic, .custom]
-    /// Параллельный запуск (R-36): если модель молчит столько секунд, запрос сразу уходит следующей; побеждает первая ответившая.
-    public var hedgeAfter: Double = 1.5
+    /// Параллельный запуск (R-36, COPILOT-27 R-10): если модель молчит столько секунд, запрос сразу уходит следующей; побеждает первая ответившая.
+    public var hedgeAfter: Double = 1.2
     /// Сильная модель для ⌃⌥C и скриншотов (S-05, S-06).
     public var strongProvider: ProviderID = .anthropic
     /// Адрес своего OpenAI-совместимого API (COPILOT-04 R-06), например `https://openrouter.ai/api/v1`. Пусто — не используется.
@@ -123,6 +131,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var firstTokenTimeout: Double = 4
 
     // Audio
+    /// Облачное распознавание речи на канале вопросов (COPILOT-27 R-05): Deepgram Nova-3 → Speechmatics → Groq Whisper → локальный резерв.
+    public var cloudSTTEnabled = true
+    public var cloudSTTChain: [STTProviderID] = [.deepgram, .speechmatics]
     public var recognitionBackend: RecognitionBackend = .parakeet
     /// Файл модели Whisper в `…/InterviewCopilot/models/`.
     public var whisperModel = AppSettings.defaultWhisperModel
@@ -134,19 +145,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Уточнять через Whisper и русский/английский итог — термины и имена (R-37). Подсказку не задерживает: она идёт по быстрому итогу.
     public var whisperReviseAllLanguages = true
     public var audioSource: AudioSourceSetting = .auto
-    /// Подсказывать распознаванию формулировки из базы вопросов (initial prompt). По замеру P-12 на сжатом звуке
-    /// результат смешанный (одни фразы точнее, другие переводятся/повторяются) — выключено по умолчанию.
-    public var recognitionPromptFromBank = false
-    public var language: RecognitionLanguage = .auto
+    /// Подсказывать распознаванию формулировки и предметные термины профиля (COPILOT-27 R-02: включено по умолчанию).
+    public var recognitionPromptFromBank = true
+    public var language: RecognitionLanguage = .uk
     /// Порог паузы T, мс (R-05, COPILOT-15 R-09: 1000, было 700; диапазон 400–1500).
     public var pauseThresholdMs: Int = 1000
     /// Пауза после явного вопроса (фраза кончается «?»), мс; не больше T (COPILOT-04 R-02).
     public var questionPauseMs: Int = 600
-    /// Опережающий запрос (COPILOT-04 R-01): модель начинает отвечать, как только готов текст законченной фразы,
-    /// не дожидаясь паузы T. Если собеседник продолжил, запрос отменяется — лишние запросы к модели.
-    public var speculativeAnswers = true
-    /// Фильтр языка (COPILOT-05 R-05): реплики на чужом языке — серым, английские термины сохраняются.
-    public var languageFilter = true
+    /// Опережающий запрос (COPILOT-04 R-01, COPILOT-27 R-10): по умолчанию выключен, чтобы не сжигать бесплатный TPM-лимит Groq на отменённые черновики.
+    public var speculativeAnswers = false
+    /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
+    public var languageFilter = false
     /// «Точный вопрос (+2 с)» (COPILOT-17 R-06): ждать Whisper перед подсказкой; auto — только экзамен; только для украинского.
     public var preciseQuestion: PreciseQuestionMode = .auto
     /// Сохранять звук вопросов собеседника на этом Mac (COPILOT-17 R-09); по умолчанию выключено.
@@ -155,8 +164,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let questionAudioRetentionRange = 1...90
     /// Нейросетевая проверка речи Silero (COPILOT-05 R-02): шум без речи не становится репликой. Нужна модель.
     public var neuralSpeechGate = true
-    /// Только голос владельца в микрофоне (COPILOT-05 R-03): нужен записанный образец голоса.
-    public var ownerVoiceOnly = true
+    /// COPILOT-27 R-06: в режиме «Микрофон / Громкая связь» чужие голоса (экзаменатор в комнате или телефон) не блокируются.
+    /// Фильтр «Только мой голос» остаётся только для ответа кандидата в ИИ-собеседовании, если включён вручную.
+    public var ownerVoiceOnly = false
     /// Репетиция с собеседником в «Микрофон Mac»: чужой голос — вопросы и подсказки, голос владельца — ответы без ⌃⌥A.
     /// Выключено: по умолчанию вопросы читает сам владелец, чужие голоса — серым (COPILOT-05 Q13). Нужен образец голоса.
     public var rehearsalWithInterviewer = false
@@ -206,9 +216,23 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     // Hotkeys (R-17): переназначенные сочетания; отсутствующие — по умолчанию ⌃⌥.
     public var hotkeys: [HotkeyAction: HotkeyBinding] = [:]
+    /// Клавиша ответа (COPILOT-26 R-08): правый ⌥ по умолчанию, F-клавиша или выключено. Старые файлы — по умолчанию.
+    public var answerKeyChoice: AnswerKeyChoice = .rightOption
+    /// Код F-клавиши (Carbon key code), если выбрана `.functionKey`; F5 по умолчанию.
+    public var answerFunctionKeyCode: UInt32 = 96
+
+    /// Название клавиши ответа для текстов (COPILOT-26 R-12): «⌥ справа», имя F-клавиши; `nil` при «Выкл.».
+    public var answerKeyName: String? {
+        switch answerKeyChoice {
+        case .rightOption: L10n.t("⌥ справа")
+        case .functionKey: HotkeyBinding(keyCode: answerFunctionKeyCode, modifiers: 0).displayString
+        case .off: nil
+        }
+    }
 
     public func hotkey(_ action: HotkeyAction) -> HotkeyBinding {
-        hotkeys[action] ?? HotkeyBinding.defaults[action]!
+        // Нет дефолта — только у клавиши ответа (COPILOT-26): пустое сочетание, Carbon его не регистрирует.
+        hotkeys[action] ?? HotkeyBinding.defaults[action] ?? HotkeyBinding(keyCode: 0, modifiers: 0)
     }
 
     /// Мастер первого запуска пройден (S-09).
@@ -223,7 +247,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     /// Версия схемы настроек: при чтении старых значений по умолчанию они обновляются (см. `migrated()`).
     public var schemaVersion = AppSettings.currentSchema
-    public static let currentSchema = 7
+    public static let currentSchema = 8
 
     public init() {}
 
@@ -256,6 +280,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
             if s.pauseThresholdMs == 700 { s.pauseThresholdMs = AppSettings().pauseThresholdMs }
             if s.questionPauseMs == 350 { s.questionPauseMs = AppSettings().questionPauseMs }
             s.schemaVersion = 7
+        }
+        if s.schemaVersion < 8 {
+            // COPILOT-27 R-02/R-03/R-06/R-10: украинский язык и словарь профиля по умолчанию, без отбрасывания реплик фильтром языка и чужого голоса в комнате, бережный расход Groq TPM.
+            if s.language == .auto { s.language = .uk }
+            if !s.recognitionPromptFromBank { s.recognitionPromptFromBank = true }
+            if s.languageFilter { s.languageFilter = false }
+            if s.ownerVoiceOnly { s.ownerVoiceOnly = false }
+            if s.hedgeAfter == 1.5 { s.hedgeAfter = 1.2 }
+            if s.speculativeAnswers { s.speculativeAnswers = false }
+            s.schemaVersion = 8
         }
         return s
     }
@@ -292,6 +326,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         var seen = Set<ProviderID>()
         s.chain = s.chain.filter { seen.insert($0).inserted }
         s.chain += ProviderID.allCases.filter { !seen.contains($0) }
+        var seenSTT = Set<STTProviderID>()
+        s.cloudSTTChain = s.cloudSTTChain.filter { seenSTT.insert($0).inserted }
+        s.cloudSTTChain += STTProviderID.allCases.filter { !seenSTT.contains($0) }
         return s
     }
 
@@ -309,6 +346,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         strongProvider = v(.strongProvider, d.strongProvider)
         customBaseURL = v(.customBaseURL, d.customBaseURL)
         firstTokenTimeout = v(.firstTokenTimeout, d.firstTokenTimeout)
+        cloudSTTEnabled = v(.cloudSTTEnabled, d.cloudSTTEnabled)
+        cloudSTTChain = v(.cloudSTTChain, d.cloudSTTChain)
         recognitionBackend = v(.recognitionBackend, d.recognitionBackend)
         whisperModel = v(.whisperModel, d.whisperModel)
         recognitionAccuracy = v(.recognitionAccuracy, d.recognitionAccuracy)
@@ -348,6 +387,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         panelZoom = v(.panelZoom, d.panelZoom)
         panelHiddenFromCapture = v(.panelHiddenFromCapture, d.panelHiddenFromCapture)
         hotkeys = v(.hotkeys, d.hotkeys)
+        answerKeyChoice = v(.answerKeyChoice, d.answerKeyChoice)
+        answerFunctionKeyCode = v(.answerFunctionKeyCode, d.answerFunctionKeyCode)
         onboardingCompleted = v(.onboardingCompleted, d.onboardingCompleted)
         monthlyBudgetUSD = v(.monthlyBudgetUSD, d.monthlyBudgetUSD)
         geminiFreeTier = v(.geminiFreeTier, d.geminiFreeTier)

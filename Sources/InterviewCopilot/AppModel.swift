@@ -10,6 +10,7 @@ final class AppModel {
     private let settingsStore: SettingsStore
     let secrets: SecretStore
     private let verifier: KeyVerifier
+    private let sttVerifier: STTKeyVerifier
 
     var settings: AppSettings {
         didSet {
@@ -32,14 +33,25 @@ final class AppModel {
     /// Список моделей, полученный при последней успешной проверке ключа (для сверки ID на P-07).
     private(set) var availableModels: [ProviderID: [String]] = [:]
 
+    /// Ключи облачного STT (Deepgram Nova-3, Speechmatics — COPILOT-27 R-04).
+    private(set) var hasSTTKey: [STTProviderID: Bool] = [:]
+    private(set) var sttKeyStatus: [STTProviderID: String] = [:]
+    private(set) var checkingSTT: Set<STTProviderID> = []
+    private(set) var extraSTTSlots: [STTProviderID: [Int]] = [:]
+    private(set) var sttSlotStatus: [String: String] = [:]
+    private(set) var checkingSTTSlots: Set<String> = []
+
     /// Вызывается после изменения настроек или ключей (перестройка меню).
     var onChange: (() -> Void)?
+    /// Вызывается при изменении ключей STT или Groq (перезапуск облачного STT на лету).
+    var onSTTKeysChange: (() -> Void)?
 
     init(settingsStore: SettingsStore = SettingsStore(), secrets: SecretStore = KeychainStore(),
-         verifier: KeyVerifier = KeyVerifier()) {
+         verifier: KeyVerifier = KeyVerifier(), sttVerifier: STTKeyVerifier = STTKeyVerifier()) {
         self.settingsStore = settingsStore
         self.secrets = secrets
         self.verifier = verifier
+        self.sttVerifier = sttVerifier
         self.settings = settingsStore.load()
         refreshKeys()
     }
@@ -53,10 +65,19 @@ final class AppModel {
             let slots = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map { ($0, secrets.slots($0, in: accounts)) })
             let found = slots.mapValues { !$0.isEmpty }
             extraSlots = slots.mapValues { $0.filter { $0 > 1 } }
+            let sttSlots = Dictionary(uniqueKeysWithValues: STTProviderID.allCases.map { ($0, secrets.sttSlots($0, in: accounts)) })
+            let foundSTT = sttSlots.mapValues { !$0.isEmpty }
+            extraSTTSlots = sttSlots.mapValues { $0.filter { $0 > 1 } }
+            var changed = false
             if found != hasKey {
                 hasKey = found
-                onChange?()
+                changed = true
             }
+            if foundSTT != hasSTTKey {
+                hasSTTKey = foundSTT
+                changed = true
+            }
+            if changed { onChange?() }
             if verifyAfterRefresh {
                 verifyAfterRefresh = false
                 for p in ProviderID.allCases where hasKey[p] == true { checkKey(p) }
@@ -74,6 +95,7 @@ final class AppModel {
             keyStatus[provider] = "\(error)"
         }
         ProviderHealth.shared.reset()   // ключи изменились — прежние «лимит» и «недействителен» больше не про них
+        if provider == .groq { CloudSTTHealth.shared.reset(); onSTTKeysChange?() }
         refreshKeys()
         onChange?()
     }
@@ -99,6 +121,7 @@ final class AppModel {
             keyStatus[provider] = "\(error)"
         }
         ProviderHealth.shared.reset()   // ключи изменились — прежние «лимит» и «недействителен» больше не про них
+        if provider == .groq { CloudSTTHealth.shared.reset(); onSTTKeysChange?() }
         refreshKeys()
         onChange?()
     }
@@ -117,6 +140,7 @@ final class AppModel {
             keyStatus[provider] = "\(error)"
         }
         ProviderHealth.shared.reset()   // ключи изменились — прежние «лимит» и «недействителен» больше не про них
+        if provider == .groq { CloudSTTHealth.shared.reset(); onSTTKeysChange?() }
         refreshKeys()
         onChange?()
     }
@@ -182,7 +206,96 @@ final class AppModel {
         if p == .gemini, !settings.modelIDs.geminiBackup.isEmpty, !models.contains(settings.modelIDs.geminiBackup) {
             missing.append(settings.modelIDs.geminiBackup)
         }
+        if p == .groq, !settings.modelIDs.groqBackup.isEmpty, !models.contains(settings.modelIDs.groqBackup) {
+            missing.append(settings.modelIDs.groqBackup)
+        }
         return missing.isEmpty ? nil : L("%@: нет модели %@ в списке провайдера", p.displayName, missing.joined(separator: ", "))
+    }
+
+    // MARK: - Облачные ключи STT (Deepgram, Speechmatics)
+
+    func saveSTTKey(_ value: String, for provider: STTProviderID) {
+        do {
+            try secrets.setSTT(value, for: provider)
+            sttKeyStatus[provider] = "Сохранён"
+        } catch {
+            sttKeyStatus[provider] = "\(error)"
+        }
+        CloudSTTHealth.shared.reset()
+        refreshKeys()
+        onSTTKeysChange?()
+        onChange?()
+    }
+
+    func addExtraSTTKey(_ value: String, for provider: STTProviderID) {
+        let slot = secrets.freeExtraSTTSlot(provider)
+        do {
+            try secrets.setSTT(value, for: provider, slot: slot)
+            sttSlotStatus[STTKeySlots.account(provider, slot)] = "Сохранён"
+        } catch {
+            sttKeyStatus[provider] = "\(error)"
+        }
+        CloudSTTHealth.shared.reset()
+        refreshKeys()
+        onSTTKeysChange?()
+        onChange?()
+    }
+
+    func deleteSTTKey(_ provider: STTProviderID, slot: Int = 1) {
+        do {
+            try secrets.deleteSTT(provider, slot: slot)
+            try secrets.compactSTTSlots(provider)
+            for key in sttSlotStatus.keys where STTKeySlots.slot(of: key, provider: provider) != nil { sttSlotStatus[key] = nil }
+            let left = secrets.sttSlots(provider)
+            sttKeyStatus[provider] = left.isEmpty ? "Удалён" : (slot == 1 ? "Удалён — основным стал следующий ключ" : nil)
+        } catch {
+            sttKeyStatus[provider] = "\(error)"
+        }
+        CloudSTTHealth.shared.reset()
+        refreshKeys()
+        onSTTKeysChange?()
+        onChange?()
+    }
+
+    func checkSTTKey(_ provider: STTProviderID, slot: Int = 1) {
+        if slot > 1 {
+            let account = STTKeySlots.account(provider, slot)
+            guard !checkingSTTSlots.contains(account) else { return }
+            checkingSTTSlots.insert(account)
+            sttSlotStatus[account] = "Проверяю…"
+            let secrets = self.secrets
+            let verifier = self.sttVerifier
+            Task {
+                let read = await Task.detached { () -> Result<String?, Error> in Result { try secrets.getSTT(provider, slot: slot) } }.value
+                guard case .success(let value) = read, let key = value else {
+                    checkingSTTSlots.remove(account)
+                    sttSlotStatus[account] = "Нет ключа"
+                    return
+                }
+                let result = await verifier.verify(provider, key: key)
+                checkingSTTSlots.remove(account)
+                sttSlotStatus[account] = result.summary
+                onChange?()
+            }
+            return
+        }
+        guard !checkingSTT.contains(provider) else { return }
+        checkingSTT.insert(provider)
+        sttKeyStatus[provider] = "Проверяю…"
+        let secrets = self.secrets
+        let verifier = self.sttVerifier
+        Task {
+            let read = await Task.detached { () -> Result<String?, Error> in Result { try secrets.getSTT(provider) } }.value
+            guard case .success(let value) = read, let key = value else {
+                checkingSTT.remove(provider)
+                if case .failure(let error) = read { sttKeyStatus[provider] = "\(error)" } else { sttKeyStatus[provider] = "Нет ключа" }
+                return
+            }
+            let result = await verifier.verify(provider, key: key)
+            checkingSTT.remove(provider)
+            sttKeyStatus[provider] = result.summary
+            onChange?()
+        }
     }
 
     func menuState(listening: ListeningStatus, profileName: String = ProfileLibrary.defaultName, cardCount: Int = 0) -> MenuState {

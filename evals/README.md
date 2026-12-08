@@ -58,6 +58,17 @@ A run is mandatory when the embedding model, the Whisper model, thresholds or th
   The default was 700 ms (R-05): the smallest threshold without premature turns on the set. COPILOT-15 R-09 raises the defaults to
   T = 1000 ms and question pause 600 ms (whole-question re-decode needs the full audio): 0 premature, 0 missed, mean latency 791 ms.
 
+## `turn-manual` set (COPILOT-26 R-14)
+- File: `evals/turn/manual.jsonl` — 17 synthetic cases (uk / ru / en), run by `copilot-eval turn` in manual mode
+  (`scripts/run-evals.sh turn-manual`). Each line has `segments` as in `turn`, `presses` (ms of the key presses), `"manual": true`
+  and `expected_turns` (time, exact text, `glued: false` for every manual turn).
+- Covers: presses after a question and at silence, a press mid-phrase (waits for the phrase end), a second press while waiting,
+  small talk, a press with nothing new (no repeat), the «?» safety net in uk / ru / en, no safety net while the owner speaks,
+  no turn for a question that is too short or has no «?», the 150-word cap (newest words kept), and the 15 s maximum wait.
+- Every case must pass (no rates), as for `turn-glue`. Latest result (P-05, unchanged in P-06/P-07): **17/17 PASS**, premature 0,
+  missed 0/17. The automatic sets `turn` (missed 0/26, 791 ms) and `turn-glue` (42/42) were unchanged by the same steps.
+- Not measured here: real key presses and Input Monitoring (see the COPILOT-26 handoff, spike NOT RUN).
+
 ## Audio fixtures (P-04)
 - `evals/audio/*.wav` — phrases generated with `say` (uk / ru / en), 16 kHz mono. Used for Whisper measurements and
   `WhisperEngineTests`.
@@ -147,6 +158,19 @@ Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a cal
   per-clip texts in `stt-bakeoff/results/` (private), numbers-only report in `evals/results/stt-bakeoff-<date>.md`.
   `scripts/stt-bakeoff.py self-test` checks WER, bootstrap and the decision rule without models.
 - Real calls: save question audio (same setting), `collect`, correct the draft references, `run` again — same rule (spec R-09).
+
+## `stt-prompt` set (COPILOT-31 R-02) — Whisper prompt bias
+- Cases: `evals/stt-prompt/cases.json` — 19 synthetic exam questions (uk/ru): 13 «decoy» (the bank holds a near-sounding
+  rare phrase), 6 «term» (the bank holds the spoken rare term), each with a previous question and a subject.
+- Audio: `python3 -I scripts/make-prompt-fixtures.py` (macOS `say` → `evals/audio/stt-prompt/`, not in Git).
+- Run: `swift run -c release copilot-eval stt-prompt [model.bin] [--verbose]` — local `ggml-large-v3-q5_0.bin` (same
+  model family as Groq `whisper-large-v3`), clean + white noise at SNR 6 dB, ≈ 114 decodes; not part of `run-evals.sh`.
+- Policies: `none` (no prompt), `bank` (production prompt: previous question + subject + card phrases), `context`
+  (previous question + subject), `guarded` (bank, falls back to `none` when a bank-only word is not confirmed by it).
+- Output per policy: `stt-prompt: <policy> WER … bank_intrusions=… decoy_words=… term_hits=…/…`. A bank intrusion is a
+  decoded word whose stem is only in the bank part of the prompt and in neither the reference nor the context.
+- Rule (R-03): the production prompt may not add more bank intrusions than `none`. Run 1 (2026-12-08): none 10.7% / 0 /
+  46 of 54, bank 8.3% / 0 / 49, context 12.7% / 0 / 48, guarded 9.9% / 0 / 47 (guard retries on 24 of 38 decodes).
 
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —

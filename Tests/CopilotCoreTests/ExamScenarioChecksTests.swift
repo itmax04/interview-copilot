@@ -17,8 +17,8 @@ struct ExamScenarioChecksTests {
         #expect(names.filter { $0.contains("экзамен") }.count == 9)
         for s in PromptScenarios.examScenarios {
             let r = PromptScenarios.request(s)
-            #expect(r.maxTokens >= 600)
-            #expect(r.system.contains("Example line"))
+            #expect(r.maxTokens >= 400)
+            #expect(!r.system.contains("Example line (COPILOT-24 R-03)"))
         }
         // «Пример» и «Короче» идут с экзаменными указаниями; защита уточнения применяется только к ним.
         let refined = PromptScenarios.examScenarios.filter { $0.refine != nil }
@@ -29,25 +29,22 @@ struct ExamScenarioChecksTests {
     }
 }
 
-@Suite("COPILOT-25 — тема экзамена без вопросительного знака")
+@Suite("COPILOT-27 R-08 — тема без вопросительного знака как вопрос во всех режимах")
 struct ExamTopicRuleTests {
-    @Test func examPromptTreatsTopicAsQuestion() {
-        let exam = PromptBuilder.system(profile: nil, redactPII: true, session: SessionPrompt(type: .exam))
-        #expect(exam.contains("a topic name, a term or a ticket title"))
-        #expect(exam.contains("never refuse or say that the topic is missing"))
-        let r = PromptBuilder.hintRequest(question: "Ще таки цивільне право.", transcript: [], cards: [], baseCard: nil, profile: nil,
-                                          redactPII: true, session: SessionPrompt(type: .exam))
-        #expect(r.messages[0].text.contains("a topic name, a term or a ticket title"))
-        // Не экзамен — правила нет.
-        let mock = PromptBuilder.hintRequest(question: "Цивільне право.", transcript: [], cards: [], baseCard: nil, profile: nil,
-                                             redactPII: true, session: SessionPrompt(type: .mock))
-        #expect(!mock.messages[0].text.contains("a topic name, a term or a ticket title"))
-        #expect(!PromptBuilder.system(profile: nil, redactPII: true, session: SessionPrompt(type: .mock)).contains("a topic name, a term"))
+    @Test func allModesTreatNamedTopicsAsQuestions() {
+        for type in [SessionType.exam, .mock, .interview, .regular] {
+            let sys = PromptBuilder.system(profile: nil, redactPII: true, session: SessionPrompt(type: type))
+            #expect(sys.contains("standalone topic name, term, concept or ticket title"), "\(type)")
+            #expect(sys.contains("never refuse or say that the topic is missing"), "\(type)")
+            let r = PromptBuilder.hintRequest(question: "Ще таки цивільне право.", transcript: [], cards: [], baseCard: nil, profile: nil,
+                                              redactPII: true, session: SessionPrompt(type: type))
+            #expect(r.messages[0].text.contains("standalone topic name, term, concept or ticket title"), "\(type)")
+        }
     }
 
     @Test func topicAnswerCheck() {
         #expect(PromptScenarios.examTopicAnswer("—") != nil)
-        #expect(PromptScenarios.examTopicAnswer("❓ Що таке цивільне право?\nЦієї теми немає в матеріалах.\n**Приклад:** немає прикладу для цієї теми зараз.") != nil)
-        #expect(PromptScenarios.examTopicAnswer("❓ Що таке цивільне право?\n**Цивільне право — галузь приватного права.**\n**Приклад:** купівля телефону в магазині є цивільним договором купівлі-продажу.") == nil)
+        #expect(PromptScenarios.examTopicAnswer("**Цивільне право**\nЦієї теми немає в матеріалах.") != nil)
+        #expect(PromptScenarios.examTopicAnswer("**Поняття цивільного права**\nЦивільне право — галузь приватного права.\n- Регулює майнові та немайнові відносини.") == nil)
     }
 }

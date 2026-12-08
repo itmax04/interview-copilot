@@ -115,7 +115,7 @@ struct VoiceQuestionTests {
 
     @Test("R-02: хоткей — последний в allCases, ⌃⌥V, без ⌘-варианта, не повторяет другие")
     func hotkey() {
-        #expect(HotkeyAction.allCases.last == .voiceQuestion)
+        #expect(HotkeyAction.allCases.dropLast().last == .voiceQuestion)
         let b = HotkeyBinding.defaults[.voiceQuestion]
         #expect(b?.displayString == "⌃⌥V")
         #expect(HotkeyBinding.sessionDefaults[.voiceQuestion] == nil)

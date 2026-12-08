@@ -280,8 +280,14 @@ struct ICOverlayButton: View {
     var armed = false
     /// Состояние «на паузе» (янтарный, COPILOT-21 R-01): тоже меняются иконка и подпись.
     var amber = false
+    /// Главное действие полосы (COPILOT-26 R-09): заливка акцентом; подпись и иконка те же, цвет не единственный признак.
+    var primary = false
+    /// «Жду конца фразы…» (COPILOT-26 R-09): янтарный, без кейкапа; иконка мягко пульсирует, при Reduce Motion — статична.
+    var waiting = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
     var body: some View {
         Button(action: action) {
             // Узкий оверлей: сначала без иконки, затем без подсказки клавиши — подпись не обрезается.
@@ -295,9 +301,9 @@ struct ICOverlayButton: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(alert ? AnyShapeStyle(ICDark.red) : amber ? AnyShapeStyle(IC.amber) : armed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
-            .background(alert ? ICDark.red.opacity(0.18) : amber ? IC.amber.opacity(0.18) : armed ? ICDark.accent.opacity(0.22) : ICDark.surface, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(alert ? ICDark.red : amber ? IC.amber : armed ? ICDark.accent : ICDark.stroke, lineWidth: armed ? 2 : 1))
+            .foregroundStyle(primary ? AnyShapeStyle(Color.white) : alert ? AnyShapeStyle(ICDark.red) : amber ? AnyShapeStyle(IC.amber) : armed ? AnyShapeStyle(ICDark.accent) : AnyShapeStyle(.foreground))
+            .background(primary ? ICDark.accent : alert ? ICDark.red.opacity(0.18) : amber ? IC.amber.opacity(0.18) : armed ? ICDark.accent.opacity(0.22) : ICDark.surface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(primary ? Color.clear : alert ? ICDark.red : amber ? IC.amber : armed ? ICDark.accent : ICDark.stroke, lineWidth: armed ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 9))
             .opacity(isEnabled ? 1 : 0.4)
         }
@@ -307,9 +313,16 @@ struct ICOverlayButton: View {
 
     private func label(icon showIcon: Bool, keys showKeys: Bool) -> some View {
         HStack(spacing: 6) {
-            if showIcon { Image(systemName: icon).font(.system(size: size - 1)) }
-            Text(title).font(.system(size: size - 1, weight: .medium)).lineLimit(1).fixedSize()
-            if showKeys, let keys { ICKeycap(text: keys, dark: true) }
+            if showIcon {
+                Image(systemName: icon).font(.system(size: size - 1))
+                    .opacity(waiting && pulse ? 0.45 : 1)
+                    .onAppear {
+                        guard waiting, !reduceMotion else { return }
+                        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+                    }
+            }
+            Text(title).font(.system(size: size - 1, weight: primary ? .semibold : .medium)).lineLimit(1).fixedSize()
+            if showKeys, !waiting, let keys, !keys.isEmpty { ICKeycap(text: keys, dark: true) }
         }
     }
 }

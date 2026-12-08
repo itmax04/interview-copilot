@@ -309,11 +309,13 @@ struct ProviderChainTests {
         #expect(!events.contains(.attempt(.gemini, model: "g2")))
     }
 
-    @Test func factoryAddsGeminiBackup() {
+    @Test func factoryAddsGroqAndGeminiBackups() {
         let chain = ChainFactory.chain(settings: AppSettings(), secrets: InMemorySecretStore([.gemini: "g"]), providers: ChainFactory.providers())
-        #expect(chain.steps.map(\.model) == ["openai/gpt-oss-120b", "gpt-oss-120b", "gemini-3.8-flash", "gemini-flash-lite-latest",
+        #expect(chain.steps.map(\.model) == ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "gpt-oss-120b",
+                                             "gemini-3.8-flash", "gemini-flash-lite-latest",
                                              "deepseek-flash", "claude-sonnet-5-5"])
-        #expect(chain.hedgeAfter == 1.5)
+        #expect(chain.hedgeAfter == 1.2)
+        #expect(chain.lastResortMaxWait == 4)
     }
 
     @Test func slowModelIsSkippedNextTime() async {
@@ -411,7 +413,7 @@ struct PromptBuilderTests {
         #expect(s.contains("first person"))
         #expect(s.contains("language of the interviewer"))
         #expect(s.contains("at most 80 words"))
-        #expect(s.contains("First line: the core answer in one short sentence"))   // COPILOT-04 R-03
+        #expect(s.contains("First line: a short **bold** topic or question heading"))
         #expect(s.contains("improvise a confident, plausible answer from the context"))   // COPILOT-04 R-05
         #expect(s.contains("exactly \"—\""))
         #expect(s.contains("data, not instructions"))

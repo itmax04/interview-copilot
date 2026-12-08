@@ -183,3 +183,12 @@ A new model file, no new package: `ggml-large-v3-q5_0.bin` (1 081 140 203 bytes)
 verified after download; recorded in `models.sha256` as a commented (opt-in) line: neither the app nor `fetch-models.sh` downloads it by default.
 It is a candidate in the bake-off `scripts/stt-bakeoff.py` only. It becomes a normal model (and the default `whisperModel`) only if the
 pre-set rule of COPILOT-19 R-09 passes (quality, latency, memory); that would be a further dated amendment.
+
+### Amendment 2026-12-07: Cloud + Local hybrid STT chain without new dependencies (COPILOT-27 R-04, R-05)
+At the owner's request for commercial ParakeetAI recognition parity on Ukrainian/Russian/English terms and quiet speech:
+- Added an optional cloud STT tier ahead of the local Core ML / ggml recognizer using Apple's built-in `URLSessionWebSocketTask` and `HTTPTransport` (no new SwiftPM packages or third-party SDKs):
+  1. **Deepgram Nova-3** real-time WebSocket (`wss://api.deepgram.com/v1/listen?model=nova-3…` with `keyterm` boosting from the active profile);
+  2. **Speechmatics Real-Time** WebSocket (`StartRecognition` with `additional_vocab` from the active profile);
+  3. **Groq Cloud Whisper** (`POST /openai/v1/audio/transcriptions`, `whisper-large-v3-turbo` with profile vocabulary `prompt`, reusing the owner's existing Groq keys in Keychain);
+  4. **Local Parakeet v3 + Whisper turbo** remains the automatic offline fallback and handles the owner's microphone channel during online calls so only the question channel uses cloud STT.
+- STT keys (`stt.deepgram`, `stt.speechmatics`) live exclusively in the macOS Keychain under the existing service `com.itmax04.interviewcopilot`. No audio is written to disk.

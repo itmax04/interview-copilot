@@ -141,10 +141,11 @@ struct MultiKeyTests {
         var settings = AppSettings()
         settings.chain = [.groq, .gemini]
         let steps = ChainFactory.chain(settings: settings, secrets: store, providers: ChainFactory.providers()).steps
-        #expect(steps.map { "\($0.provider.id.rawValue)#\($0.keySlot)" } == ["groq#1", "groq#2", "gemini#1", "gemini#2", "gemini#1", "gemini#2"])
-        #expect(steps.map(\.key) == ["g1", "g2", "m1", "m2", "m1", "m2"])
-        // Основная модель Gemini — с обоими ключами, затем запасная.
-        #expect(steps[2].model == settings.modelIDs.effective(.gemini) && steps[4].model == settings.modelIDs.geminiBackup)
+        #expect(steps.map { "\($0.provider.id.rawValue)#\($0.keySlot)" } == ["groq#1", "groq#2", "groq#1", "groq#2", "gemini#1", "gemini#2", "gemini#1", "gemini#2"])
+        #expect(steps.map(\.key) == ["g1", "g2", "g1", "g2", "m1", "m2", "m1", "m2"])
+        // Основная модель Groq/Gemini — с обоими ключами, затем запасная модель того же провайдера.
+        #expect(steps[0].model == settings.modelIDs.effective(.groq) && steps[2].model == settings.modelIDs.groqBackup)
+        #expect(steps[4].model == settings.modelIDs.effective(.gemini) && steps[6].model == settings.modelIDs.geminiBackup)
     }
 
     @Test(arguments: [false, true])

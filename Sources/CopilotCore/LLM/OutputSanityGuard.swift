@@ -33,7 +33,7 @@ public struct OutputSanityGuard: Sendable {
         /// Порог буферизации перед первым показом стрима (символов), чтобы мусор не мигал на экране.
         public var earlyBufferChars: Int
 
-        public init(expectedLanguage: String? = nil, requireUnderstoodLine: Bool = false, earlyBufferChars: Int = 90) {
+        public init(expectedLanguage: String? = nil, requireUnderstoodLine: Bool = false, earlyBufferChars: Int = 45) {
             self.expectedLanguage = expectedLanguage
             self.requireUnderstoodLine = requireUnderstoodLine
             self.earlyBufferChars = earlyBufferChars
@@ -45,10 +45,10 @@ public struct OutputSanityGuard: Sendable {
         case hint, draft, clarify, refine
     }
 
-    /// Настройка защиты по виду генерации: уточнение («Подробнее», «Пример», чат) не просит строку «❓» — промпт уточнения
-    /// требует «только новый ответ», и отказ после всего потока давал ~20 с (COPILOT-24 R-06). Остальные проверки те же.
-    public static func config(for kind: GenerationKind, expectedLanguage: String?, earlyBufferChars: Int = 90) -> Config {
-        Config(expectedLanguage: expectedLanguage, requireUnderstoodLine: kind != .refine, earlyBufferChars: earlyBufferChars)
+    /// Настройка защиты по виду генерации (COPILOT-27 R-09): карточки ParakeetAI начинаются сразу с жирного заголовка темы
+    /// без маркера «❓», поэтому `requireUnderstoodLine` выключен для всех видов генерации.
+    public static func config(for kind: GenerationKind, expectedLanguage: String?, earlyBufferChars: Int = 22) -> Config {
+        Config(expectedLanguage: expectedLanguage, requireUnderstoodLine: false, earlyBufferChars: earlyBufferChars)
     }
 
     public var config: Config

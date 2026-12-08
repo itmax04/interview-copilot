@@ -64,12 +64,21 @@ final class PanelModel {
     /// Подсказка клавиши: в сессии — ⌘-схема (Q10), вне сессии и если ⌘ занято — ⌃⌥.
     func hotkey(_ action: HotkeyAction) -> String {
         if sessionActive, !sessionHotkeysFailed.contains(action), let b = HotkeyBinding.sessionDefaults[action] { return b.displayString }
-        return (hotkeys[action] ?? HotkeyBinding.defaults[action]!).displayString
+        return (hotkeys[action] ?? HotkeyBinding.defaults[action] ?? HotkeyBinding(keyCode: 0, modifiers: 0)).displayString
     }
 
     func setTranscript(_ finals: [ListeningController.TranscriptLine], partial: String?) {
         lines = finals.suffix(6).map { Line(id: $0.id, text: $0.text, filtered: $0.filtered, provisional: $0.provisional) }
         self.partial = partial
+    }
+
+    /// Непрерывная живая строка собеседника (как в ParakeetAI, COPILOT-27 R-11): предыдущие слова не исчезают, когда начинается следующая фраза.
+    var tickerText: String {
+        var chunks = lines.filter { $0.filtered == nil }.map(\.text)
+        if let partial, !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            chunks.append(partial)
+        }
+        return chunks.joined(separator: "  ·  ")
     }
 
     // Задача со скриншота (COPILOT-09 R-15): миниатюры снимков; голосовые уточнения относятся к ней.
@@ -89,6 +98,11 @@ final class PanelModel {
     var planNotice: String?
     var callDetected: String?
     var autoGenerate = true
+    /// Режим источника звука в 1 клик (COPILOT-27 R-06): Звонок / Микрофон / Весь Mac.
+    var quickAudioMode: QuickAudioMode = .call
+    var onSelectAudioMode: ((QuickAudioMode) -> Void)?
+    /// Короткий бейдж активного движка STT («Deepgram», «Speechmatics», «Groq Cloud», «Local»).
+    var activeSTTBadge = "Local"
     /// Указания на сессию, добавленные из чата (видны значками, снимаются кликом).
     var sessionNotes: [String] = []
 
@@ -137,6 +151,7 @@ final class PanelModel {
     /// Быстрый старт в 1 клик без 3-шагового мастера: сразу слушает любой звонок на Mac + микрофон.
     var quickSessionType: SessionType = .interview
     var quickProfileID: String = ""
+    var quickSubject: String = ""
     var quickProfiles: [ProfileInfo] = []
     var onQuickStart: ((SessionType, String?) -> Void)?
     var onEndSession: (() -> Void)?
@@ -152,10 +167,11 @@ final class PanelModel {
     var onRemoveSessionNote: ((Int) -> Void)?
     var onToggleAuto: (() -> Void)?
     var onSelectLanguage: ((RecognitionLanguage) -> Void)?
-    var language: RecognitionLanguage = .auto
+    var language: RecognitionLanguage = .uk
     var onZoom: ((Int) -> Void)?
     var onNextScreen: (() -> Void)?
     var onToggleCollapse: (() -> Void)?
+    var onHidePanel: (() -> Void)?
     var onTogglePrivate: (() -> Void)?
     var onCheckVisibility: (() -> Void)?
     var onOwnerAnswer: (() -> Void)?
@@ -179,6 +195,32 @@ final class PanelModel {
     var voiceDecoding = false
     var voiceStartedAt: Date?
     var voiceNotice: String?
+    /// COPILOT-26 R-10: «Слышу: …» — текст, который уйдёт при нажатии (ручной режим; пусто — строки нет). Рисует P-06.
+    var heardText = ""
+    /// COPILOT-26 R-04: notice на 2 с (нажатие без нового текста), показывается на месте строки «Слышу».
+    var answerNotice: String?
+    /// COPILOT-26 R-09: нажатие ждёт конца фразы («Жду конца фразы…»).
+    var answerWaiting = false
+    /// COPILOT-26 R-09: клавиша на кейкапе кнопки («⌥» или выбранная F-клавиша); пусто — клавиша выключена.
+    var answerKeyLabel = "⌥"
+    /// COPILOT-26 R-12: название клавиши ответа для текстов («⌥ справа», «F5»); nil — клавиша выключена.
+    var answerKeyName: String?
+    /// COPILOT-26 R-09, R-11f: кнопки «Ответить» нет в ИИ-собеседовании (mock).
+    var answerButtonHidden = false
+    /// Ручной режим: «Ответить» — главное действие, «Слышу» видна (R-09, R-10). Автоматический режим — прежний вид.
+    var manualAnswer: Bool { !autoGenerate && !answerButtonHidden }
+    /// R-10: строка «Слышу» / notice; только в живой сессии без паузы, не в mock, не в автоматическом режиме.
+    var heardLine: (text: String, isNotice: Bool)? {
+        guard sessionActive, !collapsed, !paused, manualAnswer else { return nil }
+        if let n = answerNotice { return (n, true) }
+        return heardText.isEmpty ? nil : (heardText, false)
+    }
+    /// R-09: причина недоступности кнопки (пауза, запись голоса); nil — доступна.
+    var answerBlockedReason: String? {
+        if paused { return L("На паузе") }
+        if voiceRecording || voiceDecoding { return L("Идёт запись голоса") }
+        return nil
+    }
     var onVoiceToggle: (() -> Void)?
     var onVoiceStop: (() -> Void)?
     var onVoiceSend: (() -> Void)?

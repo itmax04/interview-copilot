@@ -30,6 +30,62 @@ public enum ResolvedAudioSource: Equatable, Sendable {
     }
 }
 
+/// Быстрый выбор режима источника звука в 1 клик на старте и в шапке оверлея (COPILOT-27 R-06).
+public enum QuickAudioMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    /// Звонок на Mac (Zoom / Meet в Chrome или Safari / Teams / Telegram / Discord).
+    case call
+    /// Микрофон Mac / громкая связь телефона / очный экзамен в комнате.
+    case microphone
+    /// Весь системный звук Mac без фильтра по приложению.
+    case allSystem
+
+    public var id: String { rawValue }
+
+    public var shortTitle: String {
+        switch self {
+        case .call: L10n.t("Звонок")
+        case .microphone: L10n.t("Микрофон")
+        case .allSystem: L10n.t("Весь Mac")
+        }
+    }
+
+    public var menuTitle: String {
+        switch self {
+        case .call: L10n.t("Звонок (Meet / Zoom / Telegram)")
+        case .microphone: L10n.t("Микрофон / Громкая связь (комната)")
+        case .allSystem: L10n.t("Весь звук Mac")
+        }
+    }
+
+    public var iconName: String {
+        switch self {
+        case .call: "headphones"
+        case .microphone: "mic.fill"
+        case .allSystem: "speaker.wave.2.fill"
+        }
+    }
+
+    public static func from(_ setting: AudioSourceSetting) -> QuickAudioMode {
+        switch setting {
+        case .auto, .app: .call
+        case .microphone: .microphone
+        case .allSystem: .allSystem
+        }
+    }
+
+    public func setting(preserving current: AudioSourceSetting) -> AudioSourceSetting {
+        switch self {
+        case .call:
+            if case .app = current { return current }
+            return .auto
+        case .microphone:
+            return .microphone
+        case .allSystem:
+            return .allSystem
+        }
+    }
+}
+
 /// Выбор источника — R-01 + универсальный Быстрый старт.
 /// Auto: первое запущенное приложение звонка (Zoom → Teams → Chrome → Telegram → Discord → Safari);
 /// если ни одно не запущено — сразу «Весь системный звук» (никогда не блокирует с «Звонок не найден»).

@@ -191,32 +191,369 @@ public enum QuestionBankWriter {
     }
 }
 
-/// Подсказка для распознавания речи из базы и загруженных материалов: формулировки вопросов и частые термины лекций
-/// на нужном языке, не длиннее `limit` символов. Термины и имена из профиля чаще распознаются верно.
+/// Живой словарь текущей сессии (COPILOT-28 R-04): хранит предмет/дисциплину звонка и последние чисто восстановленные темы вопросов,
+/// чтобы облачный и локальный STT на лету подхватывал новые разделы (например, переход от материального права к процессуальному).
+public final class LiveSessionVocabulary: @unchecked Sendable {
+    private let lock = NSLock()
+    private var subject: String = ""
+    private var topics: [String] = []
+    public static let maxTopics = 14
+
+    public init() {}
+
+    public func reset(subject: String = "") {
+        let clean = Self.cleanPhrase(subject)
+        lock.withLock {
+            self.subject = clean
+            self.topics.removeAll()
+        }
+    }
+
+    public func setSubject(_ subject: String) {
+        let clean = Self.cleanPhrase(subject)
+        lock.withLock { self.subject = clean }
+    }
+
+    public func recordTopic(_ rawTopic: String) {
+        let clean = Self.cleanPhrase(rawTopic)
+        guard clean.count >= 3 else { return }
+        let clipped = clean.count > 90 ? String(clean.prefix(90)).trimmingCharacters(in: .whitespacesAndNewlines) : clean
+        let lower = clipped.lowercased()
+        lock.withLock {
+            topics.removeAll { $0.lowercased() == lower }
+            topics.append(clipped)
+            if topics.count > Self.maxTopics {
+                topics.removeFirst(topics.count - Self.maxTopics)
+            }
+        }
+    }
+
+    public func snapshot() -> (subject: String, recentTopics: [String]) {
+        lock.withLock { (subject, topics) }
+    }
+
+    private static func cleanPhrase(_ s: String) -> String {
+        s.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// Подсказка для распознавания речи из базы, материалов, предмета сессии и живых тем разговора: предметные термины
+/// на нужном языке (кириллица) и технические IT-термины (латиница), не длиннее `limit` символов (COPILOT-28 R-04).
 public enum RecognitionVocabulary {
-    public static func prompt(cards: [BankCard], materials: [String] = [], language: String, limit: Int = 400) -> String {
+    private static let conversationalStopwords: Set<String> = [
+        "розкажіть", "будь", "ласка", "знаєте", "таке", "такі", "бувають", "охарактеризуйте", "поясніть", "назвіть",
+        "який", "яких", "якою", "якої", "яким", "які", "чого", "чому", "коли", "можна", "треба", "між", "про", "для",
+        "расскажите", "пожалуйста", "знаете", "такое", "бывают", "объясните", "назовите", "какой", "какие", "каких",
+        "между", "этого", "этом", "також", "также", "можуть", "могут", "може", "может", "бути", "быть", "інших", "інші",
+        "tell", "about", "yourself", "what", "which", "explain", "describe", "how", "does", "work", "works", "difference",
+    ]
+
+    /// COPILOT-29 R-05: потолок prompt для Whisper в байтах UTF-8 (< 195 токенов, 0 ошибок HTTP 400 у Groq).
+    public static let maxPromptUTF8Bytes = 420
+
+    /// Подписи предложений prompt на языке сессии.
+    struct Phrasebook {
+        let previous: String
+        let subject: String
+        let terms: String
+        let and: String
+
+        static func of(_ language: String) -> Phrasebook {
+            switch language {
+            case "uk": Phrasebook(previous: "Попереднє питання: ", subject: "Предмет: ", terms: "Ключові терміни: ", and: " та ")
+            case "ru": Phrasebook(previous: "Предыдущий вопрос: ", subject: "Предмет: ", terms: "Ключевые термины: ", and: " и ")
+            default: Phrasebook(previous: "Previous question: ", subject: "Subject: ", terms: "Key terms: ", and: " and ")
+            }
+        }
+    }
+
+    /// Подсказка распознаванию. Whisper читает `prompt` как предыдущий текст расшифровки и копирует его стиль, поэтому
+    /// (COPILOT-29 R-05) это 1–3 коротких связных предложения, а не рваный список слов: последний восстановленный вопрос
+    /// сессии как предыдущая реплика (для коротких продолжений «А друга?»), предмет сессии и целые словосочетания карточек.
+    /// Не длиннее `limit` символов и `maxUTF8Bytes` байт UTF-8.
+    public static func prompt(cards: [BankCard],
+                              materials: [String] = [],
+                              extraTexts: [String] = [],
+                              sessionSubject: String = "",
+                              recentTopics: [String] = [],
+                              language: String,
+                              limit: Int = 360,
+                              maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
         func lang(_ q: String) -> String {
             if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
             if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }
             return "en"
         }
-        var out = ""
+        func fits(_ text: String) -> Bool { text.count <= limit && text.utf8.count <= maxUTF8Bytes }
+        let book = Phrasebook.of(language)
+        let cleanSubject = sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTopics = recentTopics.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+
+        var matchedQuestions: [String] = []
         for card in cards {
-            for q in card.questions where lang(q) == language {
-                let next = out.isEmpty ? q : out + " " + q
-                if next.count > limit { return out }
-                out = next
-                break // по одной формулировке на карточку — шире словарь
+            if let q = card.questions.first(where: { lang($0) == language }) ?? card.questions.first {
+                if lang(q) == language { matchedQuestions.append(q) }
             }
         }
-        guard !materials.isEmpty, out.count < limit - 20 else { return out }
-        let terms = topMaterialTerms(materials: materials, language: language)
-        for term in terms {
-            let next = out.isEmpty ? term : out + ", " + term
-            if next.count > limit { break }
+
+        // Компактные банки (≤ 4 карточек без темы/сессии) или узкий лимит — полные формулировки вопросов как предложения,
+        // затем одно предложение с ключевыми терминами.
+        if cleanSubject.isEmpty && cleanTopics.isEmpty && (matchedQuestions.count <= 4 || limit <= 120) {
+            var out = ""
+            for q in matchedQuestions {
+                let sentence = asSentence(q)
+                let next = out.isEmpty ? sentence : out + " " + sentence
+                if !fits(next) { return out }
+                out = next
+            }
+            let terms = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60)
+                .filter { !out.localizedCaseInsensitiveContains($0) }
+            return appendTermsSentence(to: out, terms: terms, book: book, fits: fits)
+        }
+
+        var out = ""
+        // 1) Последний вопрос/тема сессии — живая предыдущая реплика.
+        if let last = cleanTopics.last {
+            let sentence = book.previous + asSentence(clipWords(last, maxChars: 110))
+            if fits(sentence) { out = sentence }
+        }
+        // 2) Предмет сессии.
+        if !cleanSubject.isEmpty, !out.localizedCaseInsensitiveContains(cleanSubject) {
+            let sentence = book.subject + asSentence(clipWords(cleanSubject, maxChars: 90))
+            let next = out.isEmpty ? sentence : out + " " + sentence
+            if fits(next) { out = next }
+        }
+        // 3) Целые словосочетания: прежние темы сессии, затем фразы карточек (самые редкие в банке — первыми, по одной
+        //    с каждой карточки за проход, чтобы карточка №85 из 90 не терялась), затем латинские и составные термины.
+        var terms: [String] = []
+        for topic in cleanTopics.dropLast().reversed().prefix(4) { terms.append(clipWords(topic, maxChars: 60)) }
+        terms.append(contentsOf: cardPhrases(cards: cards, language: language, lang: lang))
+        let extra = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 90)
+        terms.append(contentsOf: extra.filter { term in
+            term.contains(" ") || term.contains("-") || !term.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                || !looksLikeAdjective(term.lowercased())
+        })
+        return appendTermsSentence(to: out, terms: terms, book: book, fits: fits)
+    }
+
+    /// Предложение «Ключові терміни: A, B та C.» из терминов, которые помещаются в бюджет (без обрезки слов).
+    static func appendTermsSentence(to base: String, terms: [String], book: Phrasebook, fits: (String) -> Bool) -> String {
+        var chosen: [String] = []
+        var seen = Set<String>()
+        func render(_ items: [String]) -> String {
+            guard !items.isEmpty else { return base }
+            let list: String
+            if items.count == 1 {
+                list = items[0]
+            } else {
+                list = items.dropLast().joined(separator: ", ") + book.and + items[items.count - 1]
+            }
+            let sentence = book.terms + list + "."
+            return base.isEmpty ? sentence : base + " " + sentence
+        }
+        for raw in terms {
+            let term = raw.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,;:?!")))
+            guard term.count >= 2 else { continue }
+            let key = term.lowercased()
+            guard seen.insert(key).inserted, !base.localizedCaseInsensitiveContains(term) else { continue }
+            if chosen.contains(where: { $0.lowercased().contains(key) }) { continue }
+            let candidate = chosen + [term]
+            if fits(render(candidate)) { chosen = candidate }
+        }
+        return render(chosen)
+    }
+
+    /// Текст как законченное предложение: без звёздочек и с точкой/вопросом в конце.
+    static func asSentence(_ text: String) -> String {
+        let t = text.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = t.last else { return t }
+        return ".?!…".contains(last) ? t : t + "."
+    }
+
+    /// Обрезка по границе слова (никогда посреди слова).
+    static func clipWords(_ text: String, maxChars: Int) -> String {
+        let t = text.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count > maxChars else { return t }
+        var out = ""
+        for word in t.split(whereSeparator: \.isWhitespace) {
+            let next = out.isEmpty ? String(word) : out + " " + word
+            if next.count > maxChars { break }
             out = next
         }
-        return out
+        return out.trimmingCharacters(in: CharacterSet(charactersIn: ",;:–—- "))
+    }
+
+    /// Служебные слова, на которых рвутся словосочетания (вдобавок к `conversationalStopwords`).
+    private static let phraseBreakers: Set<String> = [
+        "що", "як", "це", "та", "або", "чи", "при", "під", "над", "від", "до", "без", "щодо", "його", "її", "їх", "ваш", "ви",
+        "что", "как", "это", "или", "ли", "при", "под", "над", "от", "до", "без", "его", "ее", "её", "их", "ваш", "вы",
+        "the", "and", "for", "with", "from", "into", "you", "your", "are", "is", "can", "this", "that",
+    ]
+
+    /// Похоже на прилагательное (uk/ru): одиночное прилагательное без существительного в prompt не берётся.
+    static func looksLikeAdjective(_ lower: String) -> Bool {
+        let endings = ["ний", "ній", "ного", "ної", "ному", "ним", "ною", "них", "ними", "ська", "ський", "ське", "ські",
+                       "ий", "ій", "ая", "яя", "ое", "ее", "ые", "ие", "ый", "ого", "ому", "ым", "ыми", "ими", "на", "не", "ні"]
+        return lower.count >= 5 && endings.contains { lower.hasSuffix($0) }
+    }
+
+    /// Словосочетания карточек: подряд идущие предметные слова (2–3 слова) и составные термины через дефис.
+    /// Порядок: проход по карточкам (по одной фразе с карточки), внутри прохода — самые редкие в банке первыми.
+    static func cardPhrases(cards: [BankCard], language: String, lang: (String) -> String) -> [String] {
+        var perCard: [[String]] = []
+        var docFreq: [String: Int] = [:]
+        for card in cards {
+            let matching = card.questions.filter { lang($0) == language }
+            let texts = matching.isEmpty ? Array(card.questions.prefix(1)) : matching
+            var phrases: [String] = []
+            var seen = Set<String>()
+            for text in texts {
+                for phrase in phraseChunks(text, language: language) where seen.insert(phrase.lowercased()).inserted {
+                    phrases.append(phrase)
+                    docFreq[phrase.lowercased(), default: 0] += 1
+                }
+            }
+            if !phrases.isEmpty { perCard.append(phrases) }
+        }
+        let ranked = perCard.map { list in
+            list.enumerated().sorted { a, b in
+                let da = docFreq[a.element.lowercased(), default: 99], db = docFreq[b.element.lowercased(), default: 99]
+                return da != db ? da < db : a.offset < b.offset
+            }.map(\.element)
+        }
+        var ordered: [(pass: Int, df: Int, card: Int, phrase: String)] = []
+        for (c, list) in ranked.enumerated() {
+            for (pass, phrase) in list.prefix(4).enumerated() {
+                ordered.append((pass, docFreq[phrase.lowercased(), default: 99], c, phrase))
+            }
+        }
+        ordered.sort { a, b in
+            if a.pass != b.pass { return a.pass < b.pass }
+            if a.df != b.df { return a.df < b.df }
+            return a.card < b.card
+        }
+        return ordered.map(\.phrase)
+    }
+
+    /// Фразы одного вопроса: прогоны предметных слов, разорванные служебными словами и пунктуацией.
+    static func phraseChunks(_ text: String, language: String) -> [String] {
+        var runs: [[(word: String, index: Int)]] = [[]]
+        var index = 0
+        var current = ""
+        func isContent(_ w: String) -> Bool {
+            let lower = w.lowercased()
+            guard w.count >= 3, !conversationalStopwords.contains(lower), !phraseBreakers.contains(lower) else { return false }
+            if language == "en" { return lower.unicodeScalars.allSatisfy { ($0.value >= 0x61 && $0.value <= 0x7A) || $0 == "-" } }
+            return true
+        }
+        func flushWord() {
+            defer { current = "" }
+            let w = current.trimmingCharacters(in: CharacterSet(charactersIn: "-–—'’"))
+            guard !w.isEmpty else { return }
+            if isContent(w) { runs[runs.count - 1].append((w, index)) } else if !runs[runs.count - 1].isEmpty { runs.append([]) }
+            index += 1
+        }
+        for ch in text {
+            if ch.isLetter || ch == "-" || ch == "'" || ch == "’" {
+                current.append(ch)
+            } else {
+                flushWord()
+                if !ch.isWhitespace, !runs[runs.count - 1].isEmpty { runs.append([]) }
+            }
+        }
+        flushWord()
+        var phrases: [String] = []
+        for run in runs where !run.isEmpty {
+            var words = run
+            // Первое слово вопроса пишется с маленькой буквы внутри перечня, кроме аббревиатур и имён с внутренней заглавной.
+            if let first = words.first, first.index == 0 {
+                let w = first.word
+                let rest = w.dropFirst()
+                if !rest.contains(where: \.isUppercase) { words[0].word = w.prefix(1).lowercased() + rest }
+            }
+            var i = 0
+            while i < words.count {
+                let piece = words[i..<min(words.count, i + 3)].map(\.word)
+                if piece.count >= 2 || piece[0].contains("-") {
+                    phrases.append(piece.joined(separator: " "))
+                }
+                i += 3
+            }
+        }
+        return phrases
+    }
+
+    private static func tokenizeDomainWords(_ text: String, language: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        func flush() {
+            defer { current = "" }
+            let trimmed = current.trimmingCharacters(in: CharacterSet(charactersIn: "-–—"))
+            guard trimmed.count >= 4, trimmed.count <= 34 else { return }
+            let lower = trimmed.lowercased()
+            guard !conversationalStopwords.contains(lower) else { return }
+            if language == "en" {
+                guard lower.unicodeScalars.allSatisfy({ ($0.value >= 0x61 && $0.value <= 0x7A) || $0 == "-" }) else { return }
+            } else {
+                let hasCyr = lower.unicodeScalars.contains(where: { $0.value >= 0x0400 && $0.value <= 0x04FF })
+                let hasLat = lower.unicodeScalars.allSatisfy({ ($0.value >= 0x61 && $0.value <= 0x7A) || $0 == "-" })
+                guard hasCyr || hasLat else { return }
+            }
+            result.append(trimmed)
+        }
+        for ch in text {
+            if ch.isLetter || ch == "-" {
+                current.append(ch)
+            } else if !current.isEmpty {
+                flush()
+            }
+        }
+        if !current.isEmpty { flush() }
+        return result
+    }
+
+    /// Список ключевых терминов профиля (для Deepgram `keyterm`, Speechmatics `additional_vocab` и Whisper `initial_prompt`).
+    public static func keywords(cards: [BankCard], materials: [String] = [], extraTexts: [String] = [],
+                                sessionSubject: String = "", recentTopics: [String] = [],
+                                language: String, maxCount: Int = 60) -> [String] {
+        var combined: [String] = []
+        var seen = Set<String>()
+        func appendUnique(_ term: String) {
+            let clean = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard clean.count >= 2, clean.count <= 45 else { return }
+            let key = clean.lowercased()
+            if seen.insert(key).inserted { combined.append(clean) }
+        }
+        if !sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            appendUnique(sessionSubject)
+            for w in tokenizeDomainWords(sessionSubject, language: language) { appendUnique(w) }
+        }
+        for topic in recentTopics.reversed().prefix(8) {
+            appendUnique(topic)
+            for w in tokenizeDomainWords(topic, language: language) { appendUnique(w) }
+        }
+        var allSources: [String] = [sessionSubject]
+        allSources.append(contentsOf: recentTopics)
+        allSources.append(contentsOf: extraTexts)
+        allSources.append(contentsOf: materials)
+        for card in cards {
+            allSources.append(contentsOf: card.questions)
+            allSources.append(card.answer)
+        }
+        let asciiPrompt = VocabularyPrompt.build(texts: allSources)
+        if !asciiPrompt.isEmpty {
+            for item in asciiPrompt.components(separatedBy: ", ") { appendUnique(item) }
+        }
+        var matSources: [String] = []
+        matSources.append(contentsOf: materials)
+        matSources.append(contentsOf: extraTexts)
+        for term in topMaterialTerms(materials: matSources, language: language, maxTerms: maxCount) {
+            appendUnique(term)
+            if combined.count >= maxCount { break }
+        }
+        return Array(combined.prefix(maxCount))
     }
 
     /// Частые предметные слова (≥ 4 букв) из загруженных материалов профиля для подсказки STT.

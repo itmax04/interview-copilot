@@ -4,13 +4,14 @@ import Testing
 
 @Suite("Стиль ответа — COPILOT-09 этап 3")
 struct AnswerStyleTests {
-    @Test func standardStyleKeepsThePreviousRuleWordForWord() {
-        // Прежние строки промпта (0.8.0): стандарт не меняет ни поведение, ни кэш промпта.
+    @Test func standardStyleUsesParakeetHeadingIntroAndBullets() {
         let interview = PromptBuilder.system(profile: PromptScenarios.sampleProfile, redactPII: true)
-        #expect(interview.contains("- First line: the core answer in one short sentence in **bold**, so the candidate can start speaking at once. Then 2–5 short bullet points with details, at most 80 words in total. No preamble, no headings."))
+        #expect(interview.contains("- First line: a short **bold** topic or question heading"))
+        #expect(interview.contains("Second line: the core answer in one short introductory sentence"))
+        #expect(interview.contains("Then 3–5 short bullet points with key facts or details, at most 80 words in total."))
         #expect(!interview.contains("Tone:"))
         let regular = PromptBuilder.system(profile: nil, redactPII: true, session: SessionPrompt(type: .regular))
-        #expect(regular.contains("- First line: the core of what to say in one short sentence in **bold**. Then 2–5 short bullet points with details, arguments or numbers, at most 80 words in total. No preamble, no headings."))
+        #expect(regular.contains("Second line: the core of what to say in one short introductory sentence"))
         // Явный стандарт — то же самое, что без сессии.
         #expect(PromptBuilder.system(profile: PromptScenarios.sampleProfile, redactPII: true, session: SessionPrompt(style: .standard)) == interview)
     }
@@ -20,7 +21,7 @@ struct AnswerStyleTests {
         #expect(script.contains("No bullet points, no bold") && script.contains("At most 40 words"))
         #expect(script.contains("Tone: formal"))
         let bullets = AnswerStyle(format: .bullets, length: .detailed).formatRule()
-        #expect(bullets.contains("Only 3–7 short bullet points") && bullets.contains("At most 150 words") && bullets.contains("No paragraph of prose"))
+        #expect(bullets.contains("Only 4–7 short bullet points") && bullets.contains("At most 150 words") && bullets.contains("No paragraph of prose"))
         let friendly = AnswerStyle(tone: .friendly).formatRule()
         #expect(friendly.contains("Tone: warm, friendly") && friendly.contains("at most 80 words"))
         let regular = AnswerStyle(format: .script).formatRule(subject: "the core of what to say")
@@ -28,7 +29,7 @@ struct AnswerStyleTests {
 
         let system = PromptBuilder.system(profile: PromptScenarios.sampleProfile, redactPII: true,
                                           session: SessionPrompt(style: AnswerStyle(format: .script, length: .short)))
-        #expect(system.contains("At most 40 words") && !system.contains("2–5 short bullet points"))
+        #expect(system.contains("At most 40 words") && !system.contains("3–5 short bullet points"))
         // Правила надежности на месте.
         #expect(system.contains("never confirm") || system.contains("do not confirm"))
     }
