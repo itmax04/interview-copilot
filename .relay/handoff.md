@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest (2026-12-08 late): COPILOT-32 live call PID 14337 audited (handoff «Live call audit after the data-loss fix»): 4 key presses = 3 false `not_question` + 1 two-word turn blocked by `TurnDetector.minWords = 3`. Recommended to the owner: P-08 = option 1 (narrow `not_question` in the check prompt, verify on saved clips T7/T10/T12 of session `2026-12-08T21-31-33` + `evals/question-check`) + option 3 (2-word finals reach the check) + option 2 (6 s auto-answer also for `not_question` ≥ 5 words). Owner has not picked yet. Data-loss fix `d4637da` in; full checks PASS `f917683`. No push.
+
 - Newest: COPILOT-32 live call audited (PID 14337, handoff «Live call audit after the data-loss fix»): 11 checks, 0 fail-open, p50 499 ms; 4 manual key presses = 3 false `not_question` (6–9 words, P-07 auto-answer not armed on them) + 1 two-word turn blocked by `TurnDetector.minWords = 3`. Fix options 1–4 in the handoff (recommended: narrow `not_question` in the prompt + let 2-word finals reach the check); owner picks. No push.
 
 - Newest: COPILOT-32 checks after data-loss fix on `73c7e45` (code `d4637da`): full pipeline PASS (931 tests, evals, secret-scan, l10n 0 missing, build, EXIT=0); real-folder canary survived; Desktop copy replaced (app not running), codesign + cmp PASS (AC-07). Next: owner's call with question/noise recording on → audit by numbers (handoff «Checks after data-loss fix»). No push.
