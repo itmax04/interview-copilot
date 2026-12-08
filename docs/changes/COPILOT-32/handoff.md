@@ -593,7 +593,7 @@ owner had to press the answer key; three questions were judged wrong (two near t
 | P-08b | `QuestionCheck.systemPrompt`: `not_question` only for junk, sound words, ASR artifacts, acknowledgements, call small talk, ≤ 3 words without a request; > 3 words addressed to the candidate is never `not_question`; polite request without «?» is a question. `QuestionGate.notQuestionAutoAnswerMinWords = 5` arms `armAutoAnswer` (same log `auto_after_wait`). `TurnDetector.Config.shortTurnsToCheck` (2-word non-backchannel final fires after `waitMs`); `TurnController.setShortTurnsToCheck`, set by `App` at session start and on every auto turn from `questionChecker() != nil`. 9 synthetic `polite` cases in `evals/question-check/cases.jsonl` (41 → 50) | `a1350d5` | `swift build` PASS; `swift test --no-parallel` **PASS 939 tests / 145 suites**, EXIT=0. Canary `question-audio/canary-p08.txt` in the real folder before the run — survived (70 owner files + canary) | P-08c |
 | P-08c | Spec R-22 / AC-12, plan step 8 (P-08) | `27c5edb` | docs only | P-08d |
 | P-08d | Owner update 2026-12-08 (via the parent session): «только уменьши автоответ до 4 секунд если тишина» → `PendingQuestionText.autoAnswerAfter = 4` (both `incomplete` and long `not_question`), test `autoAnswerWaitIsFourSeconds`, spec R-22(d)/AC-12, plan. The first full pipeline (6 s code) was stopped before it finished — no result | this commit | `swift test --no-parallel` **PASS 939 tests / 145 suites**, EXIT=0; canary survived (71 files incl. canary) | P-08e |
-| P-08e | Full checks on the 4 s commit, log `/private/tmp/claude-501/s/455693307969/scratchpad/pipeline-p08.txt` (last line `EXIT=<n>`) | — | running in the background at this write | Desktop copy |
+| P-08e | Full checks on `ecb8b16`: `swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh` | this commit | **PASS**, EXIT=0: 939 tests / 145 suites (no flakes, no reruns), evals and secret-scan exit 0, l10n 1017 keys 0 missing 0 format mismatches, build `OK dist/InterviewCopilot.app`. Canary survived, then removed (70 owner files left). **AC-07:** app not running → Desktop copy (`ditto --noextattr --noqtn`), `codesign --verify --deep --strict` PASS, executable `cmp` identical | owner's next call |
 
 ### AC-12 evidence so far
 - Unit: PASS (see P-08b).
@@ -612,7 +612,6 @@ owner had to press the answer key; three questions were judged wrong (two near t
 - `canary-p08.txt` stays in the real `question-audio` folder until the full pipeline finishes; remove it afterwards.
 
 ### Next
-Read the pipeline log. PASS → remove the canary (check it survived), and if `pgrep -x InterviewCopilot` finds nothing:
-`rm -rf ~/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app && codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`.
-Flakes `TurnRedecodeTests` / `QuestionCheckerTests`: rerun alone. Record here, then report to the owner in Russian
-(next call: questions answered without the key, 2-word questions answered, junk still «Не вопрос»). No push.
+Owner's next call, then audit by numbers («проверь последний лог»): auto turns vs forced presses, `not_question`
+count, `auto_after_wait` (ms=4000), 2-word turns reaching the check. Owner runs the two Groq evals (AC-12, commands
+above). Merge/PR is the owner's decision. No push.
