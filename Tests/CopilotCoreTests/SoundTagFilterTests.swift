@@ -12,12 +12,15 @@ struct SoundTagFilterTests {
         #expect(WhisperEngine.clean("♪ музика ♪ Добрий день") == "Добрий день")
         // Обычный текст не трогается.
         #expect(WhisperEngine.clean("Що таке 2*3?") == "Що таке 2*3?")
+        #expect(WhisperEngine.clean("2 * x + 3 * y") == "2 * x + 3 * y")
+        #expect(WhisperEngine.clean("a*b and c*d") == "a*b and c*d")
+        #expect(WhisperEngine.clean("Це **важливо** знати") == "Це **важливо** знати")
     }
 
     @Test("R-02: a short clip that is only a sound-event word or an interjection is dropped")
     func soundEventOnlyClipsAreDropped() {
         for text in ["Сміх", "Сміх.", "Смех!", "Laughter", "(laughs)", "*Сміх*", "Кашель", "Сміх. Сміх.",
-                     "Шшшш!", "Кхм", "Хм!", "Ху!", "Тсс", "Апчхи!", "Гм", "Ммм", "Music", "Оплески"] {
+                     "Шшшш!", "Кхм", "Хм!", "Ху!", "Тсс", "Апчхи!", "Гм", "Ммм", "Laughter.", "Оплески"] {
             #expect(HallucinationFilter.isLikely(text, audioSeconds: 1.1), "\(text)")
         }
     }
@@ -25,7 +28,7 @@ struct SoundTagFilterTests {
     @Test("R-02 / AC-02: real short questions and answers are kept")
     func realShortSpeechIsKept() {
         for text in ["Що таке сміх?", "А друга?", "Скільки років?", "Так", "Ага", "Хто?", "Ні", "Що?", "Хмара",
-                     "Шість", "Музика якого періоду?"] {
+                     "Шість", "Музика якого періоду?", "Музика", "Тиша", "Music", "Silence?", "Шум?", "mm", "ts"] {
             #expect(!HallucinationFilter.isLikely(text, audioSeconds: 1.1), "\(text)")
         }
         // Длинный клип не считается выдумкой по одному слову.
@@ -39,6 +42,7 @@ struct SoundTagFilterTests {
         #expect(HallucinationFilter.isLikely("Субтитри створено спільнотою Amara.org", audioSeconds: 4.0))
         #expect(HallucinationFilter.isLikely("Subtitles by the Amara.org community", audioSeconds: 2.0))
         #expect(!HallucinationFilter.isLikely("Як увімкнути субтитри у відео?", audioSeconds: 2.0))
+        #expect(!HallucinationFilter.isLikely("Субтитрування у відео як зробити?", audioSeconds: 2.0))
         #expect(!HallucinationFilter.isLikely("Субтитрувальниця А. Петренко", audioSeconds: 7.0))
     }
 

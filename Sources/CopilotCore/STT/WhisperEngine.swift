@@ -246,7 +246,7 @@ public final class WhisperEngine: SpeechRecognizer, @unchecked Sendable {
     /// Убирает пробелы по краям, служебные вставки вроде «[музыка]», «(applause)» и зацикленные повторы фраз.
     static func clean(_ text: String) -> String {
         // COPILOT-30 R-01: пометки звуков — «[Music]», «(сміх)», «*сміється*», «♪ музика ♪».
-        var t = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\*\s*\p{L}[^*\n]*\*|♪[^♪]*♪|♪"#, with: "", options: .regularExpression)
+        var t = text.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|(?<![\p{L}\p{N}*])\*\p{L}(?:[\p{L} ]{0,30}\p{L})?\*(?![\p{L}\p{N}*])|♪[^♪]*♪|♪"#, with: "", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         t = collapseRepeats(t.trimmingCharacters(in: .whitespacesAndNewlines))
         return t.trimmingCharacters(in: .whitespacesAndNewlines)

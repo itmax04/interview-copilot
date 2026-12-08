@@ -249,7 +249,7 @@ baselines: `evals/README.md`. If a command does not exist yet for your step, wri
 ```
 
 Categories `audio`, `stt`, `turns`, `llm`, `metrics`, `app`. Useful events: `transcript_final`, `redecode`, `whisper_history`,
-`filtered reason=lang|vad|voice|echo|hallucination`, `turn_end … glued=0|1`, `turn_glued` (turn, gap_ms, words_prev, words_added,
+`filtered reason=lang|vad|voice|echo|hallucination` (hallucination also covers Whisper sound tags such as laughter / cough / «Кхм» and subtitle credits — COPILOT-30), `speech_gate audio_ms db max mean chunks cloud keep` (Silero numbers per segment), `turn_end … glued=0|1`, `turn_glued` (turn, gap_ms, words_prev, words_added,
 rebuild=replaced|version|new), `glue_not_a_question`, `draft_start/used/cancelled`, `bank_match`, `no_match`,
 `voice_question start|stop|auto_stop|cancel|result` (phrases, decode_ms, source=redecode|phrases, words), `voice_question_ignored`, `phrase_answer` (entry, version, words),
 `first_token … ms_from_speech_end=…`, `not_a_question`, `provider … failed: …`, `last resort: …`, `capture_restart`.

@@ -599,6 +599,10 @@ public final class StreamingTranscriber: @unchecked Sendable {
             }
             // Тишина и шум: whisper иногда «слышит» речь там, где её нет.
             guard !result.text.isEmpty, result.noSpeechProbability < 0.8 else {
+                if !result.text.isEmpty {
+                    // COPILOT-30 R-04: облачный no_speech_prob теперь доходит сюда — видно в логе, если отбросит речь.
+                    Log.metrics.notice("filtered reason=no_speech utt=\(u) audio_ms=\(Int(seconds * 1000)) no_speech=\(result.noSpeechProbability, format: .fixed(precision: 2))")
+                }
                 // Без этого события определение хода ждало бы итог шума до следующей фразы (R-38).
                 discard(u, phraseEnd)
                 return
