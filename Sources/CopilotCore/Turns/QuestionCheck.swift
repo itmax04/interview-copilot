@@ -234,7 +234,10 @@ public final class QuestionChecker: QuestionChecking, @unchecked Sendable {
             try? await transport.data(for: request)
         }
         guard case .finished(let value) = response else { return done(.failOpen(.timeout)) }
-        guard let (data, http) = value else { return done(.failOpen(.http)) }
+        guard let (data, http) = value else {
+            Log.metrics.notice("question_check_http status=0 model=\(self.model, privacy: .public)")
+            return done(.failOpen(.http))
+        }
         if http.statusCode == 429 {
             let text = String(data: data, encoding: .utf8) ?? ""
             let seconds = RetryHint.seconds(header: http.value(forHTTPHeaderField: "retry-after"), body: text) ?? 10
@@ -242,7 +245,11 @@ public final class QuestionChecker: QuestionChecking, @unchecked Sendable {
             lock.withLock { coolUntil = until }
             return done(.failOpen(.rateLimited))
         }
-        guard (200..<300).contains(http.statusCode) else { return done(.failOpen(.http)) }
+        guard (200..<300).contains(http.statusCode) else {
+            // H-03 retest: the status (number only, never the body) tells a retired model (404/400) from auth (401).
+            Log.metrics.notice("question_check_http status=\(http.statusCode) model=\(self.model, privacy: .public)")
+            return done(.failOpen(.http))
+        }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = object["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],

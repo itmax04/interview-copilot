@@ -63,7 +63,10 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
     /// COPILOT-32 R-05: маленькая быстрая модель Groq для проверки вопроса; пусто — проверка выключена.
-    public var groqCheck = "llama-3.1-8b-instant"
+    /// COPILOT-32 R-05: model for the question check. `llama-3.1-8b-instant` was shut down by Groq on 2026-08-16
+    /// (replacement `openai/gpt-oss-20b`); a saved value of the retired ID is migrated on decode (H-03 retest).
+    public var groqCheck = "openai/gpt-oss-20b"
+    static let retiredGroqCheck: Set<String> = ["llama-3.1-8b-instant"]
 
     public init() {}
 
@@ -80,7 +83,8 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
-        groqCheck = (try? c.decodeIfPresent(String.self, forKey: .groqCheck)) ?? d.groqCheck
+        let check = (try? c.decodeIfPresent(String.self, forKey: .groqCheck)) ?? d.groqCheck
+        groqCheck = Self.retiredGroqCheck.contains(check.trimmingCharacters(in: .whitespacesAndNewlines)) ? d.groqCheck : check
     }
 
     /// ID для запроса: без пробелов; пустое поле в настройках означает ID по умолчанию.

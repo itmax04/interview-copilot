@@ -206,7 +206,7 @@ continuation (`pending`), continuation of an answered question (`answered`), fra
 small talk and monologue. `expect`: `question` or `not_answer` (`incomplete` / `not_question`).
 
 ```bash
-GROQ_API_KEY=… swift run -c release copilot-eval question-check --model llama-3.1-8b-instant [--verbose]
+GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b [--verbose]
 GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b
 ```
 

@@ -370,3 +370,17 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
         #expect(!s.passed)
     }
 }
+
+/// H-03 retest: Groq shut down `llama-3.1-8b-instant` (2026-08-16), every check failed open with HTTP in ~50 ms.
+@Suite struct QuestionCheckModelTests {
+    @Test func defaultIsGptOss20b() {
+        #expect(ModelIDs().groqCheck == "openai/gpt-oss-20b")
+    }
+
+    @Test func savedRetiredModelMigratesToTheDefault() throws {
+        let saved = Data(#"{"groqCheck":"llama-3.1-8b-instant"}"#.utf8)
+        #expect(try JSONDecoder().decode(ModelIDs.self, from: saved).groqCheck == "openai/gpt-oss-20b")
+        let custom = Data(#"{"groqCheck":"qwen/qwen3.6-27b"}"#.utf8)
+        #expect(try JSONDecoder().decode(ModelIDs.self, from: custom).groqCheck == "qwen/qwen3.6-27b")
+    }
+}
