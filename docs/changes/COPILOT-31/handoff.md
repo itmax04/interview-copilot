@@ -49,13 +49,14 @@ Rule «< 2400 ms and ≥ 20 dB below the median» (threshold ≈ −53.5): drops
 - `copilot-eval stt-prompt --verbose` (run 1, uncommitted tree on `25942b2`): RUNNING when this handoff was written;
   output → scratchpad `stt-prompt-run1.txt` of session ef01394e (may be gone). If absent, rerun:
   `swift run -c release copilot-eval stt-prompt --verbose` (≈ 114 decodes; needs `python3 -I scripts/make-prompt-fixtures.py` first).
-- `swift build --build-tests` with the new test file: RUNNING (expected FAIL — missing APIs). NOT RECORDED.
+- P-02 `swift build --build-tests` on `e728ff3`: **FAIL** (intended) — compile errors only for the missing APIs: no
+  `SpeechLevel` / `SpeechLevelTracker`, no `GroqWhisperRecognizer.promptLogLine`, no `setPartialSpeechCheck`,
+  no `setSpeechGate(withLevel:)`, no `sessionSpeechDB:` argument (plus follow-on type-inference errors).
 
 ## Next
 1. Record the eval numbers (summary lines `stt-prompt: <policy> WER … bank_intrusions … decoy_words … term_hits …`)
    here, choose the R-03 policy (rule: no more bank intrusions than «none»; prefer «context» unless «bank»/«guarded»
    win term hits without intrusions — «guarded» costs one extra Groq call per suspect decode), write its test.
-2. Run `swift test --filter PromptBiasPartialTests` → record FAIL; commit P-02 (tests + eval scaffolding).
 3. P-03/P-04 implementation per «Planned API»; `swift build && swift test`; commit after each.
 4. P-05: full pipeline, independent review (relay-review), rebuild app, Desktop copy
    (`rm -rf ~/Desktop/InterviewCopilot.app; ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app; codesign --verify --deep --strict`),
