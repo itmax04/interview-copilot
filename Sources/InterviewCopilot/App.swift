@@ -530,12 +530,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Словарь терминов фильтра языка: встроенный + слова латиницей из резюме, вакансии и базы (COPILOT-05 R-05).
     private func updateFilterTerms() {
-        let profile = bank.profile
-        let cardTexts = bank.cards.flatMap { $0.questions + [$0.answer] }
-        listening.setTerms(TermDictionary(extra: [profile.resume, profile.job, profile.stories] + cardTexts))
+        // COPILOT-32 R-18: + термины владельца (профиль и сессия).
+        listening.setTerms(TermDictionary.forProfile(bank.profile, cards: bank.cards, sessionTerms: sessionVocabulary.snapshot().terms))
     }
 
     private func updateRecognitionPrompt() {
+        let checkLanguage = model.settings.language == .auto ? "uk" : model.settings.language.rawValue
+        let snapTopics = sessionVocabulary.snapshot()
+        questionCheckAutoKeywords = RecognitionVocabulary.keywords(cards: bank.cards, materials: bank.materialTexts,
+                                                                   extraTexts: [bank.profile.job, bank.profile.resume, bank.profile.stories],
+                                                                   sessionSubject: snapTopics.subject, language: checkLanguage,
+                                                                   maxCount: QuestionCheck.maxTerms)
         guard model.settings.recognitionPromptFromBank else {
             listening.setRecognitionPrompt(nil)
             listening.setRecognitionKeywords(nil)
@@ -556,7 +561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let snap = vocab.snapshot()
             return RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra,
                                                   sessionSubject: snap.subject, recentTopics: snap.recentTopics,
-                                                  language: language)
+                                                  ownerTerms: profile.terms + snap.terms, language: language)
         }
     }
 
@@ -687,16 +692,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         panelModel.detection = panelModel.detection.next(on: .turnCompleted)
+        // COPILOT-32 R-01, R-09: автоматический ход сначала проверяется (вопрос / жду продолжения / не вопрос);
+        // ручной ход и ход без ключа Groq отвечаются сразу. Ответ — в `answerTurn`.
+        if turn.manual || turn.forced {
+            resetQuestionGate()   // владелец попросил ответ сам: ожидающий текст отвечен этим ходом
+            answerTurn(turn)
+            return
+        }
+        questionGate.checker = questionChecker()
+        turns.setShortTurnsToCheck(questionGate.checker != nil)
+        Task { @MainActor [weak self] in await self?.questionGate.submit(turn) }
+    }
+
+    /// COPILOT-32 R-05: проверка вопроса — маленькая модель Groq; нет ключа Groq или модель не задана — проверки нет.
+    private func questionChecker() -> QuestionChecking? {
+        let modelID = model.settings.modelIDs.groqCheck.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !modelID.isEmpty, model.secrets.contains(.groq) else { return nil }
+        if let cached = cachedQuestionChecker, cached.model == modelID { return cached }
+        let secrets = model.secrets
+        let checker = QuestionChecker(keys: { secrets.keys(.groq).map(\.key) }, model: modelID)
+        cachedQuestionChecker = checker
+        return checker
+    }
+
+    /// Предмет и термины для проверки (R-19): термины владельца первыми, затем автоматические ключевые слова.
+    private func questionCheckContext() -> QuestionCheckContext {
+        let snap = sessionVocabulary.snapshot()
+        let terms = RecognitionVocabulary.mergedTerms(profileTerms: bank.profile.terms, sessionTerms: snap.terms,
+                                                      autoKeywords: questionCheckAutoKeywords)
+        return QuestionCheckContext(subject: snap.subject, terms: QuestionCheck.cappedTerms(terms))
+    }
+
+    /// R-07: плашка проверки; «Не вопрос» и «Вопрос» гаснут через 2 с, «Жду продолжения» держится до следующего хода.
+    private func questionCheckStatusChanged(_ status: QuestionCheckStatus?) {
+        questionStatusToken += 1
+        panelModel.questionCheck = status
+        guard status == .notQuestion || status == .question else { return }
+        let token = questionStatusToken
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.questionStatusToken == token else { return }
+            self.panelModel.questionCheck = nil
+        }
+    }
+
+    /// Ход, который нужно отвечать (вопрос после проверки, fail-open или ручной): память, история, проход Whisper, ответ.
+    private func answerTurn(_ turn: Turn) {
+        guard !testCall.active, !testCallOnly else { return }
         // Если владелец говорил и его прервали коротким вопросом — гарантируем сброс его речи в ПРЕДЫДУЩИЙ обмен
         // до добавления нового вопроса в память.
         listening.flushOwnerForInterruption()
         if turn.isContinuation {
             // COPILOT-22 R-11: один обмен на ход — тот же обмен получает полный текст (или добавляется заново, если его убрало «—»);
             // записи хода в сессии переименовываются, пересобранная подсказка заменит их.
-            memory.extendQuestion(turn.text, turnID: turn.id)
-            sessions.retitleTurn(id: turn.id, question: turn.text)
+            memory.extendQuestion(turn.question, turnID: turn.id)
+            sessions.retitleTurn(id: turn.id, question: turn.question)
         } else {
-            memory.addQuestion(turn.text, turnID: turn.id)
+            memory.addQuestion(turn.question, turnID: turn.id)
         }
         turns.setAllowShortFollowUps(true)
         saveMemory()
@@ -712,6 +764,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let memory = InterviewMemory()
     let sessionVocabulary = LiveSessionVocabulary()
+    /// COPILOT-32: проверка вопроса перед ответом.
+    private lazy var questionGate: QuestionGate = {
+        let gate = QuestionGate(checker: nil, context: { [weak self] in
+            self?.questionCheckContext() ?? QuestionCheckContext(subject: "", terms: [])
+        })
+        gate.onAnswer = { [weak self] turn in self?.answerTurn(turn) }
+        gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
+        gate.onNoAnswer = { [weak self] in self?.answers.cancelDraft() }   // R-02: черновик не забирается
+        return gate
+    }()
+    private var cachedQuestionChecker: QuestionChecker?
+    private var questionStatusToken = 0
+    /// Автоматические ключевые слова для проверки вопроса — пересчитываются вместе со словарём распознавания.
+    private var questionCheckAutoKeywords: [String] = []
+
+    /// Clear, пауза, начало и конец сессии: ожидающий текст проверки забывается, плашка снимается (R-03).
+    private func resetQuestionGate() {
+        questionGate.reset()
+        questionCheckStatusChanged(nil)
+    }
 
     private func saveMemory() {
         sessions.updateExchanges(memory.all)
@@ -765,8 +837,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.settings.language != c.language { model.settings.language = c.language }
         model.settings.lastSessionConfig = c.defaultsForNext()
         panelModel.quickSubject = c.subject
-        sessionVocabulary.reset(subject: c.subject)
+        sessionVocabulary.reset(subject: c.subject, terms: TermBank.parse(c.terms))
         updateRecognitionPrompt()
+        updateFilterTerms()
+        resetQuestionGate()
         panel.setInSession(true)
         listening.sessionStartedAt = Date()
         listening.resetOwnerMic()
@@ -776,6 +850,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.endGlue()
         // COPILOT-27 R-07: отбрасываем пустой бэкченнел («добре, дякую», «ага») и поддерживаем короткие уточнения с первого же хода.
         turns.setAllowShortFollowUps(c.type == .exam || c.type == .interview)
+        turns.setShortTurnsToCheck(questionChecker() != nil)   // COPILOT-32 P-08: 2 слова решает проверка
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)
@@ -813,6 +888,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.detection = panelModel.detection.next(on: .reset)
         turns.stop()
         answers.cancel()
+        resetQuestionGate()
         let browserCleanup = c.type == .mock ? interviewer.close() : testCall.close()
         let standby = listening.enterStandby()
         resetVoiceClarify()
@@ -964,6 +1040,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func clearTranscript() {
         listening.clearTranscript()
         turns.clearPending()
+        resetQuestionGate()
         answers.cancelDraft()
         answers.clearTask()
         panelModel.detection = panelModel.detection.next(on: .reset)
@@ -1260,6 +1337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if pausing {
             // S-08: при паузе ничего не отправляется — текущая генерация отменяется.
             answers.cancel()
+            resetQuestionGate()
             turns.stop()          // также отменяет запись голосового вопроса, распознавание и накопленное детектором (R-03)
             screenshotTask?.cancel()
             screenshotTask = nil

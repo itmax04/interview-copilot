@@ -36,6 +36,12 @@ public final class StreamingTranscriber: @unchecked Sendable {
         public var partialInterval: Double = 0.8
         /// Итог использует полный контекст; частичный текст остаётся быстрым.
         public var finalReducedContext = false
+        /// COPILOT-32 R-14: cut nonverbal windows (cough, breath, laughter…) out of the audio before a partial or final
+        /// decode; an all-nonverbal segment is dropped (`filtered reason=nonverbal`).
+        public var filterVocalNoise = false
+        /// COPILOT-32 R-16 (candidate): after a cloud final of ≥ 2 words, decode the same audio locally (Parakeet, the
+        /// partial path); if it hears nothing or one short word, drop the final (`filtered reason=disagree`).
+        public var parakeetAgreement = false
         /// С какой длины реплики определять язык, с.
         public var languageDetectAfter: Double = 1.2
         /// Уточнять язык, пока уверенность ниже порога, каждые `languageRefineStep` с звука, но не дольше `languageRefineUntil`.
@@ -92,6 +98,37 @@ public final class StreamingTranscriber: @unchecked Sendable {
     private var questionAudioSink: (@Sendable (QuestionAudio, Int, Int, String) -> Void)?
     public func setQuestionAudioSink(_ sink: (@Sendable (QuestionAudio, Int, Int, String) -> Void)?) {
         lock.withLock { questionAudioSink = sink }
+    }
+
+    /// COPILOT-32 R-12: звук сегментов, которые конвейер отбросил (`filtered reason=…`), и мусорных итогов — для стенда.
+    private var discardedAudioSink: (@Sendable (DiscardedAudio) -> Void)?
+    public func setDiscardedAudioSink(_ sink: (@Sendable (DiscardedAudio) -> Void)?) {
+        lock.withLock { discardedAudioSink = sink }
+    }
+
+    /// Мусорный итог, отброшенный после распознавания (например, фильтр языка): звук фразы — в `discardedAudioSink`.
+    public func reportJunkFinal(utterance u: Int, reason: String) {
+        guard let sink = lock.withLock({ discardedAudioSink }),
+              let audio = questionRanges.audio(for: [u], ring: buffer) else { return }
+        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio.samples))
+    }
+
+    private func reportDiscarded(_ u: Int, reason: String, audio: [Float], labels: [String]? = nil) {
+        guard !audio.isEmpty, let sink = lock.withLock({ discardedAudioSink }) else { return }
+        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio, classifierLabels: labels))
+    }
+
+    /// COPILOT-32 R-14: window labels for `Config.filterVocalNoise` (SoundAnalysis by default; tests inject their own).
+    private var vocalClassifier: @Sendable ([Float]) -> [VocalSound.Window]? = { VocalSound.windows($0) }
+    public func setVocalClassifier(_ classify: @escaping @Sendable ([Float]) -> [VocalSound.Window]?) {
+        lock.withLock { vocalClassifier = classify }
+    }
+
+    /// The same decision for partials and finals (R-15); nil when the classifier is off.
+    private func vocalTrim(_ audio: [Float]) -> VocalSound.Trim? {
+        guard config.filterVocalNoise, !audio.isEmpty else { return nil }
+        let classify = lock.withLock { vocalClassifier }
+        return VocalSound.trim(audio, classify: classify)
     }
 
     /// COPILOT-17 R-06: ожидание Whisper задаётся при старте сессии и не меняется посреди неё.
@@ -406,7 +443,13 @@ public final class StreamingTranscriber: @unchecked Sendable {
         defer { lock.withLock { partialBusy = false; runningPartial = false } }
         // Реплика уже закрыта — частичный текст не нужен.
         guard lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
-        let audio = buffer.read(from: start, to: end)
+        var audio = buffer.read(from: start, to: end)
+        // R-14/R-15: the partial hears the same trimmed audio as the final; an all-nonverbal stretch shows nothing.
+        if let trim = vocalTrim(audio) {
+            guard !trim.allNonverbal else { return }
+            audio = trim.samples
+        }
+        guard !isClosed(u) else { return }
         if recognizer.nativeMultilingual {
             let specified = lock.withLock { language }
             guard let result = try? recognizer.transcribe(audio, language: specified, prompt: nil, reducedContext: true),
@@ -499,7 +542,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
                              ukMinusRu: uk.averageTokenProbability - ru.averageTokenProbability, transcription: winner)
     }
 
-    private func discard(_ u: Int, _ phraseEnd: UInt64) {
+    private func discard(_ u: Int, _ phraseEnd: UInt64, reason: String? = nil, audio: [Float] = [], labels: [String]? = nil) {
+        if let reason { reportDiscarded(u, reason: reason, audio: audio, labels: labels) }
         questionRanges.drop(utterance: u)
         onEvent(.discarded(utterance: u, phraseEnd: phraseEnd))
     }
@@ -588,6 +632,19 @@ public final class StreamingTranscriber: @unchecked Sendable {
         defer { historyPass.kick() }   // движок свободен: ожидающий проход по истории может стартовать
         guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
         var audio = request.audio
+        if let trim = vocalTrim(audio) {
+            let labels = trim.labels.joined(separator: ",")
+            if trim.allNonverbal {
+                Log.metrics.notice("filtered reason=nonverbal utt=\(u) audio_ms=\(audio.count / 16) labels=\(labels, privacy: .public)")
+                discard(u, phraseEnd, reason: "nonverbal", audio: audio, labels: trim.labels)
+                return
+            }
+            if trim.removed > 0 {
+                Log.metrics.notice("vocal_trim utt=\(u) audio_ms=\(audio.count / 16) removed_ms=\(trim.removed / 16) labels=\(labels, privacy: .public)")
+                audio = trim.samples
+                questionRanges.trim(utterance: u, audio: audio)   // the turn redecode hears the trimmed phrase too
+            }
+        }
         if !audio.isEmpty, let enhance = lock.withLock({ audioEnhancer }), let cleaned = enhance(audio) { audio = cleaned }
         guard !audio.isEmpty else {
             discard(u, phraseEnd)
@@ -596,7 +653,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // COPILOT-05 R-02: нейросетевая проверка — шум без речи не распознаётся и не становится репликой.
         if let gate = lock.withLock({ speechGate }), !gate(audio, request.speechLevel.level) {
             Log.metrics.notice("filtered reason=vad utt=\(u) audio_ms=\(audio.count / 16)")
-            discard(u, phraseEnd)
+            discard(u, phraseEnd, reason: "vad", audio: audio)
             return
         }
         var lang = recognizer.nativeMultilingual && !request.languageWasExplicit ? nil : request.language
@@ -620,7 +677,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             // Выдумки Whisper на тишине и шуме («Дякую!», «Спасибо за просмотр») — как отброшенный шум (COPILOT-05).
             if HallucinationFilter.isLikely(result.text, audioSeconds: seconds, lowConfidence: result.isLowConfidence) {
                 Log.metrics.notice("filtered reason=hallucination utt=\(u) audio_ms=\(Int(seconds * 1000))")
-                discard(u, phraseEnd)
+                discard(u, phraseEnd, reason: "hallucination", audio: audio)
                 return
             }
             lock.withLock {
@@ -653,10 +710,26 @@ public final class StreamingTranscriber: @unchecked Sendable {
                     Log.metrics.notice("filtered reason=no_speech utt=\(u) audio_ms=\(Int(seconds * 1000)) no_speech=\(result.noSpeechProbability, format: .fixed(precision: 2))")
                 }
                 // Без этого события определение хода ждало бы итог шума до следующей фразы (R-38).
-                discard(u, phraseEnd)
+                discard(u, phraseEnd, reason: result.text.isEmpty ? "empty" : "no_speech", audio: audio)
                 return
             }
             guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
+            if config.parakeetAgreement, result.isCloud, ParakeetAgreement.needsCheck(cloud: result.text) {
+                // Local pass on the same audio (`reducedContext` = the partial engine, no prompt). Fail-open on error.
+                let started = DispatchTime.now().uptimeNanoseconds
+                if let local = try? recognizer.transcribe(audio, language: result.language, prompt: nil, reducedContext: true) {
+                    let localMs = Int((DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
+                    let localWords = ParakeetAgreement.words(local.text).count
+                    let cloudWords = ParakeetAgreement.words(result.text).count
+                    if ParakeetAgreement.isHallucination(local: local.text, cloud: result.text) {
+                        Log.metrics.notice("filtered reason=disagree utt=\(u) audio_ms=\(Int(seconds * 1000)) local_words=\(localWords) cloud_words=\(cloudWords) local_ms=\(localMs)")
+                        discard(u, phraseEnd, reason: "disagree", audio: audio)
+                        return
+                    }
+                    Log.metrics.notice("agreement_ok utt=\(u) local_words=\(localWords) cloud_words=\(cloudWords) local_ms=\(localMs)")
+                }
+                guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
+            }
             // R-03: чужой голос — серой строкой, без хода и подсказки. В репетиции с собеседником — обычным итогом
             // с пометкой говорящего: вопрос или ответ выбирает приложение.
             var speaker: (owner: Bool, similarity: Float)?
@@ -666,6 +739,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
                     Log.metrics.notice("voice_speaker utt=\(u) owner=\(verdict.accepted) similarity=\(verdict.similarity, format: .fixed(precision: 2)) audio_ms=\(Int(seconds * 1000))")
                 } else if !verdict.accepted {
                     Log.metrics.notice("filtered reason=voice utt=\(u) similarity=\(verdict.similarity, format: .fixed(precision: 2)) audio_ms=\(Int(seconds * 1000))")
+                    reportDiscarded(u, reason: "voice", audio: audio)
                     questionRanges.drop(utterance: u)
                     onEvent(.foreignVoice(utterance: u, text: result.text, similarity: verdict.similarity, phraseEnd: phraseEnd))
                     return

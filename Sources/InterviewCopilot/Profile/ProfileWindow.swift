@@ -47,7 +47,7 @@ struct ProfileView: View {
 
     /// P13: разделы профиля — вкладки с иконками.
     enum Tab: String, CaseIterable, Identifiable {
-        case resume = "Резюме", facts = "Факты о себе", job = "Вакансия", instructions = "Инструкции"
+        case resume = "Резюме", facts = "Факты о себе", job = "Вакансия", instructions = "Инструкции", terms = "Термины"
         case materials = "Материалы", questions = "Вопросы"
         var id: String { rawValue }
         var symbol: String {
@@ -56,6 +56,7 @@ struct ProfileView: View {
             case .facts: "person"
             case .job: "briefcase"
             case .instructions: "list.bullet.rectangle"
+            case .terms: "character.book.closed"
             case .materials: "paperclip"
             case .questions: "text.bubble"
             }
@@ -81,6 +82,7 @@ struct ProfileView: View {
                     case .facts: DocumentEditor(bank: bank, doc: .facts)
                     case .job: DocumentEditor(bank: bank, doc: .job)
                     case .instructions: InstructionsEditor(bank: bank)
+                    case .terms: DocumentEditor(bank: bank, doc: .terms)
                     case .materials: MaterialsView(bank: bank)
                     case .questions: QuestionsView(bank: bank, preparer: preparer)
                     }
@@ -288,6 +290,7 @@ struct DocumentEditor: View {
         case .facts: "Факты о себе, которых нет в резюме: истории в формате STAR, цифры, причины ухода, зарплатные ожидания, что важно в работе."
         case .job: "Вакансия и компания, куда идёте: требования, продукт, стек. Модель подстраивает акценты ответов под неё."
         case .instructions: ""
+        case .terms: "Термины, аббревиатуры и имена — по одному в строке. После « — » можно перечислить, как их слышит распознавание: «судочинство — свадочинство». Проверка вопроса исправляет такие ошибки в заголовке вопроса."
         }
     }
 

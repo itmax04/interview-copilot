@@ -10,7 +10,9 @@ struct SessionLifecycleAuditTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = SessionStore(directory: directory)
-        let sessions = SessionController(store: store)
+        let audio = directory.appendingPathExtension("audio"), bakeoff = directory.appendingPathExtension("bakeoff")
+        defer { try? FileManager.default.removeItem(at: audio); try? FileManager.default.removeItem(at: bakeoff) }
+        let sessions = SessionController(store: store, questionAudio: QuestionAudioStore(directory: audio), sttBakeoff: bakeoff)
         sessions.start(source: nil, retentionDays: 30)
         sessions.addOwnerUtterance("Synthetic utterance")
         sessions.saveNow()

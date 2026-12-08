@@ -6,13 +6,39 @@ public enum AppPaths {
         if let override = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_HOME"] {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if isTestProcess { return testRoot }
+        return realRoot
+    }
+
+    /// Настоящая папка приложения — только для чтения моделей в тестах (`models`).
+    static var realRoot: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("InterviewCopilot", isDirectory: true)
     }
+
+    /// COPILOT-32 (потеря данных): процесс тестов (`swift test`, XCTest) никогда не видит настоящую папку данных —
+    /// иначе очистка в тестах стирает записи владельца. Swift Testing не даёт общей настройки до всех тестов,
+    /// поэтому защита здесь, а не в тестовой цели.
+    static let isTestProcess: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        if env["XCTestConfigurationFilePath"] != nil || env["XCTestBundlePath"] != nil || env["XCTestSessionIdentifier"] != nil { return true }
+        let name = ProcessInfo.processInfo.processName
+        if name == "xctest" || name == "swiftpm-testing-helper" || name.hasSuffix("PackageTests") { return true }
+        if Bundle.main.bundlePath.hasSuffix(".xctest") { return true }
+        return Bundle.allBundles.contains { $0.bundlePath.hasSuffix(".xctest") }
+    }()
+
+    /// Временная папка данных процесса тестов: своя на каждый запуск.
+    static let testRoot: URL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("InterviewCopilot-tests-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)", isDirectory: true)
 
     public static var models: URL {
         if let override = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_MODELS_DIR"] {
             return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        // Тесты только читают модели (сотни МБ): берут их из настоящей папки, если она не подменена INTERVIEWCOPILOT_HOME.
+        if isTestProcess, ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_HOME"] == nil {
+            return realRoot.appendingPathComponent("models", isDirectory: true)
         }
         return root.appendingPathComponent("models", isDirectory: true)
     }

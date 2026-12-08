@@ -168,7 +168,12 @@ final class AnswerController {
 
     /// Новый ход: отменяет незавершённую генерацию прошлого (R-10), открывает новый вопрос в истории.
     /// Продолжение хода (COPILOT-22 R-09) пересобирает подсказку того же вопроса: та же версия, новая версия или новая запись.
-    func handle(_ turn: Turn) {
+    func handle(_ checkedTurn: Turn) {
+        // COPILOT-32 R-02: ответ, поиск по базе, доп. вопрос и заголовок — по чистому тексту вопроса; черновик (R-06)
+        // забирается, если он построен по сырому или чистому тексту этого хода.
+        let draftMatches = draft.map { QuestionCheck.draftAdoptable(draftText: $0.text, turn: checkedTurn) } ?? false
+        var turn = checkedTurn
+        turn.text = checkedTurn.question
         // Поток, начатый для прошлого хода, и его поздние события отрезаются сразу: новый `genID` — единственный, кто пишет дальше.
         let genID = bumpGeneration()
         lastQuestion = turn
@@ -226,7 +231,7 @@ final class AnswerController {
         // COPILOT-04 R-01: опережающий запрос забираем только на обычном (не follow-up) вопросе.
         // COPILOT-22 R-04: черновик начат без ручной просьбы и может ответить «—» — ручной ход его не забирает.
         // R-08: черновик продолжения построен по тому же склеенному тексту, поэтому текст совпадает и ход его забирает.
-        if !isFollowUp, !turn.forced, let d = draft, d.text == turn.text, !d.declined {
+        if !isFollowUp, !turn.forced, let d = draft, draftMatches, !d.declined {
             adopt(d, turn: turn, slot: slot, genID: genID)
             return
         }

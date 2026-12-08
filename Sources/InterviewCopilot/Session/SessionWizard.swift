@@ -429,6 +429,13 @@ struct SessionWizardView: View {
                 TextField("Например: Цивільне право та процес / System Design", text: $state.config.subject)
                     .textFieldStyle(.roundedBorder)
             }
+            // COPILOT-32 R-17: термины только на эту сессию — в профиль не записываются.
+            field("Термины на эту сессию") {
+                TextField("Через запятую: Kubernetes, судочинство, CQRS", text: $state.config.terms)
+                    .textFieldStyle(.roundedBorder)
+                Text("Помогают проверке вопроса узнать термин, который распознался с ошибкой. Постоянные термины — в профиле, раздел «Термины».")
+                    .font(.system(size: 11)).foregroundStyle(IC.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if state.config.type == .interview {
                 if state.showJobLink || !state.jobLink.isEmpty {
                     field("Ссылка на вакансию") {

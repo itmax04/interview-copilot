@@ -27,6 +27,8 @@ public final class QuestionAudioRange: @unchecked Sendable {
         var audio: [Float]
         /// Репетиция с собеседником: `true` — фраза владельца, она в вопрос не входит (R-03).
         var owner: Bool?
+        /// COPILOT-32 R-14: nonverbal stretches were cut out of `audio`; the ring copy still has them.
+        var trimmed = false
     }
 
     public static let gapSeconds = 0.16
@@ -56,6 +58,14 @@ public final class QuestionAudioRange: @unchecked Sendable {
         lock.withLock { spans[utterance]?.owner = owner }
     }
 
+    /// COPILOT-32 R-14: the phrase audio without nonverbal stretches; the question is then joined from stored audio.
+    public func trim(utterance: Int, audio: [Float]) {
+        lock.withLock {
+            spans[utterance]?.audio = audio
+            spans[utterance]?.trimmed = true
+        }
+    }
+
     /// Фраза не стала текстом (шум, чужой голос): звук ей больше не нужен.
     public func drop(utterance: Int) {
         lock.withLock { _ = spans.removeValue(forKey: utterance) }
@@ -81,7 +91,8 @@ public final class QuestionAudioRange: @unchecked Sendable {
         let seconds = Double(last.end - first.start) / Double(sampleRate)
         let maxGap = Int64(Self.maxRingGapSeconds * Double(sampleRate))
         let shortGaps = zip(picked, picked.dropFirst()).allSatisfy { $1.start - $0.end <= maxGap }
-        let continuous = consecutive && !filtered && picked.count == utterances.count && shortGaps
+        let untrimmed = picked.allSatisfy { !$0.trimmed }
+        let continuous = consecutive && !filtered && picked.count == utterances.count && shortGaps && untrimmed
         if continuous, seconds <= Self.maxRingSeconds, first.start >= ring.startPosition {
             let samples = ring.read(from: first.start, to: last.end)
             if !samples.isEmpty { return QuestionAudio(samples: samples, source: .ring, utterances: ids) }

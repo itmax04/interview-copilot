@@ -40,6 +40,8 @@ final class PanelModel {
     var state: State = .idle
     var sourceName: String?
     var detection: Detection = .idle
+    /// COPILOT-32 R-07: плашка проверки вопроса последнего автоматического хода; nil — нет плашки.
+    var questionCheck: QuestionCheckStatus?
     /// Расшифровка собеседника (последние 6) и текущая частичная.
     var lines: [Line] = []
     var partial: String?

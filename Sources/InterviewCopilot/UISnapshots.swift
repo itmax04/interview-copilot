@@ -47,7 +47,8 @@ enum UISnapshots {
         }
 
         // COPILOT-26 P-06: ручной режим на узком оверлее, на английском и на светлом фоне.
-        for name in ["manual-ready", "manual-waiting", "manual-mic", "manual-notice"] {
+        for name in ["manual-ready", "manual-waiting", "manual-mic", "manual-notice",
+                     "check-checking", "check-question", "check-incomplete", "check-not-question"] {
             guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
             let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
             shot("panel-\(name)-narrow", NSSize(width: 300, height: 200), dark: true, PanelView(model: pm).background(Color(white: 0.13)))
@@ -79,7 +80,8 @@ enum UISnapshots {
         let preparer = QuestionPreparer(bank: bank, model: model)
         // P13: профиль — список профилей, шапка с бейджами, вкладки с иконками.
         let profileTabs: [(String, ProfileView.Tab)] = [("resume", .resume), ("facts", .facts), ("job", .job),
-                                                        ("instructions", .instructions), ("materials", .materials), ("questions", .questions)]
+                                                        ("instructions", .instructions), ("terms", .terms), ("materials", .materials),
+                                                        ("questions", .questions)]
         for (name, tab) in profileTabs {
             shot("profile-\(name)", NSSize(width: 1100, height: 720), ProfileView(bank: bank, preparer: preparer, tab: tab))
         }
@@ -168,7 +170,8 @@ enum UISnapshots {
         // COPILOT-10: английский интерфейс (перевод — из en.lproj пакета или папки Resources проекта).
         L10n.loadTable(fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(.en)
-        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice", "manual-empty", "manual-not-question"] {
+        for name in ["manual-ready", "manual-heard", "manual-waiting", "manual-notice", "manual-empty", "manual-not-question",
+                     "check-checking", "check-incomplete", "check-not-question"] {
             guard let configure = panelStates().first(where: { $0.0 == name })?.1 else { continue }
             let pm = PanelModel(); pm.hotkeys = model.settings.hotkeys; configure(pm)
             if name == "manual-notice" { pm.answerNotice = L("Нет нового текста от собеседника") }
@@ -316,6 +319,7 @@ enum UISnapshots {
         bank.save(read("resume.md"), .resume)
         bank.save(read("stories.md"), .facts)
         bank.save(read("job.md"), .job)
+        bank.save(read("terms.md"), .terms)   // COPILOT-32 R-17
         bank.save("Отвечай 2–3 предложениями, делай акцент на измеримых результатах.", .instructions)
         bank.saveGeneralInstructions("Не упоминай технологии, которых нет в резюме, как свой опыт.")
         if var cards = try? QuestionBankParser.load(example.appendingPathComponent("questions.yaml")) {
@@ -549,6 +553,11 @@ enum UISnapshots {
                 m.history.update(entry: ids.entry, version: ids.version) { $0.status = .failed("Все модели недоступны: Groq 429, Gemini — таймаут") }
             }),
             ("not-question", { m in session(m); m.detection = .notQuestion }),
+            // COPILOT-32 R-07: плашка проверки вопроса.
+            ("check-checking", { m in session(m); m.questionCheck = .checking }),
+            ("check-question", { m in session(m); m.questionCheck = .question }),
+            ("check-incomplete", { m in session(m); m.questionCheck = .incomplete }),
+            ("check-not-question", { m in session(m); m.questionCheck = .notQuestion }),
             ("chat-open", { m in
                 session(m); answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
                 m.chatOpen = true; m.chatMode = .refine; m.chatText = "без Combine, только async/await"

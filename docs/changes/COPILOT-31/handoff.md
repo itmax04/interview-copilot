@@ -1,6 +1,18 @@
 # COPILOT-31: Handoff
 
-ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from COPILOT-30 `ac6e8b0`) · Status: **ready for the owner retest**
+ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from COPILOT-30 `ac6e8b0`) · Status: **merged into main**
+
+## Delivery
+
+[PR #12](https://github.com/itmax04/interview-copilot/pull/12) merged into `main` on 2026-12-08. The merge commit is `8377b09`, and the reviewed implementation commit is `c32cd51` on `feat/copilot-31-review-fixes`. `gh pr view 12` showed `MERGED`. After `git fetch origin main`, `git merge-base --is-ancestor c32cd51 origin/main` exited successfully.
+
+The Desktop app was updated from the signed `c32cd51` build. Its executable matched the release build. Strict signature verification passed after removing Finder metadata added by iCloud File Provider. iCloud may reapply that metadata. The Desktop copy was launched on 2026-12-08. Before launch, its executable matched the release build and passed `codesign --verify --deep`. The running process path confirmed it was the Desktop copy.
+
+## Post-merge noise report (2026-12-08)
+
+The owner reports that coughs and other non-speech sounds still produce text. Reviewed the Desktop process PID 80254, session 11:36:33–11:37:40 CET, using unified-log metrics and counts from the matching saved session. Of 14 segments, four were rejected before Groq, ten were decoded (two additional retries), five were rejected as hallucinations and five became finals. Four saved finals were questions; the remaining one-word final, utt 9 at 11:37:20, did not start a new turn. Its 1650 ms clip measured −28.6 dBFS against a −27.0 dBFS session level, with Silero max 0.52. Later clips 10–13 reached Groq and were rejected after decoding, including clips 11–12 with Silero peaks 0.96 and 1.00. These events establish the processing path, not acoustic ground truth. No corresponding saved question audio was found. The log does not identify which interim text was displayed.
+
+Next: reproduce with labeled cough/laughter/noise and real speech controls; score interim display, final transcript and cloud submission separately. Check quiet and short speech before changing thresholds.
 
 ## Review fixes on `feat/copilot-31-review-fixes`
 
@@ -16,7 +28,7 @@ Verification on the review-fix branch:
 - `swift test --skip-build --no-parallel`: 838 tests in 128 suites passed. An earlier parallel run on the final code exceeded the existing one-second TurnRedecodeTests wall-clock limit (1.077 s). The test passed in the full serial run.
 - `scripts/run-evals.sh`: all eight default suites passed. `copilot-eval stt-prompt`: 114 local decodes, zero bank intrusions for every policy. Bank achieved 8.3% WER and 44/54 term hits vs 10.7% and 40/54 without a prompt.
 - `scripts/secret-scan.sh`: zero findings. `scripts/check-localization.sh`: zero missing translations and format mismatches. `scripts/build-app.sh` and `codesign --verify --deep --strict dist/InterviewCopilot.app`: passed.
-- Independent review: one full-diff pass plus a focused concurrency pass. The eval now excludes formatter-only conjunctions; the reviewer confirmed closure. No outstanding findings. No live call or external Groq request in this verification. Ready for the owner's merge decision.
+- Independent review: one full-diff pass plus a focused concurrency pass. The eval now excludes formatter-only conjunctions; the reviewer confirmed closure. No outstanding findings. No live call or external Groq request in this verification.
 
 ## Goal
 Spec R-01…R-06, AC-01…AC-05: the Whisper prompt cannot pull a confident decode toward unrelated bank words (decided by

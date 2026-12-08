@@ -62,10 +62,15 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     public var cerebras = "gpt-oss-120b"
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
+    /// COPILOT-32 R-05: маленькая быстрая модель Groq для проверки вопроса; пусто — проверка выключена.
+    /// COPILOT-32 R-05: model for the question check. `llama-3.1-8b-instant` was shut down by Groq on 2026-08-16
+    /// (replacement `openai/gpt-oss-20b`); a saved value of the retired ID is migrated on decode (H-03 retest).
+    public var groqCheck = "openai/gpt-oss-20b"
+    static let retiredGroqCheck: Set<String> = ["llama-3.1-8b-instant"]
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom }
+    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom, groqCheck }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -78,6 +83,8 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
+        let check = (try? c.decodeIfPresent(String.self, forKey: .groqCheck)) ?? d.groqCheck
+        groqCheck = Self.retiredGroqCheck.contains(check.trimmingCharacters(in: .whitespacesAndNewlines)) ? d.groqCheck : check
     }
 
     /// ID для запроса: без пробелов; пустое поле в настройках означает ID по умолчанию.
@@ -161,6 +168,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Сохранять звук вопросов собеседника на этом Mac (COPILOT-17 R-09); по умолчанию выключено.
     public var saveQuestionAudio = false
     public var questionAudioRetentionDays = 14
+    /// COPILOT-32 R-12: сохранять и отброшенные сегменты (шум, мусорные итоги) рядом с аудио вопросов; по умолчанию выключено.
+    public var saveDiscardedAudio = false
     public static let questionAudioRetentionRange = 1...90
     /// Нейросетевая проверка речи Silero (COPILOT-05 R-02): шум без речи не становится репликой. Нужна модель.
     public var neuralSpeechGate = true
@@ -363,6 +372,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         preciseQuestion = v(.preciseQuestion, d.preciseQuestion)
         saveQuestionAudio = v(.saveQuestionAudio, d.saveQuestionAudio)
         questionAudioRetentionDays = v(.questionAudioRetentionDays, d.questionAudioRetentionDays)
+        saveDiscardedAudio = v(.saveDiscardedAudio, d.saveDiscardedAudio)
         neuralSpeechGate = v(.neuralSpeechGate, d.neuralSpeechGate)
         ownerVoiceOnly = v(.ownerVoiceOnly, d.ownerVoiceOnly)
         rehearsalWithInterviewer = v(.rehearsalWithInterviewer, d.rehearsalWithInterviewer)

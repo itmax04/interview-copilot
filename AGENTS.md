@@ -181,7 +181,11 @@ More detail per module: `docs/ARCHITECTURE.md`.
 - `sessions/*.json` — session history (utterances, turns, exchanges, review), 600, purged by retention;
 - `question-audio/` — **opt-in, off by default** (Settings → Privacy «Сохранять аудио вопросов на этом Mac»): the call channel's question
   audio as 16 kHz mono WAV plus a numbers-only sidecar (duration, sample rate, language, channel, decode ms; no text), dir 700, files 600,
-  excluded from backup, purged after N days (default 14) and removed by "Delete all history" / «Удалить сохранённое аудио»;
+  excluded from backup, purged after N days (default 14) and removed by "Delete all history" / «Удалить сохранённое аудио».
+  COPILOT-32 R-12: a second opt-in toggle («Сохранять и отброшенный шум (для настройки фильтра)», off by default) also keeps
+  segments the pipeline discarded (`filtered reason=vad|hallucination|no_speech|empty|voice`, finals dropped by the language
+  filter) as `<session start>-d<utt>.wav` + numbers-only sidecar (`kind`, `reason`, duration, dBFS, Silero max, optional
+  classifier labels) — same folder, retention and delete; `copilot-eval noise-bench --local <dir>` replays them;
 - `stt-bakeoff/` — COPILOT-19, owner's private bake-off data (`AppPaths.sttBakeoff`): `clips/` (WAV + numbers-only sidecar copies), `references.tsv`, `results/` (per-clip texts). Dir 700, files 600, excluded from backup, not purged by retention, removed by "Delete all history". Filled only by `scripts/stt-bakeoff.py collect`; never print or commit anything from it (recipe: `evals/README.md`, section `stt-bakeoff`).
 - `voice/owner.json` — voiceprint (192 floats), 600; `usage.json` — token/cost counters.
 

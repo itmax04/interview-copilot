@@ -42,3 +42,4 @@ __pycache__/
 /evals/audio/noisy/
 /evals/audio/stt-dense/
 /evals/audio/stt-prompt/
+/evals/audio/noise-bench/

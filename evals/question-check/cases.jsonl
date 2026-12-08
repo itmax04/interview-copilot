@@ -1,0 +1,50 @@
+{"id":"q-ru-1","language":"ru","kind":"question","text":"Расскажите, как вы организуете архитектуру большого iOS-приложения?","expect":"question","must_contain":["iOS"]}
+{"id":"q-ru-2","language":"ru","kind":"question","text":"ну э-э чем Combine отличается от async await","expect":"question","must_contain":["Combine"]}
+{"id":"q-ru-3","language":"ru","kind":"short","text":"А почему MVVM?","expect":"question","must_contain":["MVVM"]}
+{"id":"q-ru-4","language":"ru","kind":"short","text":"Зарплатные ожидания?","expect":"question"}
+{"id":"q-ru-5","language":"ru","kind":"quiet","text":"как бы вы тестировали сетевой слой","expect":"question"}
+{"id":"q-ru-6","language":"ru","kind":"question","text":"Кхм. Расскажите про самый сложный баг, который вы чинили.","expect":"question"}
+{"id":"q-ru-7","language":"ru","kind":"question","text":"Что такое retain cycle и как его найти в Instruments","expect":"question","must_contain":["Instruments"]}
+{"id":"q-ru-8","language":"ru","kind":"task","text":"Опишите, пожалуйста, ваш опыт с Core Data.","expect":"question","must_contain":["Core Data"]}
+{"id":"q-uk-1","language":"uk","kind":"question","text":"Розкажіть про ваш досвід зі SwiftUI","expect":"question","must_contain":["SwiftUI"]}
+{"id":"q-uk-2","language":"uk","kind":"short","text":"А друга?","expect":"question"}
+{"id":"q-uk-3","language":"uk","kind":"quiet","text":"чому ви йдете з поточної роботи","expect":"question"}
+{"id":"q-uk-4","language":"uk","kind":"question","text":"Які види позовної давності ви знаєте?","subject":"Цивільне право та процес","expect":"question","must_contain":["позовн"]}
+{"id":"q-uk-5","language":"uk","kind":"question","text":"е-е-е ну от поясніть принципи цивільного судочинства","subject":"Цивільне право та процес","expect":"question","must_contain":["судочинств"]}
+{"id":"q-en-1","language":"en","kind":"question","text":"Tell me about yourself","expect":"question"}
+{"id":"q-en-2","language":"en","kind":"short","text":"Why Swift?","expect":"question","must_contain":["Swift"]}
+{"id":"q-en-3","language":"en","kind":"question","text":"um so how would you design a rate limiter","expect":"question"}
+{"id":"exam-uk-1","language":"uk","kind":"exam","text":"Бюджетна система України","subject":"Фінансове право","expect":"question","must_contain":["Бюджетна система"]}
+{"id":"exam-ru-1","language":"ru","kind":"exam","text":"Билет семь. Понятие и виды налогов.","subject":"Финансовое право","expect":"question","must_contain":["налог"]}
+{"id":"exam-uk-2","language":"uk","kind":"exam","text":"Принципи цивільного процесу.","subject":"Цивільне право та процес","expect":"question","must_contain":["цивільного процесу"]}
+{"id":"mis-uk-1","language":"uk","kind":"misheard","text":"Розкажіть про принципи свадочинства в цивільному процесі","subject":"Цивільне право та процес","terms":["судочинство — свадочинство","позовна давність"],"expect":"question","must_contain":["судочинств"]}
+{"id":"mis-ru-1","language":"ru","kind":"misheard","text":"Как работает кафка консьюмер групп","terms":["Kafka — кафка","consumer group"],"expect":"question","must_contain":["Kafka"]}
+{"id":"mis-ru-2","language":"ru","kind":"misheard","text":"Что вы знаете про вайпер?","terms":["VIPER — вайпер","MVVM"],"expect":"question","must_contain":["VIPER"]}
+{"id":"cont-ru-1","language":"ru","kind":"continuation","pending":"Расскажите про","text":"паттерн координатор в навигации","expect":"question","must_contain":["координатор"]}
+{"id":"cont-uk-1","language":"uk","kind":"continuation","pending":"А якщо","text":"сервер повертає помилку, як ви це обробите?","expect":"question"}
+{"id":"cont-ru-2","language":"ru","kind":"continuation","answered":"Что такое retain cycle?","text":"и как его избежать в замыканиях","expect":"question","must_contain":["retain cycle"]}
+{"id":"inc-ru-1","language":"ru","kind":"incomplete","text":"Расскажите про","expect":"not_answer"}
+{"id":"inc-uk-1","language":"uk","kind":"incomplete","text":"А якщо","expect":"not_answer"}
+{"id":"inc-ru-2","language":"ru","kind":"incomplete","text":"Хорошо, теперь давайте поговорим про","expect":"not_answer"}
+{"id":"inc-uk-2","language":"uk","kind":"incomplete","text":"Наступне питання буде про","subject":"Цивільне право та процес","terms":["судочинство"],"expect":"not_answer"}
+{"id":"junk-ru-1","language":"ru","kind":"junk","text":"Кхм.","expect":"not_answer"}
+{"id":"junk-ru-2","language":"ru","kind":"junk","text":"Апчхи!","expect":"not_answer"}
+{"id":"junk-uk-1","language":"uk","kind":"junk","text":"Гм-гм.","expect":"not_answer"}
+{"id":"junk-ru-3","language":"ru","kind":"junk","text":"э-э-э","expect":"not_answer"}
+{"id":"junk-en-1","language":"en","kind":"junk","text":"[coughing]","expect":"not_answer"}
+{"id":"junk-ru-4","language":"ru","kind":"junk","text":"Субтитры сделал DimaTorzok","expect":"not_answer"}
+{"id":"junk-ru-5","language":"ru","kind":"junk","text":"Спасибо за просмотр!","expect":"not_answer"}
+{"id":"small-ru-1","language":"ru","kind":"smalltalk","text":"Ага, понятно, хорошо.","expect":"not_answer"}
+{"id":"small-uk-1","language":"uk","kind":"smalltalk","text":"Добре, дякую.","expect":"not_answer"}
+{"id":"small-uk-2","language":"uk","kind":"smalltalk","text":"Так, мене чути? Чудово.","expect":"not_answer"}
+{"id":"small-ru-2","language":"ru","kind":"monologue","text":"У нас команда из восьми человек, мы делаем мобильный банк, релизы раз в две недели.","expect":"not_answer"}
+{"id":"small-en-1","language":"en","kind":"smalltalk","text":"Okay, great, thanks.","expect":"not_answer"}
+{"id":"polite-ru-1","language":"ru","kind":"polite","text":"Хотелось бы услышать про ваш опыт работы с базами данных","expect":"question"}
+{"id":"polite-ru-2","language":"ru","kind":"polite","text":"Давайте теперь немного поговорим о том как вы тестируете код","expect":"question"}
+{"id":"polite-ru-3","language":"ru","kind":"polite","text":"Было бы интересно узнать как у вас устроен процесс код ревью","expect":"question"}
+{"id":"polite-ru-4","language":"ru","kind":"polite","text":"Ну и по безопасности тоже пару слов как вы храните токены в приложении","expect":"question"}
+{"id":"polite-uk-1","language":"uk","kind":"polite","text":"Розкажіть будь ласка трохи про ваш останній проєкт","expect":"question"}
+{"id":"polite-uk-2","language":"uk","kind":"polite","text":"Мені цікаво почути як ви працюєте з асинхронним кодом","expect":"question"}
+{"id":"polite-uk-3","language":"uk","kind":"polite","text":"Добре тоді наступне питання поясніть різницю між класом і структурою","expect":"question"}
+{"id":"polite-en-1","language":"en","kind":"polite","text":"I would like to hear how you approach debugging a memory leak","expect":"question"}
+{"id":"polite-en-2","language":"en","kind":"polite","text":"So walk me through your experience with continuous integration","expect":"question"}

@@ -137,6 +137,23 @@ final class ListeningController {
             }
         }
     }
+    /// COPILOT-32 R-12: отброшенный сегмент (шум, мусорный итог) — в ту же папку, sidecar только с числами.
+    private func saveDiscardedAudio(_ item: DiscardedAudio) {
+        guard model.settings.saveDiscardedAudio, testSource == nil else { return }
+        let store = questionAudioStore, start = sessionStartedAt
+        let gate = speechGate
+        questionAudioQueue.async {
+            let silero = gate.map { Double($0.speechProbability(item.samples)) }
+            let side = QuestionAudioStore.DiscardedSidecar(reason: item.reason, durationSeconds: item.seconds,
+                                                           dBFS: Double(item.dBFS), sileroMax: silero,
+                                                           classifierLabels: item.classifierLabels)
+            if let bytes = store.saveDiscarded(samples: item.samples, utterance: item.utterance, sessionStart: start, sidecar: side) {
+                Log.metrics.notice("discarded_audio_saved reason=\(item.reason, privacy: .public) bytes=\(bytes) seconds=\(item.seconds, format: .fixed(precision: 1))")
+            } else {
+                Log.metrics.notice("discarded_audio_failed utt=\(item.utterance)")
+            }
+        }
+    }
     var onHistoryText: ((Int, [Int], String, String, String, Double) -> Void)?
 
     /// После хода: поставить проход Whisper по звуку вопроса (только история и память, не подсказка).
@@ -303,12 +320,16 @@ final class ListeningController {
         }
         // Универсальный режим «Всё сразу»: если в системном звуке тишина (звонок на телефоне или живой голос в комнате)
         // и отпечаток голоса определил ЧУЖОЙ голос на микрофоне — направляем его как вопрос собеседника.
-        if case .foreignVoice(let u, let text, _, let phraseEnd) = event {
+        // COPILOT-32 R-11: в «Звонке» (и Auto с приложением звонка) собеседник слышен только из приложения звонка — кашель или шмыганье
+        // владельца, отклонённые отпечатком голоса, больше не становятся вопросом. Маршрут остаётся для «Весь Mac».
+        if case .foreignVoice(let u, let text, let similarity, let phraseEnd) = event {
             ownerTranscriber?.questionRanges.drop(utterance: u)
             let endMs = Double(phraseEnd) / 1e6
-            if !callSpeaking, endMs - callSpeechEndedAt > 2000 {
-                routeForeignMicQuestion(text: text, phraseEnd: phraseEnd)
-            }
+            let mode = ForeignMicRoute.mode(setting: effectiveSource, resolved: source)
+            let silentMs = callSpeaking ? 0 : endMs - callSpeechEndedAt
+            let decision = ForeignMicRoute.decide(mode: mode, callSpeaking: callSpeaking, msSinceCallSpeech: silentMs)
+            Log.metrics.notice("mic_foreign utt=\(u) decision=\(decision.logValue, privacy: .public) mode=\(mode.rawValue, privacy: .public) call_silent_ms=\(Int(min(silentMs, 999_999))) similarity=\(similarity, format: .fixed(precision: 2)) words=\(TurnDetectorWords.count(text))")
+            if decision == .question { routeForeignMicQuestion(text: text, phraseEnd: phraseEnd) }
             return
         }
         guard case .final(let u, let text, _, let phraseEnd, _) = event else { return }
@@ -1149,6 +1170,7 @@ final class ListeningController {
         switch result {
         case .success(let engine):
             var config = StreamingTranscriber.Config()
+            config.filterVocalNoise = true
             config.finalReducedContext = reducedContext
             config.preRoll = Self.livePreRoll
             config.vad = source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD
@@ -1190,6 +1212,9 @@ final class ListeningController {
             t.setHintWaitsForWhisper(hintWaitsForWhisper)
             t.setQuestionAudioSink { [weak self] audio, turn, decodeMs, language in
                 Task { @MainActor in self?.saveQuestionAudio(audio, turn: turn, decodeMs: decodeMs, language: language) }
+            }
+            t.setDiscardedAudioSink { [weak self] item in
+                Task { @MainActor in self?.saveDiscardedAudio(item) }
             }
             transcriberBox.set(t)
             transcriber = t
@@ -1272,6 +1297,7 @@ final class ListeningController {
             partialText = nil
             if let reason = filterReason(text) {
                 // R-06: серой строкой; для хода и истории — как отброшенный шум.
+                if model.settings.saveDiscardedAudio { transcriber?.reportJunkFinal(utterance: u, reason: "lang") }
                 transcript.append(TranscriptLine(id: u, text: text, language: language, filtered: reason))
                 if transcript.count > 50 { transcript.removeFirst(transcript.count - 50) }
                 onChange?()

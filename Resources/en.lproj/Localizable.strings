@@ -947,6 +947,8 @@
 "Весь системный звук включает видео и уведомления. Если звонок идёт в Chrome, захватываются все вкладки Chrome." = "All system audio includes videos and notifications. If the call runs in Chrome, every Chrome tab is captured.";
 "Chrome: захватываются все вкладки браузера, не только звонок." = "Chrome: every browser tab is captured, not only the call.";
 "Сохранять аудио вопросов на этом Mac" = "Save question audio on this Mac";
+"Сохранять и отброшенный шум (для настройки фильтра)" = "Also save discarded noise (to tune the filter)";
+"Кашель, шмыганье и фразы, которые фильтр отбросил. Рядом с каждым файлом — только числа: причина, длительность и громкость, без текста." = "Coughs, sniffs and phrases the filter discarded. Next to each file there are only numbers: reason, duration and loudness, no text.";
 "Хранится только звук собеседника из звонка, это чужие голоса. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок." = "Only the other party's call audio is stored — these are other people's voices. Files stay in the app folder, are excluded from backups and are deleted automatically after the chosen period.";
 "Хранить аудио вопросов: %lld дн." = "Keep question audio: %lld days";
 "Сохранено: %lld шт., %@" = "Saved: %lld files, %@";
@@ -1131,3 +1133,10 @@
 "Предмет или тема" = "Subject or topic";
 "Например: Цивільне право та процес / System Design" = "E.g. Civil Law & Procedure / System Design";
 "Фраза:" = "Phrase:";
+"Термины" = "Terms";
+"Термины на эту сессию" = "Terms for this session";
+"Через запятую: Kubernetes, судочинство, CQRS" = "Comma-separated: Kubernetes, judicial procedure, CQRS";
+"Помогают проверке вопроса узнать термин, который распознался с ошибкой. Постоянные термины — в профиле, раздел «Термины»." = "They help the question check recognise a misheard term. Permanent terms live in the profile, section “Terms”.";
+"Термины, аббревиатуры и имена — по одному в строке. После « — » можно перечислить, как их слышит распознавание: «судочинство — свадочинство». Проверка вопроса исправляет такие ошибки в заголовке вопроса." = "Terms, abbreviations and names — one per line. After “ — ” list how recognition mishears them: “судочинство — свадочинство”. The question check fixes such errors in the question heading.";
+"Жду продолжения" = "Waiting for more";
+"Не вопрос" = "Not a question";

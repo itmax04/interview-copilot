@@ -260,6 +260,9 @@ struct PrivacySettingsView: View {
             Toggle("Сохранять аудио вопросов на этом Mac", isOn: $model.settings.saveQuestionAudio)
             Text("Хранится только звук собеседника из звонка, это чужие голоса. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок.")
                 .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Сохранять и отброшенный шум (для настройки фильтра)", isOn: $model.settings.saveDiscardedAudio)
+            Text("Кашель, шмыганье и фразы, которые фильтр отбросил. Рядом с каждым файлом — только числа: причина, длительность и громкость, без текста.")
+                .font(.footnote).foregroundStyle(.secondary)
             Stepper(value: $model.settings.questionAudioRetentionDays, in: AppSettings.questionAudioRetentionRange) {
                 Text("Хранить аудио вопросов: \(model.settings.questionAudioRetentionDays) дн.")
             }
