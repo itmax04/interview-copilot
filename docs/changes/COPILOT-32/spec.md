@@ -63,6 +63,18 @@ than an occasional junk line» decides every ambiguous case below.
   text is never answered twice. Log: `question_check turn=<id> verdict=auto_after_wait reason=- model=- ms=6000
   pending_words=<n> clean_words=<n>` (numbers only). The draft rule (R-06) is unchanged.
 
+- **R-22 (Fewer lost questions after live call PID 14337; owner decision 2026-12-08, fix options 1, 3, 2):** in the
+  live call 3 of 3 `not_question` verdicts were real 6–9-word questions and a 2-word question never reached the check.
+  (a) The check prompt narrows `not_question` to junk, sound words, ASR artifacts, acknowledgements, call small talk
+  and utterances of 3 words or fewer without a request; an utterance of more than 3 words addressed to the candidate
+  is `question` (or `incomplete` if cut off); a polite request without a question mark is a `question`.
+  (b) A `not_question` verdict on a turn of ≥ 5 words (`QuestionGate.notQuestionAutoAnswerMinWords`) arms the same
+  6 s auto-answer as R-21 (same log `verdict=auto_after_wait`, same cancellation). This amends R-21's «`not_question`
+  never arms it» for long turns. (c) With the check on (Groq key and check model set),
+  `TurnDetector.Config.shortTurnsToCheck`: a 2-word final that is not backchannel becomes a turn after the normal
+  pause and goes to the check; one word stays out; the upstream filler/sound-word filters are unchanged. Without the
+  check the 3-word minimum stays.
+
 ### Term bank (owner decision, 2026-12-08: «Да, добавить»)
 Numbered R-17…R-20 so that R-10…R-16 keep their numbers.
 Today there is no owner-curated term list: `RecognitionVocabulary.keywords` extracts terms automatically from cards
@@ -154,6 +166,15 @@ vocabulary.
   it (one answer); `not_question` never auto-answers; `reset()` and a manual turn cancel it; a turn arriving right at
   the deadline gives one answer. They fail before the change. Live: owner's next call (a lead-in left hanging is
   answered about 6 s later; a continuation within 6 s still gives one answer).
+
+- **AC-12 (R-22):** Swift Testing tests: the prompt carries the narrowed `not_question` rule; a `not_question` on
+  ≥ 5 words is auto-answered once after the 6 s wait (injected sleeper) and is cancelled by a new turn, `reset()` and a
+  manual turn; a 4-word `not_question` does not arm; with `shortTurnsToCheck` a 2-word final fires after the pause,
+  without it it does not, one word and backchannel never fire. They fail before the change. Live eval
+  (`copilot-eval question-check`, needs `GROQ_API_KEY`): no regression on `evals/question-check` and the new `polite`
+  cases are `question`; the owner's saved turns T7/T10/T12 (session `2026-12-08T21-31-33`, transcribed locally into the
+  git-ignored `evals/results/`, text never committed) are `question` — 3/3 is the target, counts only. Live: the
+  owner's next call (questions answered without the key, 2-word questions answered, junk still «Не вопрос»).
 
 ## Out of scope
 Raising loudness thresholds or shortening VAD; buying or adding a cloud STT provider; a voiceprint for single
