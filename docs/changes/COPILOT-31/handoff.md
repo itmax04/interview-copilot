@@ -91,6 +91,14 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   (`StreamingTranscriber.partialAllowed`). Evidence (retest PID 43975): both filler finals were 6010 / 7790 ms, above
   the 2.5 s filter cap and the 2400 ms quiet-short limit; a Silero rule would miss utt 2 (max 0.53, chunks 2) and the
   COPILOT-31 calibration had noise up to Silero 1.00, so the rule is text-only.
+- **Retest 2 fix (`c902dc4`): a whole-text single-word filler or sound tag is dropped at any length when Groq flagged
+  the first decode low-confidence.** `Transcription.isLowConfidence` (cloud only) = `WhisperResult.isLowConfidence` of
+  the first Groq decode, kept even when the retry won (all three leftovers had a winning retry); the final filter in
+  `StreamingTranscriber` passes it to `HallucinationFilter.isLikely(_:audioSeconds:lowConfidence:)`, which then skips
+  the 2.5 s cap. Confident decodes keep the cap; a low-confidence real question is not a whole-text filler and stays
+  (`SpeechFilterTests.lowConfidenceFillerIsDroppedAtAnyLength`, `PerfectSTTClarityTests.cloudLowConfidenceFlag`).
+  Evidence: retest 2 utt 2 / 5 / 40 (4950 / 5250 / 3010 ms), every one with `groq_whisper low_confidence`. Grey
+  partials are local and carry no flag; they keep the earlier gating.
 
 ## Retest audit (PID 43975, Desktop app on `dc4aa2b`, 2026-12-08 09:39–09:40, numbers only)
 Groq `whisper-large-v3`, cloud for every utterance; no local STT finals. Grey partials are not logged, so only finals
@@ -126,10 +134,20 @@ Owner verdict: live check passed, questions recognised much better, one question
   repeated it, utt 23 decoded correctly.
 - Latency: `phrase_end_to_final_ms` 1136–1801 for turns 2–16 (first two turns 7079 / 10661 during warm-up and the
   joined redecode).
-- Candidate follow-up (not done): drop a single-word thanks / sound-tag final of any length when Groq flagged it
-  `low_confidence` (all 3 above), keeping the 2.5 s cap otherwise.
+- Owner chose to fix the three leftovers → `c902dc4` (see «Executor decisions»).
+
+## Next (state at `c902dc4`)
+1. Full pipeline on `c902dc4` was started in the background; output →
+   `/private/tmp/claude-501/-Users-macbook-Developer-interview-copilot/ff686827-e94f-4815-aed6-d7d91b214f1a/scratchpad/pipeline2.txt`
+   (last line `EXIT=<n>`). If absent, incomplete or failed, rerun in the background:
+   `swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`.
+2. App not running → `rm -rf ~/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app && codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`.
+3. Record PASS/FAIL under Checks, commit; tell the owner (Russian) what to check in retest 3: no single «спасибо» / laughter
+   tag on screen even on long noise. No push; merge/PR is the owner's decision.
 
 ## Checks
+- Retest 2 fix `c902dc4`: new tests failed to compile before the fix (no `lowConfidence:` / `Transcription.isLowConfidence`);
+  after: targeted suites 60/60, `swift test` 828 tests in 128 suites PASS.
 - Retest fix `73e7982`: `swift build` PASS; `swift test` 826 tests — 825 PASS, 1 FAIL `TurnRedecodeTests` wall-clock
   (1.20 s vs < 1.0, load ≈ 7), PASS alone with `SpeechFilterTests` / `SoundTagFilterTests` (39/39). New test red before the fix (6 issues).
 - Full pipeline on `73e7982` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`):
