@@ -145,7 +145,8 @@ final class ListeningController {
         questionAudioQueue.async {
             let silero = gate.map { Double($0.speechProbability(item.samples)) }
             let side = QuestionAudioStore.DiscardedSidecar(reason: item.reason, durationSeconds: item.seconds,
-                                                           dBFS: Double(item.dBFS), sileroMax: silero)
+                                                           dBFS: Double(item.dBFS), sileroMax: silero,
+                                                           classifierLabels: item.classifierLabels)
             if let bytes = store.saveDiscarded(samples: item.samples, utterance: item.utterance, sessionStart: start, sidecar: side) {
                 Log.metrics.notice("discarded_audio_saved reason=\(item.reason, privacy: .public) bytes=\(bytes) seconds=\(item.seconds, format: .fixed(precision: 1))")
             } else {
@@ -1169,6 +1170,7 @@ final class ListeningController {
         switch result {
         case .success(let engine):
             var config = StreamingTranscriber.Config()
+            config.filterVocalNoise = true
             config.finalReducedContext = reducedContext
             config.preRoll = Self.livePreRoll
             config.vad = source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD

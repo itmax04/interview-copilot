@@ -36,6 +36,9 @@ public final class StreamingTranscriber: @unchecked Sendable {
         public var partialInterval: Double = 0.8
         /// Итог использует полный контекст; частичный текст остаётся быстрым.
         public var finalReducedContext = false
+        /// COPILOT-32 R-14: cut nonverbal windows (cough, breath, laughter…) out of the audio before a partial or final
+        /// decode; an all-nonverbal segment is dropped (`filtered reason=nonverbal`).
+        public var filterVocalNoise = false
         /// С какой длины реплики определять язык, с.
         public var languageDetectAfter: Double = 1.2
         /// Уточнять язык, пока уверенность ниже порога, каждые `languageRefineStep` с звука, но не дольше `languageRefineUntil`.
@@ -107,9 +110,22 @@ public final class StreamingTranscriber: @unchecked Sendable {
         sink(DiscardedAudio(utterance: u, reason: reason, samples: audio.samples))
     }
 
-    private func reportDiscarded(_ u: Int, reason: String, audio: [Float]) {
+    private func reportDiscarded(_ u: Int, reason: String, audio: [Float], labels: [String]? = nil) {
         guard !audio.isEmpty, let sink = lock.withLock({ discardedAudioSink }) else { return }
-        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio))
+        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio, classifierLabels: labels))
+    }
+
+    /// COPILOT-32 R-14: window labels for `Config.filterVocalNoise` (SoundAnalysis by default; tests inject their own).
+    private var vocalClassifier: @Sendable ([Float]) -> [VocalSound.Window]? = { VocalSound.windows($0) }
+    public func setVocalClassifier(_ classify: @escaping @Sendable ([Float]) -> [VocalSound.Window]?) {
+        lock.withLock { vocalClassifier = classify }
+    }
+
+    /// The same decision for partials and finals (R-15); nil when the classifier is off.
+    private func vocalTrim(_ audio: [Float]) -> VocalSound.Trim? {
+        guard config.filterVocalNoise, !audio.isEmpty else { return nil }
+        let classify = lock.withLock { vocalClassifier }
+        return VocalSound.trim(audio, classify: classify)
     }
 
     /// COPILOT-17 R-06: ожидание Whisper задаётся при старте сессии и не меняется посреди неё.
@@ -424,7 +440,13 @@ public final class StreamingTranscriber: @unchecked Sendable {
         defer { lock.withLock { partialBusy = false; runningPartial = false } }
         // Реплика уже закрыта — частичный текст не нужен.
         guard lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
-        let audio = buffer.read(from: start, to: end)
+        var audio = buffer.read(from: start, to: end)
+        // R-14/R-15: the partial hears the same trimmed audio as the final; an all-nonverbal stretch shows nothing.
+        if let trim = vocalTrim(audio) {
+            guard !trim.allNonverbal else { return }
+            audio = trim.samples
+        }
+        guard !isClosed(u) else { return }
         if recognizer.nativeMultilingual {
             let specified = lock.withLock { language }
             guard let result = try? recognizer.transcribe(audio, language: specified, prompt: nil, reducedContext: true),
@@ -517,8 +539,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
                              ukMinusRu: uk.averageTokenProbability - ru.averageTokenProbability, transcription: winner)
     }
 
-    private func discard(_ u: Int, _ phraseEnd: UInt64, reason: String? = nil, audio: [Float] = []) {
-        if let reason { reportDiscarded(u, reason: reason, audio: audio) }
+    private func discard(_ u: Int, _ phraseEnd: UInt64, reason: String? = nil, audio: [Float] = [], labels: [String]? = nil) {
+        if let reason { reportDiscarded(u, reason: reason, audio: audio, labels: labels) }
         questionRanges.drop(utterance: u)
         onEvent(.discarded(utterance: u, phraseEnd: phraseEnd))
     }
@@ -607,6 +629,19 @@ public final class StreamingTranscriber: @unchecked Sendable {
         defer { historyPass.kick() }   // движок свободен: ожидающий проход по истории может стартовать
         guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
         var audio = request.audio
+        if let trim = vocalTrim(audio) {
+            let labels = trim.labels.joined(separator: ",")
+            if trim.allNonverbal {
+                Log.metrics.notice("filtered reason=nonverbal utt=\(u) audio_ms=\(audio.count / 16) labels=\(labels, privacy: .public)")
+                discard(u, phraseEnd, reason: "nonverbal", audio: audio, labels: trim.labels)
+                return
+            }
+            if trim.removed > 0 {
+                Log.metrics.notice("vocal_trim utt=\(u) audio_ms=\(audio.count / 16) removed_ms=\(trim.removed / 16) labels=\(labels, privacy: .public)")
+                audio = trim.samples
+                questionRanges.trim(utterance: u, audio: audio)   // the turn redecode hears the trimmed phrase too
+            }
+        }
         if !audio.isEmpty, let enhance = lock.withLock({ audioEnhancer }), let cleaned = enhance(audio) { audio = cleaned }
         guard !audio.isEmpty else {
             discard(u, phraseEnd)

@@ -73,14 +73,15 @@ enum NoiseBenchRunner {
     }
 
     static func run(_ input: Input, partialEngine: any SpeechRecognizer, groq: LocalGroq, silero: SileroSpeechGate,
-                    prompt: String?, verbose: Bool) async -> NoiseBench.Outcome {
+                    prompt: String?, classifier: Bool = false, verbose: Bool) async -> NoiseBench.Outcome {
         groq.reset()
         let recognizer = GroqWhisperRecognizer(fallback: partialEngine, secrets: InMemorySecretStore([.groq: "bench"]),
                                                transport: groq, health: CloudSTTHealth(), timeoutSeconds: 60)
         let buffer = AudioRingBuffer(seconds: 30)
         let events = Events()
         var config = StreamingTranscriber.Config()
-        // Baseline: a fresh Config, so the P-04 vocal-noise classifier stays at its default (off), whatever the app sets.
+        // Baseline: a fresh Config keeps the vocal-noise classifier off; `--classifier on` = the app (R-14).
+        config.filterVocalNoise = classifier
         config.finalReducedContext = false     // «Точность распознавания» on (default)
         config.preRoll = 0.45                  // ListeningController.livePreRoll
         config.vad.hangoverMs = 460            // ListeningController.liveHangoverMs (call channel)
