@@ -144,6 +144,7 @@ Other hypotheses from the intent, checked in code:
   (1.106 s vs 1.0 s under the parallel run); `--filter "QuestionRedecoder|TurnRedecode|ForeignMicRoute"` PASS 14/14.
 - `swift test --filter ForeignMicRouteTests`: PASS 5/5 (red before: the type did not exist).
 - Committed tree `0efa428` without the draft and without the wiring (detached worktree): `swift build` PASS, `swift test` **PASS 880 tests / 135 suites**.
+- Committed tree `3b17b41` (with the wiring, without the draft; detached worktree): `swift build` PASS, `swift test` **PASS 880 tests / 135 suites**.
 - Live check (cough in a pause of a «Звонок» call → no question): **NOT RUN** — needs the owner's call.
 
 ### What the owner records on the next call
