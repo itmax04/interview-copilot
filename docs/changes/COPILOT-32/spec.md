@@ -1,6 +1,6 @@
 # COPILOT-32: Spec — question check, owner-sound leak, noise bench and classifier
 
-ID: COPILOT-32-spec · Status: **draft, waiting for owner (H-01)** · Date: 2026-12-08 · Intent: [intent.md](intent.md)
+ID: COPILOT-32-spec · Status: **approved** (owner, H-01, 2026-12-08) · Date: 2026-12-08 · Intent: [intent.md](intent.md)
 
 Order follows the owner's decision: the question check (R-01…R-09) comes first; the leak (R-10, R-11), the bench
 (R-12, R-13), the classifier (R-14, R-15) and the Parakeet agreement check (R-16) follow. «Losing a question is worse

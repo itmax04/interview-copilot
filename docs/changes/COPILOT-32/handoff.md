@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **spec + plan written, waiting for owner H-01**
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **spec + plan approved (H-01, 2026-12-08); next P-01a**
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -54,5 +54,7 @@ ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status:
 - Checks: documents only — `swift build`/`swift test` NOT RUN (no code changed).
 
 ## Next
-**H-01:** owner approves spec/plan (questions listed in plan «Owner checkpoints»). Then P-01a (failing tests,
+**H-01 approved** by the owner on 2026-12-08 with all defaults (verdicts and pill strings, fail-open, 1.2 s, 90 s /
+600 chars, manual bypass, `terms.md` + session field, 80 terms / 1200 chars, Whisper prompt unchanged until P-03).
+Next: P-01a (failing tests,
 standard tier). Owner action meanwhile: enable «Сохранять аудио вопросов на этом Mac» on the next calls. No push.

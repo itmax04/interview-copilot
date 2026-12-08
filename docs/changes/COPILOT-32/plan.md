@@ -1,6 +1,6 @@
 # COPILOT-32: Plan — question check, owner-sound leak, noise bench and classifier
 
-ID: COPILOT-32-plan · Status: **waiting for owner (H-01)** · Date: 2026-12-08 · Spec: [spec.md](spec.md)
+ID: COPILOT-32-plan · Status: **in progress** (H-01 approved 2026-12-08) · Date: 2026-12-08 · Spec: [spec.md](spec.md)
 
 Branch `feat/copilot-32-non-speech-filter` (from COPILOT-31 `159d46e`). The uncommitted classifier draft
 (`VocalSoundClassifier.swift`, `StreamingTranscriber.swift`, `ListeningController.swift` `filterVocalNoise`,
@@ -8,7 +8,7 @@ Branch `feat/copilot-32-non-speech-filter` (from COPILOT-31 `159d46e`). The unco
 commit only their own files (`git add <paths>`, never `-A`). Commit after every step; no push.
 
 ## Owner checkpoints
-- **H-01 — spec and plan (now):** the owner approves `spec.md` and this plan, in particular: the verdict set and
+- **H-01 — spec and plan — APPROVED by the owner 2026-12-08 («план одобряю начинай»), all defaults as listed:** the owner approves `spec.md` and this plan, in particular: the verdict set and
   pill strings (R-01, R-07), fail-open on any check failure (R-04), the 1.2 s budget (R-06), 90 s / 600-char pending
   window (R-03), manual turns bypassing the check (R-09); term bank as `terms.md` in the profile folder + a session
   field, 80 terms / 1200 chars sent to the check, Whisper prompt unchanged until measured in P-03 (R-17…R-20).
