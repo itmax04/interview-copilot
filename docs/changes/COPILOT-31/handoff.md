@@ -145,6 +145,22 @@ Owner verdict: live check passed, questions recognised much better, one question
 3. Record PASS/FAIL under Checks, commit; tell the owner (Russian) what to check in retest 3: no single «спасибо» / laughter
    tag on screen even on long noise. No push; merge/PR is the owner's decision.
 
+## Retest 3 audit (PID 56405, Desktop app on `c902dc4`, 2026-12-08 10:10–10:14, numbers only)
+Owner verdict: live check passed — questions recognised without errors, answers better. Groq `whisper-large-v3` only.
+- 8 finals, 5 turns (turn 1 glued twice: 4 → 15 → 18 words); `phrase_end_to_final_ms` 1101–1609 for every final.
+- 10 `filtered reason=hallucination` (712–3810 ms); 9 of them after `groq_whisper low_confidence`, none of the low-confidence
+  decodes reached the screen. utt 14 (3810 ms, −43.1 dBFS, Silero 0.40/0.11/1, retry context_won) is the new
+  `c902dc4` rule at work (> 2.5 s). 13 quiet-short clips dropped before Groq (`quiet=1 keep=0`).
+- No single-word thanks, outro or laughter tag in the finals. Two leftovers (finals):
+  | utt | class | audio_ms | dBFS | Silero max/mean/chunks | level | why it passed |
+  |---|---|---|---|---|---|---|
+  | 5 | «attention» filler (same class as retest 1 utt 3) | 1130 | −57.2 | 1.00/0.80/5 | – | not in the phrase list; session level not ready (< 3 finals); glued 3 words into turn 1 |
+  | 12 | hyphenated cough interjection («кхм» ×3 joined by hyphens) | 3350 | −21.0 | 1.00/0.36/5 | −31.9 | hyphens removed by `normalize` → one word the interjection regex does not match; also > 2.5 s and confident |
+- Candidate follow-ups (not done): (1) split hyphenated repeats in `HallucinationFilter.normalize` (or allow repeated
+  interjection groups) and drop interjection-only finals at any length; (2) session level from the first final (or
+  1–2 finals) so the quiet-short rule covers the first seconds — retest 1 utt 3 (−54.8 dBFS) and retest 3 utt 5
+  (−57.2 dBFS) would both be dropped.
+
 ## Checks
 - Full pipeline on `c902dc4` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`,
   output `scratchpad/pipeline2.txt`, `EXIT=0`): **PASS** — `swift test` 828 tests in 128 suites, 0 failures (no wall-clock
