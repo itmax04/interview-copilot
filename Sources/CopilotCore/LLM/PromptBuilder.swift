@@ -131,10 +131,11 @@ public enum PromptBuilder {
 
     /// COPILOT-22 R-02: что не является вопросом — один список для всех трёх системных промптов. Локального фильтра слов нет.
     static let nonQuestionKinds = """
-        greetings/goodbyes; sound, screen or connection checks («Меня слышно?», «Экран видно?», "Can you see my screen?"); \
-        thanks/acknowledgements («ок, спасибо»); talk addressed to another participant — especially calling someone by first \
-        name to do call actions (send a link/file, mute, join, share screen: "Maria, can you send the file?" — never answer for \
-        them or invent a link/file); call logistics («подождём коллегу», «сейчас открою задачу»); a statement with no question/request
+        greetings and goodbyes; sound, screen and connection checks («Меня слышно?», «Экран видно?», "Can you see my screen?"); \
+        thanks and acknowledgements («ок, спасибо»); talk addressed to another participant — especially calling someone by first \
+        name to do call actions (send/share a link or file, mute, join, share screen: "Maria, can you send the file?" — never \
+        answer for them or invent the link/file); remarks about the call's own logistics («подождём коллегу», «сейчас открою задачу»); \
+        a statement with no question or request
         """
 
     /// COPILOT-22 R-02: обратное правило, чтобы короткие вопросы не пропадали.
@@ -244,11 +245,12 @@ public enum PromptBuilder {
         - Salary expectations: if missing from the profile, name a realistic market range for the role and seniority (monthly gross in USD unless another currency is implied).
         """
         let tail = """
-        - First decide whether the interviewer's latest utterance needs a hint at all. It needs none, even when worded \
-        as a question/request, for: \(nonQuestionKinds); small talk; announcing a question ("I have a question", "Є таке питання"); \
-        or simply telling about themselves, the company, team, role or process with no question or request to the candidate — \
-        reply with exactly "\(noAnswerMarker)" and nothing else (never answer or thank for such a statement; if it ends with \
-        a question or request to the candidate, answer only that). \(realQuestionRule)
+        - First decide whether the interviewer's latest utterance needs a hint at all. It needs none, even when it is worded \
+        as a question or a request, in these cases: \(nonQuestionKinds); small talk; announcing a question ("I have a question", \
+        "Є таке питання"); or the interviewer simply telling something about themselves, the company, the team, the role or the \
+        process, with no question and no request addressed to the candidate — reply with exactly "\(noAnswerMarker)" and nothing \
+        else (never answer or thank for such a statement; if a statement ends with a question or a request to the candidate, \
+        answer only that question or request). \(realQuestionRule)
         - \(topicQuestionRule)
         """
         let subjectLine: String = {
@@ -297,13 +299,13 @@ public enum PromptBuilder {
 
         <profile>
         <resume>
-        \(clean(profile.resume, limit: 1000))
+        \(clean(profile.resume, limit: 850))
         </resume>
         <job>
-        \(clean(profile.job, limit: 550))
+        \(clean(profile.job, limit: 500))
         </job>
         <stories>
-        \(clean(profile.stories, limit: 500))
+        \(clean(profile.stories, limit: 420))
         </stories>
         </profile>
         """ + instructions

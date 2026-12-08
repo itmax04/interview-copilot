@@ -18,7 +18,7 @@ browser, Zoom, Telegram) it:
 
 1. captures the other person's audio (ScreenCaptureKit, audio of one app) and, separately, the owner's microphone;
 2. transcribes speech via an **adaptive Cloud → Local STT chain** on the question channel (Deepgram Nova-3 WebSocket →
-   Speechmatics Real-Time WebSocket → Groq Cloud Whisper `whisper-large-v3-turbo` → local Parakeet v3 + Whisper turbo
+   Speechmatics Real-Time WebSocket → Groq Cloud Whisper `whisper-large-v3` with `whisper-large-v3-turbo` fallback and 80 Hz speech-clarity preprocessing → local Parakeet v3 + Whisper turbo
    offline fallback; the owner's microphone during online calls stays local to save cloud quota); languages: Ukrainian
    (default), Russian, English;
 3. filters out noise, foreign-language chatter, other voices, echo and recognition hallucinations;
