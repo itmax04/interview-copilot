@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 started 2026-12-08 — owner picked hint latency. Branch `feat/copilot-33-hint-latency` from `main` `7bfe82d`; `docs/changes/COPILOT-33/intent.md` + `handoff.md` written. Next: spec + plan, stop at H-01 (standard). No push.
+
 - Newest: COPILOT-32 merged into `main` by the owner's request — PR itmax04/interview-copilot#13, merge commit `e61a337` (2026-12-08). Branch `feat/copilot-32-non-speech-filter` kept (project rule: no branch deletion without the owner). Unmerged leftover: `claude/copilot-32-local-gate-bench-cc1b57` (option 2, not adopted). Open: AC-02 live eval. Next task would be COPILOT-33 from `main`.
 
 - Newest: COPILOT-32 pushed, PR https://github.com/itmax04/interview-copilot/pull/13 to `main` open (owner approved push+PR 2026-12-08). Not merged, no auto-merge. Next: owner reviews/merges.
