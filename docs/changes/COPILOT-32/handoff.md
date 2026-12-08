@@ -526,3 +526,18 @@ in the log. No push.
   secret-scan, l10n, build-app) NOT RUN for this fix.
 - Lost data: the 3 owner calls of 2026-12-08 (question turns + discarded clips) are gone; Time Machine not checked
   (destination not mounted). The owner-recording bench needs new recordings.
+
+### Checks after data-loss fix (2026-12-08, side session, HEAD `73c7e45`, code = `d4637da`)
+- Canary: `question-audio/canary.txt` created in the real folder (folder did not exist; created) before the run.
+- `swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&
+  scripts/build-app.sh` → **PASS**, `EXIT=0`: 931 tests / 145 suites passed (no flakes this run, no reruns); evals
+  PASS (turn 36/42/21 cases 0 premature 0 missed, bank top1 94.9 %, filter-text 236/236, exam-followup 58/58,
+  memory, materials); secret-scan exit 0 (silent); l10n 1017 keys 0 missing 0 format mismatches; build
+  `OK dist/InterviewCopilot.app`.
+- Canary survived the run; `ls -la` of the real `InterviewCopilot` root unchanged, `sessions` count 59 → 59. Only
+  `canary.txt` removed afterwards (the empty `question-audio` folder stays; the app creates it anyway).
+- **AC-07:** app was not running (`pgrep -x InterviewCopilot` → none) → `~/Desktop/InterviewCopilot.app` replaced
+  (`ditto --noextattr --noqtn`), `codesign --verify --deep --strict` **PASS**, `cmp` of the executable against
+  `dist/` **identical**. (iCloud may later add FinderInfo to the Desktop copy — known.)
+- Live checks for the owner's next call: AC-11 (stuck «Жду продолжения» answered ~6 s later), pill verdicts and clean
+  headings; recording settings «Сохранять аудио вопросов» + «Сохранять и отброшенный шум» on for the bench.
