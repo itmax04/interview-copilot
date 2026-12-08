@@ -1,6 +1,6 @@
 # COPILOT-32: Handoff
 
-ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **ready for owner decision: PR to main** — P-08 (R-22, 4 s auto-answer) live call PID 22089 audited 2026-12-08: owner passed, 0 key presses; full checks PASS on `ecb8b16`, signed app on the Desktop. Earlier history below.
+ID: COPILOT-32-handoff · Branch: `feat/copilot-32-non-speech-filter` · Status: **PR open: https://github.com/itmax04/interview-copilot/pull/13 — merge is the owner's decision** — P-08 (R-22, 4 s auto-answer) live call PID 22089 audited 2026-12-08: owner passed, 0 key presses; full checks PASS on `ecb8b16`, signed app on the Desktop. Earlier history below.
 
 ## Identity
 - HEAD before this handoff: `159d46e` (COPILOT-31 post-merge notes). Intent + handoff commit: see `git log`.
@@ -640,7 +640,11 @@ Owner's remark (paraphrased): no more misses noticed; junk showed up in the live
   logged, so «junk in partials» cannot be counted — only that none of it became a turn with a hint. Whether turn 10
   (17 words, `not_question` → auto-answered) was a real question is the owner's: no complaint reported.
 
+### PR (2026-12-08)
+Owner approved («да, пушь и открывай PR»): branch pushed, PR https://github.com/itmax04/interview-copilot/pull/13
+to `main` (not merged, no auto-merge).
+
 ### Next
-Owner decision: push the branch and open a PR to `main` (no push until the owner says yes). Owner may still run the
+Owner reviews and merges PR #13 (owner's decision). Owner may still run the
 two Groq evals (AC-02/AC-12, commands in «P-08»).
 
