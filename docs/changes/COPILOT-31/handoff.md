@@ -84,7 +84,38 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   just lets the owner compare calls). **N6** no network-level test of the retry branch (`callGroqSync` has no
   injection point; the pure helpers `lowConfidenceRetryPrompt` / `promptLogLine` are tested).
 
+- **Retest fix (`73e7982`): multi-word Whisper outro phrases are dropped at any clip length.** `HallucinationFilter.outroPhrases`
+  = the listed phrases with ≥ 2 words except «thank you»; an exact whole-text match is a hallucination without the 2.5 s cap.
+  Single-word thanks («дякую», «спасибо», «you», «bye») and «thank you» keep the 2.5 s cap; a question that only contains
+  the phrase is kept (`SpeechFilterTests.multiWordOutroIsDroppedOnLongClips`). The same check covers grey partials
+  (`StreamingTranscriber.partialAllowed`). Evidence (retest PID 43975): both filler finals were 6010 / 7790 ms, above
+  the 2.5 s filter cap and the 2400 ms quiet-short limit; a Silero rule would miss utt 2 (max 0.53, chunks 2) and the
+  COPILOT-31 calibration had noise up to Silero 1.00, so the rule is text-only.
+
+## Retest audit (PID 43975, Desktop app on `dc4aa2b`, 2026-12-08 09:39–09:40, numbers only)
+Groq `whisper-large-v3`, cloud for every utterance; no local STT finals. Grey partials are not logged, so only finals
+are attributable.
+| utt | class | audio_ms | dBFS | Silero max/mean/chunks | level | quiet | keep | groq_prompt | result |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | real question | 2810 | −34.3 | 1.00/0.64/6 | – | 0 | 1 | first 443baaec | final |
+| 2 | thanks-for-watching filler | 7790 | −19.5 | 0.53/0.12/2 | – | 0 | 1 | first 9032b96d | final, glued into turn 1 |
+| 3 | «attention» filler (not in the list) | 1970 | −54.8 | 0.91/0.50/5 | – | 0 | 1 | first 4e1253ca + retry_context 8a9dd76f (avg_logprob −1.01, context_won) | final, glued into turn 1 |
+| 4 | thanks-for-watching filler | 6010 | −38.1 | 0.19/0.06/0 | −34.3 | 0 | 1 | first 4e1253ca | final |
+| 5 | — | 950 | −43.1 | 0.14/0.10/0 | −36.2 | 0 | 1 | first + retry_context | filtered hallucination |
+| 6 | — | 970 | −45.5 | 0.11/0.08/0 | −36.2 | 0 | 1 | first + retry_context | filtered hallucination |
+Hypothesis confirmed: both filler finals were longer than 2.5 s (filter cap) and 2400 ms (quiet-short), so neither
+rule applied. Open, not fixed: utt 3 (−54.8 dBFS, 20.5 dB below utt 1) passed because the session level needs 3 finals
+(`level=-`); it glued 3 junk words into the first question. Candidate follow-up: a level from the first final.
+
 ## Checks
+- Retest fix `73e7982`: `swift build` PASS; `swift test` 826 tests — 825 PASS, 1 FAIL `TurnRedecodeTests` wall-clock
+  (1.20 s vs < 1.0, load ≈ 7), PASS alone with `SpeechFilterTests` / `SoundTagFilterTests` (39/39). New test red before the fix (6 issues).
+- Full pipeline on `73e7982` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`):
+  **PASS** (EXIT=0) — 826 tests in 128 suites, filter-text 236/236, exam-followup 58/58, memory 8/8 0/2, materials 23/24,
+  secret-scan 0 findings, l10n 1008 keys 0 missing 0 format mismatches, `OK: dist/InterviewCopilot.app`. Desktop copy
+  (app not running) + `codesign --verify --deep --strict`: PASS.
+- Next retest checks: no thanks-for-watching / outro filler on screen (final or grey); watch for short quiet fillers in
+  the first 2 finals of a session (utt 3 class, `speech_gate … level=-`).
 - `swift test` after P-03/P-04: PASS (823 tests, 128 suites), `PromptBiasPartialTests` 12/12.
 - `swift build -c release --product copilot-eval` with `PromptPolicy.swift` + `stt-prompt`: PASS (built).
 - `copilot-eval stt-prompt --verbose` (run 1, tree of `e728ff3`): PASS — numbers above.
