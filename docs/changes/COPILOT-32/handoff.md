@@ -541,3 +541,46 @@ in the log. No push.
   `dist/` **identical**. (iCloud may later add FinderInfo to the Desktop copy — known.)
 - Live checks for the owner's next call: AC-11 (stuck «Жду продолжения» answered ~6 s later), pill verdicts and clean
   headings; recording settings «Сохранять аудио вопросов» + «Сохранять и отброшенный шум» on for the bench.
+
+## Live call audit after the data-loss fix (PID 14337, Desktop build `73c7e45`, 2026-12-08 21:31:39–21:35:06, numbers only)
+Owner's remark (paraphrased): recognition was almost all right, but answers often did not start by themselves — the
+owner had to press the answer key; three questions were judged wrong (two near the start, one later on a security topic).
+
+- **Question check: 11 verdicts, 0 fail-open, 0 timeouts, 0 `incomplete`, 0 `auto_after_wait`** (`openai/gpt-oss-20b`):
+  8 `question`, **3 `not_question`**. ms: 158, 220, 297, 344, 442, 499, 504, 527, 536, 544, 608 → p50 499, p90 544
+  (nearest rank). The `not_question` ones were the fastest (158 / 220 / 442 ms).
+- Turns: 15 `turn_end` = 11 automatic (2 of them glued continuations) + **4 forced by the owner**; 12 hint starts
+  (`first_token`); both glues rebuilt the hint (1 `turn_glued rebuild=replaced`).
+- Hint LLM: 2 × Groq rate limit on `openai/gpt-oss-120b` (TPM 8000); hints still came (`first_token` 0.5–1.9 s after
+  `turn_end`).
+- Noise: 23 `filtered` (17 `vad`, 6 `hallucination`), 23 discarded clips saved; 6 `vocal_trim`; 0 `mic_foreign`.
+- Recordings saved: 12 question turns + 23 discarded = 35 clips (all `call` channel), folder `question-audio`,
+  session prefix `2026-12-08T21-31-33`.
+
+### Every forced (manual) turn
+| # | Time | Before it | Check | Gap to the key press | Same speech as before? |
+|---|---|---|---|---|---|
+| T1 | 21:31:49.9 | first final, **2 words**, arrived 6.8 s after speech end (5.8 s from `speech_gate` to the first Groq STT call) | **none** — the detector never fired: `TurnDetector.minWords = 3` | 10.7 s after speech end, 3.9 s after the final | — |
+| T8 | 21:33:35.8 | T7, 6 words | `not_question` 220 ms | 5.5 s after the verdict | yes (same `speech_end_ms`, same words) |
+| T11 | 21:34:27.9 | T10, 9 words | `not_question` 442 ms | 4.7 s after the verdict | yes |
+| T13 | 21:34:56.6 | T12, 9 words | `not_question` 158 ms | 11.8 s after the verdict | yes |
+
+- **All 3 `not_question` verdicts were real questions** (the owner answered the same text with the key every time):
+  3/3 false `not_question`, 0 true ones in this call. P-07 auto-answer does not cover them — it is armed only on
+  `incomplete`.
+- No check was in flight and nothing timed out before any forced turn.
+- Mapping the owner's "three wrong" to turns by time: `not_question` at T7 (+1:51), T10 (+2:43), T12 (+3:05); the
+  first-minute miss is T1 (2-word turn, no check). The owner's "two near the start" cannot be told from the log without
+  text: the only manual turn in the first 1:50 is T1; the owner to confirm whether the security-topic question is T12.
+
+### Fix options (not implemented; owner decides)
+1. **Narrow `not_question` in the check prompt**: only junk, sound words, acknowledgements, small talk, ≤ 3 words without
+   a request; any longer addressed utterance is `question` or `incomplete`. Verify on the 3 saved turn clips (T7, T10,
+   T12) locally, without committing their text, plus the synthetic `evals/question-check` cases (no regressions).
+2. **Safety net**: a `not_question` of ≥ 5 words arms the same 6 s auto-answer as `incomplete` (`auto_after_wait`).
+   Alone it is slower than the owner (key presses at 4.7 / 5.5 / 11.8 s) — would have beaten 1 of 3.
+3. **Short turns**: let a 2-word final reach the check after the pause (the check decides) instead of `minWords = 3`
+   blocking it — covers T1.
+4. A different model (`gpt-oss-120b`) — not recommended now: the hint path already hits its TPM limit, and latency is
+   fine; the problem is the bias, not speed.
+- Recommendation: 1 + 3, with 2 as a fallback if 1 does not reach 3/3 on the saved clips.
