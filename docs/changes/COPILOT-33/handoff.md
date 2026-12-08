@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **P-02 baseline done (H-02 table ready); P-01b crash open — full `swift test` crashes on the branch, clean `main` passes**
+Status: **P-01 closed (crash root-caused and fixed in P-01c); P-02 baseline done; waiting for owner H-02**
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -77,21 +77,45 @@ Biggest candidates: R-04/R-05 (check overlapped with STT/LLM: up to ~0.5 s), R-0
 the spec lacks: start the check on the streaming partial before the cloud final (overlaps the ~0.4 s STT).
 AC-02/AC-12 Groq eval: NOT RUN (no `GROQ_API_KEY` in this session).
 
+## P-01c — crash root cause and fix (2026-12-08, strong tier)
+
+**Symptom.** Full `swift test` on the branch: `freed pointer was not the last allocation`, signal 6, at a «random»
+test; clean `main` passes; the earlier bisect pinned it on any change to `Turn`.
+
+**Evidence.**
+- All 10 crash reports (`~/Library/Logs/DiagnosticReports/swiftpm-testing-helper-2026-12-08-22*.ips`) have the same
+  faulting frame: `swift_task_dealloc` ← `closure #1 in QuestionGate.armAutoAnswer` — the resume right after
+  `await sleep(wait)`, freeing the callee context. The «random test» is only whatever ran when the timer task resumed.
+- Deterministic repro: `swift test --no-parallel --filter "QuestionGateTests/resetClearsPendingText"` (also
+  `fragmentThenContinuation…`, `failOpenAfterAFragment…`) crashes in ~1 s on the branch; the same three PASS on a clean
+  `main` worktree. These are the gate tests that use the **default** `sleep` and cancel an armed auto-answer;
+  `ManualSleeper` tests never crash.
+- Cause: `QuestionGate.init(…, sleep: … = { try? await Task.sleep(…) })` — an **async closure in a default argument**.
+  Swift emits the default-argument closure into every client object as a weak copy (`QuestionCheck.swift.o`,
+  `QuestionCheckTests.swift.o`, `HintTimingTests.swift.o`, `App.swift.o`), each with its own local partial functions
+  and async function pointer (`…fA2_ySdYaYbcfU_Tu`). The copies disagree on the async context size: **0x40** in
+  CopilotCore, **0x30** in the clients (read from the `Tu` records of each `.o`). In the branch's test binary the
+  linker paired CopilotCore's code (it touches context slot 0x30) with a 0x30-byte `Tu` → the caller allocates 16 bytes
+  too few, the closure writes past its task-allocator block, and the next `swift_task_dealloc` in the parent sees a
+  corrupted stack. `main` has the same 0x40/0x30 mismatch in its objects but did not crash — the `Turn` change only
+  shifted object/link layout; the bug was latent since P-07 (`8b2c440`). Exactly why `main`'s link survives was not
+  traced further.
+- First fix attempt (default `= QuestionGate.realSleep`, a named function) still crashed: the implicit `@MainActor`
+  thunk around it is again a closure in a default argument, again 0x40 vs 0x30.
+
+**Fix.** `sleep` is now `(@Sendable (TimeInterval) async -> Void)? = nil`; the real sleep closure is built in the
+init body (`sleep ?? { … }`), so it exists only in CopilotCore. Scan of every `Tu` defined in more than one `.o`
+(`scan.py` over `.build/arm64-apple-macosx/debug`): no mismatches left in the test binary (the only remaining pair is
+`_async_MainTu` of two separate executables, never linked together). No other async closure in a default argument in
+`Sources/`. `Turn` keeps the P-01b fields; tests unchanged.
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-01c | Root cause (ODR mismatch of an async default-argument closure) + fix in `QuestionGate.init` | see git log «P-01c» | repro tests 3/3 PASS (were 3/3 crash); `QuestionGateTests` + temporary 6 s keep-alive test PASS (20 tests; helper deleted, not committed); `swift test --no-parallel` **PASS 953 tests / 148 suites** EXIT=0; `swift test` (parallel) **PASS 953** EXIT=0, no flakes; `scripts/check-localization.sh` PASS (0 missing); evals / secret-scan / build-app NOT RUN | H-02 |
+
+P-01 (R-01, R-02; AC-01, AC-02) is **closed**: P-01a red tests, P-01b timing + report, P-01c crash fix.
+
 ## Next
-1. **Crash — bisect done 2026-12-08 (blocks P-01 close).** `swift test --no-parallel`, same `.build`, logs in the old
-   session scratchpad (gone after cleanup):
-   - `main` sources in the branch's build dir: **PASS 939** → not a stale build, the code triggers it.
-   - Branch minus app changes (`AnswerController`, `TurnController` = main): crash. Minus `HintTimingTests.swift`: crash.
-     Minus `QuestionCheck.swift` changes: crash.
-   - **Only `TurnDetector.swift` from the branch (3 optional fields on `Turn`), everything else = main: crash.**
-   - Boxing the 3 fields into one `final class TurnStamps` reference (Turn grows 8 bytes): still crash (2/2).
-   → Any change to `Turn`'s layout exposes a latent bug (Swift task-allocator corruption, `freed pointer was not the
-   last allocation`) somewhere `Turn` lives in an async frame; crash point is random, so the faulty code is not the
-   test that dies. Next: (a) keep `Turn` unchanged — carry stamps outside it (e.g. `HintTiming.Stamps` passed alongside
-   the turn: `TurnController.onTurn` → `QuestionGate.submit` → `AnswerController`), tests adapted; or (b) hunt the root
-   cause: run the crashing build under `swift test --no-parallel` with `MallocStackLogging`/`lldb` on the helper, look
-   for `async let`/`withTaskGroup` holding `Turn`, `withUnsafe…Continuation` resumed twice, or a non-`Sendable`
-   capture in `TurnController`/`QuestionGate`. (a) unblocks P-01; (b) is worth a note in the handoff as a latent bug.
-2. **H-02 (owner):** baseline table above. Recommended cuts: R-04/R-05 (overlap the 0.5 s check), R-07 (429 + retired
+1. **H-02 (owner):** baseline table above. Recommended cuts: R-04/R-05 (overlap the 0.5 s check), R-07 (429 + retired
    backup model check, 429 lines into the report), new candidate «check on the streaming partial before the cloud
    final»; drop R-06 (redecode happens once per call). All behind flags per AC-07. No push.

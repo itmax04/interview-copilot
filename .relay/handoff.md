@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 P-01 closed. Crash root cause: async closure in a default argument (`QuestionGate.init sleep:`) emitted per client module with mismatched async context size (0x40 vs 0x30) → task-allocator overrun; `Turn` change only moved link layout. Fix P-01c (default `nil`, closure built in init). `swift test` 953 PASS (parallel and `--no-parallel`), l10n PASS. Next: owner H-02 (baseline 2.6–2.9 s, `6d31b69`). No push.
+
 - Newest: COPILOT-33 crash bisected: adding any field to `Turn` (even one class reference) crashes full `swift test` (signal 6, task-allocator), main sources pass in the same build dir. Fix path: keep `Turn` unchanged, carry timing stamps alongside it (handoff «Next» 1). H-02 waits for the owner. No push.
 
 - Newest: COPILOT-33 P-02 baseline in handoff (speech end → first token p50 2.6–2.9 s: pause 1.0 + cloud STT ~0.4 + check 0.5 + LLM ~0.6; redecode only once per call → R-06 not worth it). H-02 is the owner's. P-01b crash: clean `main` passes 939 tests, branch crashes 3/3 → bisect P-01b (handoff «Next»). No push.
