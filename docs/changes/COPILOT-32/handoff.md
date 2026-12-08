@@ -475,3 +475,19 @@ in the log. No push.
   shorter than 1.5 s, 54 s of audio in 3.5 min. Options for the owner (no decision yet): measure a local-first gate
   (Parakeet 0 words + quiet + short → skip Groq) on the saved discarded clips and question audio before any change —
   P-05 showed zero margin on quiet uk questions, so a gate is adopted only with lost 0.
+
+## P-07 — auto-answer a stuck `incomplete` after 6 s (R-21, AC-11; owner decision 2026-12-08)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-07a | Failing tests in `QuestionGateTests` (`Tests/CopilotCoreTests/QuestionCheckTests.swift`) with an injected `ManualSleeper`: constant is 6 s; `incomplete` + silence → exactly one answer with the pending text (pill «Вопрос», pending cleared, second fire does nothing); continuation within the wait → one answer; `not_question` never arms; `reset()` cancels; manual turn cancels; turn right at the deadline → one answer | `92d87de` | `swift build --build-tests`: **FAIL** (compile: no `sleep:` init argument, `autoAnswerWait`, `PendingQuestionText.autoAnswerAfter`) — expected red | P-07b |
+| P-07b | `PendingQuestionText.autoAnswerAfter = 6`; `QuestionGate(sleep:)` (default `Task.sleep`), `autoAnswerWait` task armed on `incomplete`, guarded by `waitToken`; cancelled by every `submit` (auto, manual, forced), `reset()`; fires once: log `question_check turn=<id> verdict=auto_after_wait reason=- model=- ms=6000 pending_words=<n> clean_words=<n>`, `onStatus(.question)`, `deliver(…, clean: pending text)`. No App change: `onStatus`/`onAnswer` already route to the pill and `answerTurn`; manual turns already call `resetQuestionGate()`. Test sleeper latches the deadline (first run hung: `fire()` came before the wait task started sleeping) | `8b2c440` | `swift test --no-parallel --filter QuestionGateTests` **PASS 15/15** | P-07c |
+
+### Executor decisions (P-07)
+- A continuation of an **already answered** question that gets `incomplete` and then waits 6 s is answered like
+  fail-open: the turn stays a continuation with its glue heading (`cleanQuestion` nil), not retitled to the fragment.
+  All other cases: `cleanQuestion` = pending text, delivered as a new question.
+- The wait counts from the `incomplete` verdict, not from the end of speech; an interviewer still talking for more
+  than 6 s without a delivered turn gets the auto-answer, and the later turn glues onto it as a continuation (one
+  exchange, rebuilt hint) — the owner's rule «losing a question is worse».
+- Default sleeper uses `Task.sleep`; a cancelled wait returns early and the `waitToken` check drops it.

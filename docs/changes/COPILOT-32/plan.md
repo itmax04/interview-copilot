@@ -70,3 +70,8 @@ discarded-segment setting (R-12).
 6. **P-06 — Full checks, review, app, owner retest (AC-07, AC-08), standard.** `swift test && scripts/run-evals.sh &&
    scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`; independent review (relay-review);
    Desktop copy with `ditto --noextattr --noqtn` + `codesign --verify --deep --strict`; H-03 owner retest.
+7. **P-07 — Auto-answer a stuck `incomplete` after 6 s (R-21; AC-11), standard. Owner decision 2026-12-08 after
+   retest 3 (review #3).** Failing `QuestionGateTests` first (injected sleeper), then `QuestionGate` wait task +
+   `PendingQuestionText.autoAnswerAfter = 6`; no App change needed (`onStatus(.question)` + `onAnswer` as for a
+   question). Check: `swift build && swift test --no-parallel`; then the full checks of P-06, Desktop copy + codesign;
+   live check on the owner's next call.

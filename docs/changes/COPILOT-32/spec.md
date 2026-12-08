@@ -54,6 +54,14 @@ than an occasional junk line» decides every ambiguous case below.
 - **R-09 (Scope):** manual turns (answer key, `turn.forced`, `turn.manual`), the owner's voice question
   (`handleOwnerQuestion`), voice input, screenshots and chat bypass the check — the owner asked for an answer. Exam
   mode uses the same check; an exam ticket topic counts as `question`.
+- **R-21 (Auto-answer a stuck `incomplete`; owner decision 2026-12-08 after retest 3, review #3):** when the check
+  returns `incomplete` and no new interviewer turn reaches the gate for **6 s** (`PendingQuestionText.autoAnswerAfter`),
+  the pending text is answered automatically, fail-open: the pending text is the question (`cleanQuestion` = pending
+  text; a continuation of an already answered question keeps its glue heading, as in fail-open). The pill goes
+  «Жду продолжения» → «Вопрос» → answer. The wait is cancelled by any new turn submitted to the gate, a manual/forced
+  turn, Clear/pause/session change (`reset()`) and a `question` verdict; `not_question` never arms it. The same pending
+  text is never answered twice. Log: `question_check turn=<id> verdict=auto_after_wait reason=- model=- ms=6000
+  pending_words=<n> clean_words=<n>` (numbers only). The draft rule (R-06) is unchanged.
 
 ### Term bank (owner decision, 2026-12-08: «Да, добавить»)
 Numbered R-17…R-20 so that R-10…R-16 keep their numbers.
@@ -141,6 +149,11 @@ vocabulary.
   --strict` PASS.
 - **AC-08 (Owner retest):** the owner's live call — junk and fragments get «Не вопрос»/«Жду продолжения», real
   questions are answered under a clean heading, no own cough as a question in «Звонок» mode — owner's.
+- **AC-11 (Auto-answer after 6 s, R-21):** Swift Testing tests with an injected sleeper (no wall-clock wait) show:
+  `incomplete` + 6 s with no new turn → exactly one answer with the pending text; a continuation within 6 s cancels
+  it (one answer); `not_question` never auto-answers; `reset()` and a manual turn cancel it; a turn arriving right at
+  the deadline gives one answer. They fail before the change. Live: owner's next call (a lead-in left hanging is
+  answered about 6 s later; a continuation within 6 s still gives one answer).
 
 ## Out of scope
 Raising loudness thresholds or shortening VAD; buying or adding a cloud STT provider; a voiceprint for single
