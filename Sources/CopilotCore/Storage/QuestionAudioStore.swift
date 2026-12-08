@@ -81,6 +81,48 @@ public final class QuestionAudioStore: @unchecked Sendable {
         }
     }
 
+    /// COPILOT-32 R-12: sidecar отброшенного сегмента (шум, отброшенный конвейером, или мусорный итог) — только числа и
+    /// коды, без текста. `classifierLabels` — метки классификатора звуков, когда он есть (P-04), иначе отсутствует.
+    public struct DiscardedSidecar: Codable, Equatable, Sendable {
+        public var kind = "discarded"
+        public var reason: String
+        public var durationSeconds: Double
+        public var sampleRate: Int
+        public var dBFS: Double
+        public var sileroMax: Double?
+        public var classifierLabels: [String]?
+        public var channel: String
+        public init(reason: String, durationSeconds: Double, sampleRate: Int = 16_000, dBFS: Double,
+                    sileroMax: Double? = nil, classifierLabels: [String]? = nil, channel: String = "call") {
+            self.reason = reason; self.durationSeconds = durationSeconds; self.sampleRate = sampleRate; self.dBFS = dBFS
+            self.sileroMax = sileroMax; self.classifierLabels = classifierLabels; self.channel = channel
+        }
+    }
+
+    /// Имя отброшенного сегмента: `<начало сессии>-d<номер фразы>` — только числа.
+    public static func discardedBaseName(sessionStart: Date, utterance: Int) -> String {
+        "\(nameFormatter.string(from: sessionStart))-d\(utterance)"
+    }
+
+    /// Записывает WAV и sidecar отброшенного сегмента в ту же папку (тот же срок хранения и удаление).
+    @discardableResult
+    public func saveDiscarded(samples: [Float], utterance: Int, sessionStart: Date, sidecar: DiscardedSidecar) -> Int? {
+        lock.withLock {
+            do {
+                try ensureDirectory()
+                let base = Self.discardedBaseName(sessionStart: sessionStart, utterance: utterance)
+                let wav = Self.wav(from: samples, sampleRate: sidecar.sampleRate)
+                try write(wav, to: directory.appendingPathComponent(base + ".wav"))
+                let enc = JSONEncoder()
+                enc.outputFormatting = [.sortedKeys]
+                try write(try enc.encode(sidecar), to: directory.appendingPathComponent(base + ".json"))
+                return wav.count
+            } catch {
+                return nil
+            }
+        }
+    }
+
     /// Удаляет файлы старше `days` суток (по дате изменения). Возвращает число удалённых файлов.
     @discardableResult
     public func purge(olderThanDays days: Int) -> Int {

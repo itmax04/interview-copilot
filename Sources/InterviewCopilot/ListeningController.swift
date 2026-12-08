@@ -137,6 +137,22 @@ final class ListeningController {
             }
         }
     }
+    /// COPILOT-32 R-12: отброшенный сегмент (шум, мусорный итог) — в ту же папку, sidecar только с числами.
+    private func saveDiscardedAudio(_ item: DiscardedAudio) {
+        guard model.settings.saveDiscardedAudio, testSource == nil else { return }
+        let store = questionAudioStore, start = sessionStartedAt
+        let gate = speechGate
+        questionAudioQueue.async {
+            let silero = gate.map { Double($0.speechProbability(item.samples)) }
+            let side = QuestionAudioStore.DiscardedSidecar(reason: item.reason, durationSeconds: item.seconds,
+                                                           dBFS: Double(item.dBFS), sileroMax: silero)
+            if let bytes = store.saveDiscarded(samples: item.samples, utterance: item.utterance, sessionStart: start, sidecar: side) {
+                Log.metrics.notice("discarded_audio_saved reason=\(item.reason, privacy: .public) bytes=\(bytes) seconds=\(item.seconds, format: .fixed(precision: 1))")
+            } else {
+                Log.metrics.notice("discarded_audio_failed utt=\(item.utterance)")
+            }
+        }
+    }
     var onHistoryText: ((Int, [Int], String, String, String, Double) -> Void)?
 
     /// После хода: поставить проход Whisper по звуку вопроса (только история и память, не подсказка).
@@ -1195,6 +1211,9 @@ final class ListeningController {
             t.setQuestionAudioSink { [weak self] audio, turn, decodeMs, language in
                 Task { @MainActor in self?.saveQuestionAudio(audio, turn: turn, decodeMs: decodeMs, language: language) }
             }
+            t.setDiscardedAudioSink { [weak self] item in
+                Task { @MainActor in self?.saveDiscardedAudio(item) }
+            }
             transcriberBox.set(t)
             transcriber = t
             onTranscriberReplaced?()
@@ -1276,6 +1295,7 @@ final class ListeningController {
             partialText = nil
             if let reason = filterReason(text) {
                 // R-06: серой строкой; для хода и истории — как отброшенный шум.
+                if model.settings.saveDiscardedAudio { transcriber?.reportJunkFinal(utterance: u, reason: "lang") }
                 transcript.append(TranscriptLine(id: u, text: text, language: language, filtered: reason))
                 if transcript.count > 50 { transcript.removeFirst(transcript.count - 50) }
                 onChange?()

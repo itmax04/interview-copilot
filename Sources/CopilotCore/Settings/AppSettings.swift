@@ -164,6 +164,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Сохранять звук вопросов собеседника на этом Mac (COPILOT-17 R-09); по умолчанию выключено.
     public var saveQuestionAudio = false
     public var questionAudioRetentionDays = 14
+    /// COPILOT-32 R-12: сохранять и отброшенные сегменты (шум, мусорные итоги) рядом с аудио вопросов; по умолчанию выключено.
+    public var saveDiscardedAudio = false
     public static let questionAudioRetentionRange = 1...90
     /// Нейросетевая проверка речи Silero (COPILOT-05 R-02): шум без речи не становится репликой. Нужна модель.
     public var neuralSpeechGate = true
@@ -366,6 +368,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         preciseQuestion = v(.preciseQuestion, d.preciseQuestion)
         saveQuestionAudio = v(.saveQuestionAudio, d.saveQuestionAudio)
         questionAudioRetentionDays = v(.questionAudioRetentionDays, d.questionAudioRetentionDays)
+        saveDiscardedAudio = v(.saveDiscardedAudio, d.saveDiscardedAudio)
         neuralSpeechGate = v(.neuralSpeechGate, d.neuralSpeechGate)
         ownerVoiceOnly = v(.ownerVoiceOnly, d.ownerVoiceOnly)
         rehearsalWithInterviewer = v(.rehearsalWithInterviewer, d.rehearsalWithInterviewer)

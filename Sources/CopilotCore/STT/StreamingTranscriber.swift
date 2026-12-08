@@ -94,6 +94,24 @@ public final class StreamingTranscriber: @unchecked Sendable {
         lock.withLock { questionAudioSink = sink }
     }
 
+    /// COPILOT-32 R-12: звук сегментов, которые конвейер отбросил (`filtered reason=…`), и мусорных итогов — для стенда.
+    private var discardedAudioSink: (@Sendable (DiscardedAudio) -> Void)?
+    public func setDiscardedAudioSink(_ sink: (@Sendable (DiscardedAudio) -> Void)?) {
+        lock.withLock { discardedAudioSink = sink }
+    }
+
+    /// Мусорный итог, отброшенный после распознавания (например, фильтр языка): звук фразы — в `discardedAudioSink`.
+    public func reportJunkFinal(utterance u: Int, reason: String) {
+        guard let sink = lock.withLock({ discardedAudioSink }),
+              let audio = questionRanges.audio(for: [u], ring: buffer) else { return }
+        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio.samples))
+    }
+
+    private func reportDiscarded(_ u: Int, reason: String, audio: [Float]) {
+        guard !audio.isEmpty, let sink = lock.withLock({ discardedAudioSink }) else { return }
+        sink(DiscardedAudio(utterance: u, reason: reason, samples: audio))
+    }
+
     /// COPILOT-17 R-06: ожидание Whisper задаётся при старте сессии и не меняется посреди неё.
     public func setHintWaitsForWhisper(_ on: Bool, budget: Double? = nil) {
         lock.withLock { redecoderWaitsForWhisper = on; redecoderBudget = budget; redecoderStore = nil }
@@ -499,7 +517,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
                              ukMinusRu: uk.averageTokenProbability - ru.averageTokenProbability, transcription: winner)
     }
 
-    private func discard(_ u: Int, _ phraseEnd: UInt64) {
+    private func discard(_ u: Int, _ phraseEnd: UInt64, reason: String? = nil, audio: [Float] = []) {
+        if let reason { reportDiscarded(u, reason: reason, audio: audio) }
         questionRanges.drop(utterance: u)
         onEvent(.discarded(utterance: u, phraseEnd: phraseEnd))
     }
@@ -596,7 +615,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
         // COPILOT-05 R-02: нейросетевая проверка — шум без речи не распознаётся и не становится репликой.
         if let gate = lock.withLock({ speechGate }), !gate(audio, request.speechLevel.level) {
             Log.metrics.notice("filtered reason=vad utt=\(u) audio_ms=\(audio.count / 16)")
-            discard(u, phraseEnd)
+            discard(u, phraseEnd, reason: "vad", audio: audio)
             return
         }
         var lang = recognizer.nativeMultilingual && !request.languageWasExplicit ? nil : request.language
@@ -620,7 +639,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             // Выдумки Whisper на тишине и шуме («Дякую!», «Спасибо за просмотр») — как отброшенный шум (COPILOT-05).
             if HallucinationFilter.isLikely(result.text, audioSeconds: seconds, lowConfidence: result.isLowConfidence) {
                 Log.metrics.notice("filtered reason=hallucination utt=\(u) audio_ms=\(Int(seconds * 1000))")
-                discard(u, phraseEnd)
+                discard(u, phraseEnd, reason: "hallucination", audio: audio)
                 return
             }
             lock.withLock {
@@ -653,7 +672,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
                     Log.metrics.notice("filtered reason=no_speech utt=\(u) audio_ms=\(Int(seconds * 1000)) no_speech=\(result.noSpeechProbability, format: .fixed(precision: 2))")
                 }
                 // Без этого события определение хода ждало бы итог шума до следующей фразы (R-38).
-                discard(u, phraseEnd)
+                discard(u, phraseEnd, reason: result.text.isEmpty ? "empty" : "no_speech", audio: audio)
                 return
             }
             guard lock.withLock({ epoch == scheduledEpoch && !paused }) else { return }
@@ -666,6 +685,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
                     Log.metrics.notice("voice_speaker utt=\(u) owner=\(verdict.accepted) similarity=\(verdict.similarity, format: .fixed(precision: 2)) audio_ms=\(Int(seconds * 1000))")
                 } else if !verdict.accepted {
                     Log.metrics.notice("filtered reason=voice utt=\(u) similarity=\(verdict.similarity, format: .fixed(precision: 2)) audio_ms=\(Int(seconds * 1000))")
+                    reportDiscarded(u, reason: "voice", audio: audio)
                     questionRanges.drop(utterance: u)
                     onEvent(.foreignVoice(utterance: u, text: result.text, similarity: verdict.similarity, phraseEnd: phraseEnd))
                     return
