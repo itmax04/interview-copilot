@@ -13,7 +13,7 @@ commit only their own files (`git add <paths>`, never `-A`). Commit after every 
   window (R-03), manual turns bypassing the check (R-09); term bank as `terms.md` in the profile folder + a session
   field, 80 terms / 1200 chars sent to the check, Whisper prompt unchanged until measured in P-03 (R-17…R-20).
   Executor stops here.
-- **H-02 — before P-03 downloads:** the owner allows the first run of the open-noise download (ESC-50 clips from
+- **H-02 — before P-03 downloads — APPROVED by the owner 2026-12-08 («Разрешаю»):** the owner allows the first run of the open-noise download (ESC-50 clips from
   GitHub at a pinned commit, SHA256 checked) and says whether local recordings of discarded segments exist.
 - **H-03 — P-06:** the owner's live retest (AC-08).
 
