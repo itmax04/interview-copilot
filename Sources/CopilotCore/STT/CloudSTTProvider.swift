@@ -458,9 +458,18 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
     /// не больше, чем без prompt), а повтор неуверенной расшифровки — только с контекстом (предыдущий вопрос, предмет):
     /// смещение банка снято, а короткое продолжение «А друга?» не теряет предыдущий вопрос. nil — повтор без prompt.
     public static func lowConfidenceRetryPrompt(sent: String?) -> String? {
-        guard let sent = sent?.trimmingCharacters(in: .whitespacesAndNewlines), !sent.isEmpty,
-              let context = PromptBiasGuard.contextOnly(sent), context != sent else { return nil }
-        return context
+        PromptBiasGuard.contextOnly(sent)
+    }
+
+    /// Use a different model if removing bank vocabulary would leave the request identical.
+    static func confidenceRetry(sent: String?, model: String) -> (prompt: String?, model: String, kind: String)? {
+        let first = sent.map { clipPromptToWhisperBudget($0) } ?? ""
+        let context = lowConfidenceRetryPrompt(sent: first)
+        if (context ?? "") == first {
+            guard model == defaultModel else { return nil } // primary model just rate-limited
+            return (context, turboFallbackModel, "altmodel")
+        }
+        return (context, model, context == nil ? "noprompt" : "context")
     }
 
     public func transcribe(_ samples: [Float], language: String?, prompt: String?, reducedContext: Bool) throws -> Transcription {
@@ -522,23 +531,15 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                     health.reportSuccess(slotID)
                     var best = first
                     var retryKind = "none"
-                    // COPILOT-29 R-06: страховка только для неуверенных расшифровок (avg_logprob < −0.45 и т.п.) — один повтор
-                    // на том же ключе: без prompt (смещение от подсказки — главный источник галлюцинаций на бормотании), а если
-                    // prompt не было — на второй модели. Берётся вариант с лучшим avg_logprob. На уверенных клипах 0 мс.
-                    // Без prompt и уже на turbo после 429 повторять негде: основная модель только что ответила 429.
-                    let altAvailable = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                        || usedModel == Self.defaultModel
-                    if first.isLowConfidence, altAvailable {
-                        let hadPrompt = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                        let altModel = hadPrompt ? usedModel : (usedModel == Self.defaultModel ? Self.turboFallbackModel : Self.defaultModel)
-                        let retryPrompt = hadPrompt ? Self.lowConfidenceRetryPrompt(sent: sentPrompt) : sentPrompt
-                        retryKind = hadPrompt ? (retryPrompt == nil ? "noprompt" : "context") : "altmodel"
-                        Log.metrics.notice("\(Self.promptLogLine(call: "retry_\(retryKind)", prompt: retryPrompt), privacy: .public)")
+                    // Retry once without bank terms, or switch models when the prompt already contains only context.
+                    if first.isLowConfidence, let retry = Self.confidenceRetry(sent: sentPrompt, model: usedModel) {
+                        retryKind = retry.kind
+                        Log.metrics.notice("\(Self.promptLogLine(call: "retry_\(retryKind)", prompt: retry.prompt), privacy: .public)")
                         if case .success(let alt)? = callGroqSync(wav: wav, key: entry.key, language: language,
-                                                                   prompt: retryPrompt, model: altModel),
+                                                                   prompt: retry.prompt, model: retry.model),
                            !alt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, alt.score > first.score {
                             best = alt
-                            usedModel = altModel
+                            usedModel = retry.model
                             retryKind += "_won"
                         }
                         Log.metrics.notice("groq_whisper low_confidence avg_logprob=\(first.avgLogprob ?? 0, format: .fixed(precision: 2)) compression=\(first.maxCompressionRatio ?? 0, format: .fixed(precision: 2)) no_speech=\(first.maxNoSpeechProb ?? 0, format: .fixed(precision: 2)) retry=\(retryKind, privacy: .public)")

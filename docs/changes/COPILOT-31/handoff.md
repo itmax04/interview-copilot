@@ -2,6 +2,22 @@
 
 ID: COPILOT-31-handoff · Branch: `feat/copilot-31-prompt-bias-partials` (from COPILOT-30 `ac6e8b0`) · Status: **ready for the owner retest**
 
+## Review fixes on `feat/copilot-31-review-fixes`
+
+Base: `e1e79a5` (the merged COPILOT-31 implementation). The six findings came from reviewing COPILOT-31 against its original COPILOT-30 base, `ac6e8b0`.
+
+- Each queued final reads and updates the calibration of the source that supplied its audio. Changing source or starting a session replaces the tracker. Resuming the same source retains it.
+- Sound-only partials are suppressed at any duration. The final-result duration policy is preserved.
+- A low-confidence decode retains the entire previous question and subject, including continuation sentences. A context-only first request retries with that context on turbo. If already on turbo after a rate limit, the identical retry is skipped.
+- The prompt eval matches complete normalized words and terms. It counts intrusion candidates only when the sent prompt and source cards both contain them. Regression cases cover the ru-d03 substitution and the conjunction inserted when rendering a term list. Inflected forms that differ after WER normalization are distinct.
+
+Verification on the review-fix branch:
+
+- `swift test --skip-build --no-parallel`: 838 tests in 128 suites passed. An earlier parallel run on the final code exceeded the existing one-second TurnRedecodeTests wall-clock limit (1.077 s). The test passed in the full serial run.
+- `scripts/run-evals.sh`: all eight default suites passed. `copilot-eval stt-prompt`: 114 local decodes, zero bank intrusions for every policy. Bank achieved 8.3% WER and 44/54 term hits vs 10.7% and 40/54 without a prompt.
+- `scripts/secret-scan.sh`: zero findings. `scripts/check-localization.sh`: zero missing translations and format mismatches. `scripts/build-app.sh` and `codesign --verify --deep --strict dist/InterviewCopilot.app`: passed.
+- Independent review: one full-diff pass plus a focused concurrency pass. The eval now excludes formatter-only conjunctions; the reviewer confirmed closure. No outstanding findings. No live call or external Groq request in this verification. Ready for the owner's merge decision.
+
 ## Goal
 Spec R-01…R-06, AC-01…AC-05: the Whisper prompt cannot pull a confident decode toward unrelated bank words (decided by
 an eval), no grey partial for noise or sound tags, short quiet noise dropped before Groq.

@@ -168,9 +168,11 @@ Play the `stt-dense` audio (or `evals/audio/test-call`) through the app as a cal
 - Policies: `none` (no prompt), `bank` (production prompt: previous question + subject + card phrases), `context`
   (previous question + subject), `guarded` (bank, falls back to `none` when a bank-only word is not confirmed by it).
 - Output per policy: `stt-prompt: <policy> WER … bank_intrusions=… decoy_words=… term_hits=…/…`. A bank intrusion is a
-  decoded word whose stem is only in the bank part of the prompt and in neither the reference nor the context.
-- Rule (R-03): the production prompt may not add more bank intrusions than `none`. Run 1 (2026-12-08): none 10.7% / 0 /
+  distinct normalized word present in both the source cards and the bank part of the sent prompt, and absent from the reference and context. Term hits require the complete normalized reference term.
+- Rule (R-03): the production prompt may not add more bank intrusions than `none`. Original five-character-prefix scoring (2026-12-08): none 10.7% / 0 /
   46 of 54, bank 8.3% / 0 / 49, context 12.7% / 0 / 48, guarded 9.9% / 0 / 47 (guard retries on 24 of 38 decodes).
+
+With complete-word scoring on the same fixtures, all four policies yielded zero bank intrusions and zero decoy words. Term hits (out of 54) were 40 for `none`, 44 for `bank`, 40 for `context`, and 41 for `guarded`. WER was unchanged. The guard would retry 26 of 38 clips.
 
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —

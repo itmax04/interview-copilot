@@ -237,26 +237,31 @@ struct PerfectSTTClarityTests {
         #expect(GroqWhisperRecognizer.WhisperResult(text: "x", avgLogprob: -0.3, maxCompressionRatio: 2.6).isLowConfidence)
     }
 
-    @Test("AC-04: a low-confidence result triggers exactly one retry without the prompt; a confident one does not")
-    func lowConfidenceRetry() throws {
+    @Test("AC-04: retry once with context on turbo, or without bank terms on the primary model", arguments: [false, true])
+    func lowConfidenceRetry(contextOnly: Bool) throws {
         let store = InMemorySecretStore([.groq: "gsk_primary"])
         let audio = EnergyVADTests.tone(ms: 900, amplitude: 0.12)
 
+        let prompt = contextOnly ? "Попереднє питання: Перша стаття Конституції України." : "Ключові терміни: конституція."
         let calls = Calls()
         let lowThenGood = StubTransport { req in
             let body = String(decoding: req.httpBody ?? Data(), as: UTF8.self)
             calls.add(body)
-            if body.contains("name=\"prompt\"") {
+            if calls.all.count == 1 {
                 return Self.ok(req, #"{"text":"НРВ, НВ","segments":[{"start":0,"end":1,"avg_logprob":-0.9,"compression_ratio":1.0,"no_speech_prob":0.1}]}"#)
             }
             return Self.ok(req, #"{"text":"А друга стаття?","segments":[{"start":0,"end":1,"avg_logprob":-0.15,"compression_ratio":1.0,"no_speech_prob":0.01}]}"#)
         }
         let rec = GroqWhisperRecognizer(fallback: LocalStub(), secrets: store, transport: lowThenGood, health: CloudSTTHealth())
-        let res = try rec.transcribe(audio, language: "uk", prompt: "Попереднє питання: Перша стаття Конституції України.", reducedContext: false)
+        let res = try rec.transcribe(audio, language: "uk", prompt: prompt, reducedContext: false)
         #expect(res.text == "А друга стаття?")
         #expect(res.isCloud)
         #expect(calls.all.count == 2)
-        #expect(calls.all[1].contains("name=\"prompt\"") == false)
+        let retry = try #require(calls.all.last)
+        #expect(retry.contains("name=\"prompt\"") == contextOnly)
+        if contextOnly { #expect(retry.contains(prompt)) }
+        let model = contextOnly ? GroqWhisperRecognizer.turboFallbackModel : GroqWhisperRecognizer.defaultModel
+        #expect(retry.contains("name=\"model\"\r\n\r\n\(model)\r\n"))
 
         let confidentCalls = Calls()
         let confident = StubTransport { req in
