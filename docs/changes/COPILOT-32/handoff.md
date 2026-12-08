@@ -462,4 +462,6 @@ in the log. No push.
   «Жду продолжения» (review #3); owner to confirm.
 - Noise: 30 filtered (29 `hallucination` after Groq, 1 `nonverbal`), 30 discarded clips saved; 4 `vocal_trim`
   (breathing, cough+breathing, sneeze, snoring+laughter); 0 `mic_foreign`.
+- Owner context: the call was made in a café with loud background noise and voices — explains the 30 filtered
+  segments; none became a hint.
 - Not checked from the log (no text by design): whether clean headings and term corrections were right — owner's view.
