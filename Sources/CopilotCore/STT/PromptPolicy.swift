@@ -67,50 +67,52 @@ public enum PromptBiasGuard {
         return out
     }
 
-    /// Основа слова для сравнения словоформ: строчные буквы, первые 5 знаков; слова короче 5 букв не считаются.
-    public static func stem(_ word: String) -> String? {
-        let letters = String(word.lowercased().unicodeScalars.filter { CharacterSet.letters.contains($0) || $0 == "'" || $0 == "’" })
-        guard letters.count >= 5 else { return nil }
-        return String(letters.prefix(5))
-    }
-
-    public static func words(_ text: String) -> [String] {
-        text.split { !$0.isLetter && $0 != "'" && $0 != "’" && $0 != "-" }.map(String.init)
-    }
-
-    /// Основы слов банка в prompt: слова предложений без метки контекста, которых нет в предложениях контекста.
-    public static func bankOnlyStems(prompt: String) -> Set<String> {
-        var context = Set<String>()
-        var bank = Set<String>()
+    /// Context labels start fields; later sentences belong to that field until the next label.
+    private static func fields(of prompt: String) -> (context: [String], bank: [String]) {
+        var context = [String](), bank = [String]()
+        var inContext = false
         for sentence in sentences(of: prompt) {
-            if let label = contextLabels.first(where: { sentence.hasPrefix($0) }) {
-                words(String(sentence.dropFirst(label.count))).compactMap(stem).forEach { context.insert($0) }
+            if contextLabels.contains(where: sentence.hasPrefix) { inContext = true }
+            if let label = termsLabel(of: sentence) {
+                inContext = false
+                bank.append(String(sentence.dropFirst(label.count)))
+            } else if inContext {
+                context.append(sentence)
             } else {
-                let body = termsLabel(of: sentence).map { String(sentence.dropFirst($0.count)) } ?? sentence
-                words(body).compactMap(stem).forEach { bank.insert($0) }
+                bank.append(sentence)
             }
         }
-        return bank.subtracting(context)
+        return (context, bank)
     }
 
-    /// Слова расшифровки, основа которых есть только в банковой части prompt.
-    public static func suspects(decoded: String, prompt: String?) -> [String] {
-        guard let prompt, !prompt.isEmpty else { return [] }
-        let bank = bankOnlyStems(prompt: prompt)
-        guard !bank.isEmpty else { return [] }
-        return words(decoded).filter { stem($0).map(bank.contains) ?? false }
+    /// Compare complete normalized words so similar legal terms remain distinguishable.
+    public static func bankOnlyWords(prompt: String, cardQuestions: [String]) -> Set<String> {
+        let sections = fields(of: prompt)
+        let context = sections.context.flatMap { sentence in
+            let label = contextLabels.first(where: sentence.hasPrefix) ?? ""
+            return WordErrorRate.words(String(sentence.dropFirst(label.count)))
+        }
+        let inCards = Set(cardQuestions.flatMap(WordErrorRate.words))
+        return Set(sections.bank.flatMap(WordErrorRate.words)).intersection(inCards).subtracting(context)
+    }
+
+    /// Match a complete reference term, including multi-word terms, in the normalized transcript.
+    public static func containsTerm(_ term: String, in words: [String]) -> Bool {
+        let termWords = WordErrorRate.words(term)
+        guard !termWords.isEmpty, termWords.count <= words.count else { return false }
+        return (0...words.count - termWords.count).contains { words[$0...].starts(with: termWords) }
     }
 
     /// Только предложения контекста (предыдущий вопрос, предмет) — без банковой части; nil, если их нет.
     public static func contextOnly(_ prompt: String?) -> String? {
         guard let prompt else { return nil }
-        let kept = sentences(of: prompt).filter { s in contextLabels.contains { s.hasPrefix($0) } }
+        let kept = fields(of: prompt).context
         return kept.isEmpty ? nil : kept.joined(separator: " ")
     }
 
-    /// Расшифровка без prompt тоже содержит каждое подозрительное слово (та же основа) — слова действительно звучали.
+    /// Расшифровка без prompt тоже содержит каждое подозрительное слово — слова действительно звучали.
     public static func confirmed(_ suspects: [String], by alternative: String) -> Bool {
-        let alt = Set(words(alternative).compactMap(stem))
-        return suspects.allSatisfy { stem($0).map(alt.contains) ?? true }
+        let alt = Set(WordErrorRate.words(alternative))
+        return suspects.flatMap(WordErrorRate.words).allSatisfy(alt.contains)
     }
 }

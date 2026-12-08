@@ -487,7 +487,7 @@ case "stt-dense":
 case "stt-prompt":
     // Eval `stt-prompt` (COPILOT-31 R-02): the same synthetic question decoded by local whisper-large-v3 (the model family
     // of Groq `whisper-large-v3`) with no prompt, the bank prompt of COPILOT-29 and the context-only prompt (previous
-    // question + subject), clean and with white noise (SNR 6 dB). Bank intrusions = decoded words whose stem comes only
+    // question + subject), clean and with white noise (SNR 6 dB). Bank intrusions = decoded words found only
     // from the prompt's bank part and is in neither the reference nor the context. «guarded» = the bank decode, replaced
     // by the no-prompt decode when it holds a bank-only word the no-prompt decode does not confirm.
     // Usage: copilot-eval stt-prompt [model.bin] [--verbose]. Audio: scripts/make-prompt-fixtures.py.
@@ -515,7 +515,7 @@ case "stt-prompt":
             return s + u * noiseRMS * sqrtf(3)
         }
     }
-    func stems(_ text: String) -> Set<String> { Set(PromptBiasGuard.words(text).compactMap(PromptBiasGuard.stem)) }
+    func words(_ text: String) -> Set<String> { Set(WordErrorRate.words(text)) }
     let policies = ["none", "bank", "context", "guarded"]
     var errors = [String: Int](), intrusions = [String: Int](), termHits = [String: Int](), decoyHits = [String: Int]()
     var totalWords = 0, totalTerms = 0, guardRetries = 0, decodes = 0
@@ -525,7 +525,8 @@ case "stt-prompt":
             do { samples = try AudioFileReader.read16kMono(fixtures.appendingPathComponent("\(item.id).wav")) } catch { fail("\(item.id): \(error)", code: 1) }
             if condition == "noisy" { samples = noisy(samples) }
             let fillers = set.fillers[item.language] ?? []
-            let cards = (item.bank + fillers).enumerated().map { BankCard(id: "c\($0.offset)", questions: [$0.element], answer: "") }
+            let questions = item.bank + fillers
+            let cards = questions.enumerated().map { BankCard(id: "c\($0.offset)", questions: [$0.element], answer: "") }
             let prompts: [String: String?] = [
                 "none": nil,
                 "bank": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
@@ -541,22 +542,23 @@ case "stt-prompt":
                 } catch { fail("stt-prompt: \(error)", code: 1) }
             }
             let bankPrompt = prompts["bank"]! ?? ""
-            let suspects = PromptBiasGuard.suspects(decoded: text["bank"]!, prompt: bankPrompt)
+            let bankOnly = PromptBiasGuard.bankOnlyWords(prompt: bankPrompt, cardQuestions: questions)
+            let suspects = WordErrorRate.words(text["bank"]!).filter(bankOnly.contains)
             if !suspects.isEmpty { guardRetries += 1 }
             text["guarded"] = suspects.isEmpty || PromptBiasGuard.confirmed(suspects, by: text["none"]!) ? text["bank"]! : text["none"]!
-            let reference = stems(item.text), context = stems(item.previous + " " + item.subject)
-            let bankOnly = PromptBiasGuard.bankOnlyStems(prompt: bankPrompt)
-            let decoy = item.kind == "decoy" ? stems(item.bank.joined(separator: " ")).subtracting(reference).subtracting(context) : []
+            let reference = words(item.text), context = words(item.previous + " " + item.subject)
+            let decoy = item.kind == "decoy" ? words(item.bank.joined(separator: " ")).subtracting(reference).subtracting(context) : []
             totalWords += WordErrorRate.referenceWords(item.text)
             totalTerms += item.terms.count
             for policy in policies {
                 let hyp = text[policy]!
-                let hypStems = stems(hyp)
+                let tokens = WordErrorRate.words(hyp)
+                let hypWords = Set(tokens)
                 errors[policy, default: 0] += WordErrorRate.errors(reference: item.text, hypothesis: hyp)
-                let intruded = hypStems.subtracting(reference).subtracting(context).intersection(bankOnly)
+                let intruded = hypWords.subtracting(reference).subtracting(context).intersection(bankOnly)
                 intrusions[policy, default: 0] += intruded.count
-                decoyHits[policy, default: 0] += hypStems.intersection(decoy).count
-                termHits[policy, default: 0] += item.terms.filter { t in PromptBiasGuard.stem(t).map(hypStems.contains) ?? false }.count
+                decoyHits[policy, default: 0] += hypWords.intersection(decoy).count
+                termHits[policy, default: 0] += item.terms.filter { PromptBiasGuard.containsTerm($0, in: tokens) }.count
                 if verbose { print("\(condition) \(item.id) \(policy) errors=\(WordErrorRate.errors(reference: item.text, hypothesis: hyp)) intrusions=\(intruded.count) text=\(hyp)") }
             }
             if verbose { print("\(condition) \(item.id) prompt \(PromptFingerprint(bankPrompt).logFields) suspects=\(suspects.count)") }

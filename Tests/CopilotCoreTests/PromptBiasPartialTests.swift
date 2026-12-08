@@ -40,13 +40,38 @@ struct PromptBiasPartialTests {
         let full = "Попереднє питання: Що таке юридичний факт? Предмет: Цивільне право. Ключові терміни: емфітевзис, сервітут та суперфіцій."
         #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: full)
             == "Попереднє питання: Що таке юридичний факт? Предмет: Цивільне право.")
-        #expect(PromptBiasGuard.bankOnlyStems(prompt: GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: full) ?? "").isEmpty)
-        // Нет контекста — повтор без prompt, как раньше; prompt уже без банка — повторять его же незачем.
+        #expect(PromptBiasGuard.bankOnlyWords(prompt: GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: full) ?? "", cardQuestions: ["сервітут"]).isEmpty)
+        // Without any context a retry can omit the prompt.
         #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: "Ключові терміни: емфітевзис та сервітут.") == nil)
         #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: "Що таке сервітут? Що таке емфітевзис?") == nil)
-        #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: "Предыдущий вопрос: Что такое сервитут? Предмет: Право.") == nil)
+        let context = "Предыдущий вопрос: Что такое сервитут? Предмет: Право."
+        let retry = GroqWhisperRecognizer.confidenceRetry(sent: context, model: GroqWhisperRecognizer.defaultModel)
+        #expect(retry?.prompt == context)
+        #expect(retry?.model == GroqWhisperRecognizer.turboFallbackModel)
+        #expect(GroqWhisperRecognizer.confidenceRetry(sent: context, model: GroqWhisperRecognizer.turboFallbackModel) == nil)
         #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: nil) == nil)
         #expect(GroqWhisperRecognizer.lowConfidenceRetryPrompt(sent: "  ") == nil)
+    }
+
+    @Test func multiSentenceContextSurvivesRetry() {
+        let context = "Previous question: Define ownership. Explain servitudes? Subject: Law."
+        let prompt = context + " Key terms: restitution."
+        #expect(PromptBiasGuard.contextOnly(prompt) == context)
+        #expect(PromptBiasGuard.bankOnlyWords(prompt: prompt, cardQuestions: ["servitudes restitution"]) == ["restitution"])
+    }
+
+    @Test func listFormattingDoesNotIntroduceBankVocabulary() {
+        let prompt = "Key terms: restitution and servitude."
+        #expect(PromptBiasGuard.bankOnlyWords(prompt: prompt, cardQuestions: ["restitution", "servitude", "absent"])
+                == ["restitution", "servitude"])
+    }
+
+    @Test func similarLegalTermsAreDistinct() {
+        let prompt = "Предыдущий вопрос: Что такое необходимая оборона? Ключевые термины: крайняя необходимость."
+        #expect(PromptBiasGuard.bankOnlyWords(prompt: prompt, cardQuestions: ["крайняя необходимость"]).contains("необходимость"))
+        let decoded = WordErrorRate.words("крайняя необходимость")
+        #expect(!PromptBiasGuard.containsTerm("необходимая", in: decoded))
+        #expect(PromptBiasGuard.containsTerm("крайняя необходимость", in: decoded))
     }
 
     // MARK: R-05
@@ -75,6 +100,41 @@ struct PromptBiasPartialTests {
         #expect(!SpeechLevel.isQuietShort(durationMs: 1000, energyDB: -52, sessionSpeechDB: -33))   // 19 дБ
         #expect(!SpeechLevel.isQuietShort(durationMs: 2400, energyDB: -60, sessionSpeechDB: -33))   // длинная
         #expect(!SpeechLevel.isQuietShort(durationMs: 1000, energyDB: -60, sessionSpeechDB: nil))   // уровень неизвестен
+    }
+
+    @Test func calibrationSurvivesResumeOnSameSource() {
+        let (t, _, _, _) = make(text: "synthetic speech")
+        let config = StreamingTranscriber.Config().vad
+        t.setVADConfig(config, source: .microphone)
+        t.speechLevel.record(dBFS: -30, durationMs: 1200)
+        t.setPaused(true)
+        t.setVADConfig(config, source: .microphone)
+        t.setPaused(false)
+        #expect(t.speechLevel.level == -30)
+        t.resetSessionSpeechLevel()
+        #expect(t.speechLevel.level == nil)
+    }
+
+    @Test func sourceSwitchDuringFinalIsolatesCalibration() async {
+        let (t, buffer, _, sink) = make(text: "synthetic speech")
+        let config = StreamingTranscriber.Config().vad
+        t.setVADConfig(config, source: .microphone)
+        let oldLevel = t.speechLevel
+        // Switch after submission, before the final records its level.
+        t.setSpeechGate { [weak t] _ in
+            t?.setVADConfig(config, source: .allSystem)
+            return true
+        }
+        await speak(t, buffer)
+        #expect(await sink.waitFor(Self.hasFinal))
+        #expect(oldLevel.level != nil)
+        #expect(t.speechLevel.level == nil)
+    }
+
+    @Test func longSoundTagIsHiddenOnlyFromPartial() {
+        #expect(HallucinationFilter.isLikely("Кашель.", audioSeconds: 3, isPartial: true))
+        #expect(!HallucinationFilter.isLikely("Кашель.", audioSeconds: 3))
+        #expect(!HallucinationFilter.isLikely("Что означает кашель?", audioSeconds: 3, isPartial: true))
     }
 
     // MARK: R-06

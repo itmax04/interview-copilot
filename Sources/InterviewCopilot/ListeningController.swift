@@ -506,7 +506,7 @@ final class ListeningController {
     }()
 
     private func applyVADConfig() {
-        transcriber?.setVADConfig(source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD)
+        transcriber?.setVADConfig(source == .microphone ? Self.liveMicrophoneVAD : Self.liveCallVAD, source: source)
         updateVoiceGateActive()
     }
 
@@ -733,6 +733,7 @@ final class ListeningController {
 
     /// Начало сессии: расшифровка с чистого листа, захват по источнику из настроек.
     func startSession() {
+        transcriber?.resetSessionSpeechLevel()
         deliveryEpoch.advance()
         speakerRouter.reset()
         transcript = []
@@ -1170,6 +1171,7 @@ final class ListeningController {
                     self.handle(event)
                 }
             }
+            t.setVADConfig(config.vad, source: source)
             t.setLanguage(testSource == nil ? model.settings.language.whisperCode : nil)
             t.setPromptProvider(testSource == nil ? promptProvider : nil)
             installSpeechGate(on: t)
