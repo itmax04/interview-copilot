@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-32 retest 3 build ready (HEAD `4609d7f`, fix `99b2acb`): full checks PASS (921 tests, evals, secret-scan exit 0, l10n 0 missing, build OK, EXIT=0); Desktop copy replaced (app was not running), codesign + cmp PASS. Owner retest 3 pending (question-check pill, one hint per split question, clean heading); owner runs the gpt-oss-20b latency eval. Details: COPILOT-32 handoff «Retest 3 build». No push.
+
 - Newest: COPILOT-32 H-03 retest 1 audited (handoff «H-03 retest 1 audit»): owner passed; 9 turns answered, 13 noise segments filtered, 0 owner-mic leaks — but the question check never ran (Groq retired `llama-3.1-8b-instant`, all fail_open http). Fixed `99b2acb` (default `openai/gpt-oss-20b`, migration, status logged). Next: full checks on `99b2acb`, Desktop copy + codesign, owner retest 2 (pill verdicts live). No push.
 
 - Newest: COPILOT-32 P-06 ready for owner retest (H-03). Checks on `608081a`: `swift test --no-parallel` 919 PASS, evals PASS, secret-scan exit 0, l10n 0 missing, build OK (log `/private/tmp/claude-501/s/069842155377/scratchpad/pipeline-p06.txt`, EXIT=0). Signed app copied to `~/Desktop/InterviewCopilot.app` (app was not running; codesign PASS). Open owner questions: review #3 (auto-answer a stuck `incomplete` after ~6 s), profile keywords to Groq; owner actions AC-02 Groq eval, optional ffmpeg. Next: owner H-03 retest. No push.

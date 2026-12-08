@@ -440,3 +440,14 @@ Full checks on `99b2acb` (`swift test --no-parallel && scripts/run-evals.sh && s
 scripts/check-localization.sh && scripts/build-app.sh`), Desktop copy (app not running) + codesign, then owner retest 2:
 the pill must now show «Проверяю…» → «Вопрос»/«Не вопрос»/«Жду продолжения»; check `question_check` verdicts and `ms`
 in the log. No push.
+
+## Retest 3 build (HEAD `4609d7f`, fix `99b2acb`, 2026-12-08)
+- Checks on HEAD (`swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`, EXIT=0, log `/private/tmp/claude-501/s/969470432897/scratchpad/checks-retest3.txt`):
+  - `swift test --no-parallel`: 921 tests in 144 suites PASS (no flake this run; no rerun needed).
+  - evals: turn 36/42/21 cases PASS; bank PASS; filter-text 236/236; exam-followup 58/58; memory PASS; materials PASS.
+  - secret-scan: exit 0 (no output lines; part of the && chain).
+  - check-localization: 1017 keys, 1024 translations, 0 missing, 0 format mismatches.
+  - build-app: OK, `dist/InterviewCopilot.app`.
+- Desktop: app was not running (`pgrep -x InterviewCopilot` exit 1). Replaced `~/Desktop/InterviewCopilot.app` from `dist/` (ditto --noextattr --noqtn); `codesign --verify --deep --strict` exit 0; `cmp` of the executable against `dist/` identical.
+- Not verified here: gpt-oss-20b latency vs the 1.2 s budget (AC-02 NOT RUN); live question check (retest 3 by the owner).
+- Next: owner retest 3 (pill «Проверяю…» → verdict, one hint per split question, clean heading); owner runs `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b`. No push.
