@@ -1,10 +1,26 @@
 import Foundation
 
-/// Акустическая подготовка речи перед облачным распознаванием (COPILOT-28 R-01):
-/// 1) ФВЧ 80 Гц убирает низкочастотный гул стола/комнаты и DC-смещение, которые маскируют тихие согласные.
-/// 2) Перцентильная нормализация (95-й перцентиль активной речи → 0.56, не более +28 дБ) с гладким `tanh`-лимитером выше 0.75
-///    поднимает тихие согласные («з-», «п-», «ц-», безударные окончания), даже если в начале фразы был громкий вздох или взрывной пик.
+/// Акустическая подготовка речи перед облачным распознаванием (COPILOT-28 R-01, переписано в COPILOT-29 R-01).
+/// Whisper обучен на линейных лог-мел спектрограммах: любая посэмпловая нелинейность (бывший `tanh`-лимитер выше 0.75)
+/// срезает верхушки гласных и рождает нечётные гармоники 1.5–3.5 кГц в полосе согласных — модель «слышит» фантомные ф/т/х.
+/// Поэтому обработка строго линейна:
+/// 1) биквадратный ФВЧ Баттерворта 70 Гц (только инфразвуковой гул и DC-смещение);
+/// 2) линейная нормализация пика к `targetPeak = 0.88`, не более +24 дБ;
+/// 3) если в клипе одиночный взрывной щелчок/вздох (пик намного выше 95-го перцентиля пиков окон по 20 мс), — плавная
+///    оконная огибающая усиления (атака 5 мс с упреждением, релиз 80 мс): она линейно масштабирует амплитуду окна,
+///    не меняя форму волны, поэтому паразитных гармоник нет, а тихая речь вокруг щелчка всё равно поднимается.
 public enum SpeechClarityProcessor {
+    public static let targetPeak: Float = 0.88
+    /// +24 дБ.
+    public static let maxGain: Float = 15.848932
+    public static let highPassHz: Float = 70
+    public static let windowMs = 20
+    public static let attackMs: Float = 5
+    public static let releaseMs: Float = 80
+    /// Пик клипа выше `burstRatio × p95` пиков окон — одиночный щелчок: включается огибающая вместо одного усиления.
+    public static let burstRatio: Float = 2.0
+
+    /// Прежний ФВЧ первого порядка 80 Гц (оставлен для совместимости и сравнений).
     public static func highPass80Hz(_ samples: [Float], sampleRate: Float = 16_000) -> [Float] {
         guard !samples.isEmpty else { return [] }
         let rc: Float = 1.0 / (2.0 * .pi * 80.0)
@@ -23,43 +39,95 @@ public enum SpeechClarityProcessor {
         return out
     }
 
-    public static func enhance(_ samples: [Float], sampleRate: Float = 16_000) -> [Float] {
-        guard !samples.isEmpty, EnergyVAD.rmsDB(samples[...]) >= WhisperEngine.silenceDB else { return samples }
-        let filtered = highPass80Hz(samples, sampleRate: sampleRate)
-        let step = max(1, filtered.count / 4_096)
-        var active: [Float] = []
-        active.reserveCapacity(min(filtered.count, 4_096))
-        var peak: Float = 0
-        var idx = 0
-        while idx < filtered.count {
-            let a = abs(filtered[idx])
-            if a > peak { peak = a }
-            if a >= 0.0015 { active.append(a) }
-            idx += step
+    /// Биквадратный ФВЧ Баттерворта 2-го порядка (RBJ cookbook, Q = 1/√2). Линейный фильтр: гармоник не добавляет.
+    public static func highPassBiquad(_ samples: [Float], cutoff: Float = highPassHz, sampleRate: Float = 16_000) -> [Float] {
+        guard !samples.isEmpty else { return [] }
+        let w0 = 2 * Double.pi * Double(cutoff) / Double(max(1_000, sampleRate))
+        let cosW = cos(w0)
+        let alpha = sin(w0) / (2 * 0.7071067811865476)
+        let a0 = 1 + alpha
+        let b0 = (1 + cosW) / 2 / a0
+        let b1 = -(1 + cosW) / a0
+        let b2 = b0
+        let a1 = -2 * cosW / a0
+        let a2 = (1 - alpha) / a0
+        var out = [Float](repeating: 0, count: samples.count)
+        // Старт с первого отсчёта как с установившегося DC — без щелчка на входе.
+        var x1 = Double(samples[0]), x2 = Double(samples[0]), y1 = 0.0, y2 = 0.0
+        for i in 0..<samples.count {
+            let x0 = Double(samples[i])
+            let y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            out[i] = Float(y0)
+            x2 = x1; x1 = x0
+            y2 = y1; y1 = y0
         }
-        let ref: Float
-        if active.count >= 8 {
-            active.sort()
-            let p95Index = min(active.count - 1, Int(Double(active.count - 1) * 0.95))
-            ref = active[p95Index]
-        } else {
-            ref = peak
+        return out
+    }
+
+    /// Пики окон по `windowMs`.
+    static func windowPeaks(_ samples: [Float], window: Int) -> [Float] {
+        guard window > 0, !samples.isEmpty else { return [] }
+        var peaks: [Float] = []
+        peaks.reserveCapacity(samples.count / window + 1)
+        var i = 0
+        while i < samples.count {
+            let end = min(samples.count, i + window)
+            var p: Float = 0
+            for j in i..<end { p = max(p, abs(samples[j])) }
+            peaks.append(p)
+            i = end
         }
-        guard ref > 1e-5 else { return filtered }
-        let gain = min(25.1, max(1.0, 0.56 / ref))
-        let knee: Float = 0.75
-        let headroom: Float = 0.22
-        var out = [Float](repeating: 0, count: filtered.count)
-        for i in 0..<filtered.count {
-            let scaled = filtered[i] * gain
-            let a = abs(scaled)
-            if a <= knee {
-                out[i] = scaled
-            } else {
-                let compressed = knee + headroom * Float(tanh(Double((a - knee) / headroom)))
-                out[i] = scaled >= 0 ? compressed : -compressed
+        return peaks
+    }
+
+    /// Покадровое усиление для клипа: константа (чисто линейная нормализация) или огибающая вокруг одиночного щелчка.
+    /// Каждое значение ≤ того, что держит пик своего окна ≤ `targetPeak`, поэтому клиппинга нет.
+    public static func gainCurve(_ filtered: [Float], sampleRate: Float = 16_000) -> [Float] {
+        let n = filtered.count
+        guard n > 0 else { return [] }
+        let window = max(1, Int(sampleRate) * windowMs / 1000)
+        let peaks = windowPeaks(filtered, window: window)
+        let globalPeak = peaks.max() ?? 0
+        guard globalPeak > 1e-6 else { return [Float](repeating: 1, count: n) }
+        let active = peaks.filter { $0 >= 0.0015 }.sorted()
+        let ref: Float = active.count >= 8 ? active[min(active.count - 1, Int(Double(active.count - 1) * 0.95))] : globalPeak
+        if globalPeak <= burstRatio * ref || ref <= 1e-6 {
+            // Обычный клип: одно усиление на весь клип — форма волны не меняется вовсе.
+            let g = min(maxGain, targetPeak / globalPeak)
+            return [Float](repeating: g, count: n)
+        }
+        // Одиночный щелчок/вздох: целевое усиление окна — не выше базового (речь → 0.88) и не выше, чем держит пик окна.
+        let base = min(maxGain, targetPeak / ref)
+        var target = [Float](repeating: base, count: n)
+        for (k, p) in peaks.enumerated() where p > 0 {
+            let g = min(base, targetPeak / p)
+            if g < base {
+                let lo = k * window, hi = min(n, lo + window)
+                for i in lo..<hi { target[i] = g }
             }
         }
+        // Релиз (вперёд): усиление снижается мгновенно, восстанавливается с постоянной 80 мс.
+        let rel = Float(exp(-1.0 / (Double(releaseMs) / 1000 * Double(sampleRate))))
+        var g = target
+        for i in 1..<n where g[i] > g[i - 1] {
+            g[i] = min(target[i], g[i - 1] + (1 - rel) * (target[i] - g[i - 1]))
+        }
+        // Атака с упреждением (назад): к провалу усиление плавно опускается за ~5 мс ДО щелчка, без ступеньки.
+        let att = Float(exp(-1.0 / (Double(attackMs) / 1000 * Double(sampleRate))))
+        if n >= 2 {
+            for i in stride(from: n - 2, through: 0, by: -1) where g[i] > g[i + 1] {
+                g[i] = min(g[i], g[i + 1] + (1 - att) * (g[i] - g[i + 1]))
+            }
+        }
+        return g
+    }
+
+    public static func enhance(_ samples: [Float], sampleRate: Float = 16_000) -> [Float] {
+        guard !samples.isEmpty, EnergyVAD.rmsDB(samples[...]) >= WhisperEngine.silenceDB else { return samples }
+        let filtered = highPassBiquad(samples, cutoff: highPassHz, sampleRate: sampleRate)
+        let gains = gainCurve(filtered, sampleRate: sampleRate)
+        var out = [Float](repeating: 0, count: filtered.count)
+        for i in 0..<filtered.count { out[i] = filtered[i] * gains[i] }
         return out
     }
 }
@@ -193,13 +261,25 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
     public static let defaultModel = "whisper-large-v3"
     public static let turboFallbackModel = "whisper-large-v3-turbo"
     /// Groq `/audio/transcriptions` жёстко отклоняет `prompt > 224` Whisper BPE-токенов с HTTP 400.
-    /// В кириллице 1 символ = 2 байта UTF-8; лимит 430 байт UTF-8 математически гарантирует < 195 токенов Whisper и 0 ошибок 400.
-    public static let maxPromptUTF8Bytes = 430
+    /// В кириллице 1 символ = 2 байта UTF-8; лимит 420 байт UTF-8 гарантирует < 195 токенов Whisper и 0 ошибок 400 (COPILOT-29 R-05).
+    public static let maxPromptUTF8Bytes = 420
 
     public static func clipPromptToWhisperBudget(_ raw: String, maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         if trimmed.utf8.count <= maxUTF8Bytes { return trimmed }
+        // COPILOT-29 R-05: связный prompt режется по границе предложения, а не посреди перечня.
+        var sentenceCut = ""
+        var sentenceBytes = 0
+        for sentence in trimmed.split(separator: ".", omittingEmptySubsequences: true) {
+            let clean = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { continue }
+            let piece = (sentenceCut.isEmpty ? "" : " ") + clean + "."
+            if sentenceBytes + piece.utf8.count > maxUTF8Bytes { break }
+            sentenceCut += piece
+            sentenceBytes += piece.utf8.count
+        }
+        if sentenceBytes >= maxUTF8Bytes / 2 { return sentenceCut }
         var result = ""
         var usedBytes = 0
         let parts = trimmed.components(separatedBy: ", ")
@@ -232,6 +312,64 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             usedBytes += b
         }
         return chars
+    }
+
+    /// Ответ `/audio/transcriptions` с `response_format = verbose_json` (COPILOT-29 R-06): текст и метрики уверенности сегментов.
+    public struct WhisperResult: Sendable, Equatable {
+        public var text: String
+        /// Среднее `avg_logprob` сегментов, взвешенное длительностью; nil — сервер не вернул сегменты (обычный `json`).
+        public var avgLogprob: Double?
+        public var maxCompressionRatio: Double?
+        public var maxNoSpeechProb: Double?
+
+        public init(text: String, avgLogprob: Double? = nil, maxCompressionRatio: Double? = nil, maxNoSpeechProb: Double? = nil) {
+            self.text = text
+            self.avgLogprob = avgLogprob
+            self.maxCompressionRatio = maxCompressionRatio
+            self.maxNoSpeechProb = maxNoSpeechProb
+        }
+
+        /// Пороги «не уверен»: средний логарифм вероятности токена ниже −0.45, повторяющийся текст (сжатие > 2.4)
+        /// или сегмент, который модель сама считает тишиной (> 0.6) — обычные признаки галлюцинации на невнятной речи.
+        public static let lowLogprob = -0.45
+        public static let highCompression = 2.4
+        public static let highNoSpeech = 0.6
+
+        public var isLowConfidence: Bool {
+            if let lp = avgLogprob, lp < Self.lowLogprob { return true }
+            if let cr = maxCompressionRatio, cr > Self.highCompression { return true }
+            if let ns = maxNoSpeechProb, ns > Self.highNoSpeech { return true }
+            return false
+        }
+
+        /// Сравнение двух расшифровок одного звука: выше средний логарифм вероятности — лучше.
+        public var score: Double { avgLogprob ?? (isLowConfidence ? -1 : 0) }
+    }
+
+    /// Разбор ответа Groq: `verbose_json` (сегменты) или обычный `json` (`{"text": …}`).
+    public static func parseResponse(_ data: Data) -> WhisperResult? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let text = json["text"] as? String else { return nil }
+        var result = WhisperResult(text: text)
+        guard let segments = json["segments"] as? [[String: Any]], !segments.isEmpty else { return result }
+        var weighted = 0.0, totalWeight = 0.0
+        var maxCR: Double?, maxNS: Double?
+        func number(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+        for seg in segments {
+            if let lp = number(seg["avg_logprob"]) {
+                let start = number(seg["start"]) ?? 0
+                let end = number(seg["end"]) ?? start
+                let w = max(0.05, end - start)
+                weighted += lp * w
+                totalWeight += w
+            }
+            if let cr = number(seg["compression_ratio"]) { maxCR = max(maxCR ?? cr, cr) }
+            if let ns = number(seg["no_speech_prob"]) { maxNS = max(maxNS ?? ns, ns) }
+        }
+        result.avgLogprob = totalWeight > 0 ? weighted / totalWeight : nil
+        result.maxCompressionRatio = maxCR
+        result.maxNoSpeechProb = maxNS
+        return result
     }
 
     public var nativeMultilingual: Bool { fallback.nativeMultilingual }
@@ -305,6 +443,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             let started = Date()
             var outcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.defaultModel)
             var usedModel = Self.defaultModel
+            var sentPrompt = prompt
             if case .httpError(let status) = outcome, status == 429 || status == 503 {
                 // На Groq у whisper-large-v3 и whisper-large-v3-turbo раздельные модельные корзины RPM/ASH: пробуем turbo на том же ключе.
                 if let backupOutcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.turboFallbackModel) {
@@ -320,6 +459,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                    let retryNoPrompt = callGroqSync(wav: wav, key: entry.key, language: language, prompt: nil, model: usedModel) {
                     if case .success = retryNoPrompt {
                         outcome = retryNoPrompt
+                        sentPrompt = nil
                     } else {
                         Log.stt.notice("groq_whisper slot=\(entry.slot) http=400 persisted without prompt, aborting slot loop")
                         break
@@ -331,8 +471,27 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             }
             if let outcome {
                 switch outcome {
-                case .success(let rawText):
+                case .success(let first):
                     health.reportSuccess(slotID)
+                    var best = first
+                    var retryKind = "none"
+                    // COPILOT-29 R-06: страховка только для неуверенных расшифровок (avg_logprob < −0.45 и т.п.) — один повтор
+                    // на том же ключе: без prompt (смещение от подсказки — главный источник галлюцинаций на бормотании), а если
+                    // prompt не было — на второй модели. Берётся вариант с лучшим avg_logprob. На уверенных клипах 0 мс.
+                    if first.isLowConfidence {
+                        let hadPrompt = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                        let altModel = hadPrompt ? usedModel : (usedModel == Self.defaultModel ? Self.turboFallbackModel : Self.defaultModel)
+                        retryKind = hadPrompt ? "noprompt" : "altmodel"
+                        if case .success(let alt)? = callGroqSync(wav: wav, key: entry.key, language: language,
+                                                                   prompt: hadPrompt ? nil : sentPrompt, model: altModel),
+                           !alt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, alt.score > first.score {
+                            best = alt
+                            usedModel = altModel
+                            retryKind += "_won"
+                        }
+                        Log.metrics.notice("groq_whisper low_confidence avg_logprob=\(first.avgLogprob ?? 0, format: .fixed(precision: 2)) compression=\(first.maxCompressionRatio ?? 0, format: .fixed(precision: 2)) no_speech=\(first.maxNoSpeechProb ?? 0, format: .fixed(precision: 2)) retry=\(retryKind, privacy: .public)")
+                    }
+                    let rawText = best.text
                     let cleaned = WhisperEngine.clean(rawText)
                     let elapsedMs = Date().timeIntervalSince(started) * 1000
                     let resolvedLang = language ?? ParakeetEngine.language(of: cleaned)
@@ -362,7 +521,7 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
     }
 
     private enum CallOutcome: Sendable {
-        case success(String)
+        case success(WhisperResult)
         case httpError(Int)
         case networkError
     }
@@ -376,10 +535,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         Task.detached(priority: .userInitiated) {
             do {
                 let (data, http) = try await transport.data(for: request)
-                if (200..<300).contains(http.statusCode),
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let text = json["text"] as? String {
-                    box.value = .success(text)
+                if (200..<300).contains(http.statusCode), let parsed = GroqWhisperRecognizer.parseResponse(data) {
+                    box.value = .success(parsed)
                 } else {
                     box.value = .httpError(http.statusCode)
                 }
@@ -409,7 +566,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             body.append(contentsOf: "\(value)\r\n".utf8)
         }
         addField("model", model)
-        addField("response_format", "json")
+        // COPILOT-29 R-06: verbose_json — те же задержки, плюс avg_logprob / compression_ratio / no_speech_prob сегментов.
+        addField("response_format", "verbose_json")
         addField("temperature", "0")
         if let language, ["uk", "ru", "en"].contains(language.lowercased()) {
             addField("language", language.lowercased())
