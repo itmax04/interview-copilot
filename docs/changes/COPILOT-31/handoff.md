@@ -181,6 +181,17 @@ Owner verdict: live check passed — questions recognised without errors, answer
   (−57.2 dBFS) would both be dropped.
 
 ## Checks
+- Retest 3 fixes (`8602d10` interjections, `8337687` level from the first final): new tests red before each fix
+  (20 + 2 issues in `SoundTagFilterTests.hyphenatedInterjectionsAreDropped`; 5 issues in `PromptBiasPartialTests`), green
+  after; `swift build && swift test` PASS after each (829, then 830 tests in 128 suites).
+- Full pipeline on `8337687` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`,
+  `EXIT=0`): **PASS** — 830 tests in 128 suites, 0 failures (no wall-clock flake); turn/draft PASS, bank top1 94.9% top3
+  100% false 0/12, filter-text 236/236, exam-followup 58/58, memory 8/8 · 0/2, materials 23/24; secret-scan 0 findings;
+  l10n 1008 keys 0 missing 0 format mismatches; `OK: dist/InterviewCopilot.app`.
+- Desktop copy (app not running, `ditto --noextattr --noqtn`) + `codesign --verify --deep --strict`: **PASS** (exit 0).
+- Next retest 4 checks: no cough interjections (hyphenated or not) on screen, even on long clips; no junk words glued
+  to the first question (log: the 2nd clip of the session shows `speech_gate … level=<number>`, quiet fillers
+  `quiet=1 keep=0`). Not verified: live audio.
 - Full pipeline on `c902dc4` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`,
   output `scratchpad/pipeline2.txt`, `EXIT=0`): **PASS** — `swift test` 828 tests in 128 suites, 0 failures (no wall-clock
   flake this run); evals: turn/draft PASS (all sets), bank top1 94.9% top3 100% false 0/12 PASS, filter-text 236/236,
