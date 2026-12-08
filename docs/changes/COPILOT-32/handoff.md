@@ -426,6 +426,15 @@ Owner: «проверка пройдена… модель справилась 
 - Risk: gpt-oss-20b latency vs the 1.2 s budget is unmeasured (AC-02 NOT RUN); over budget → `reason=timeout`, still
   fail-open. Owner: `GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b`.
 
+## H-03 retest 2 audit (PID 31191, same old Desktop build `608081a`, 2026-12-08 18:46:34–18:49:26, numbers only)
+- Still the old build: 17/17 `question_check … fail_open reason=http` (47–202 ms, `llama-3.1-8b-instant`) — expected;
+  the fix `99b2acb` is not on the Desktop yet.
+- 9 turns, 17 `turn_end` (8 glued continuations: turns 1×2, 2, 3, 5, 7, 8, 9), 16 hint starts (`first_token`); the
+  glue of turn 2 started no new hint (turn 2 itself was answered — not a lost question). Fragmented questions
+  regenerating the hint is exactly what the `incomplete` verdict should absorb once the check runs.
+- Noise: 7 filtered (6 `hallucination`, 1 `vad`; labels breathing / cough+hiccup+sneeze), 7 discarded clips saved;
+  6 `vocal_trim` (breathing/snoring/cough/hiccup cut at edges); 0 `mic_foreign`.
+
 ### Next
 Full checks on `99b2acb` (`swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh &&
 scripts/check-localization.sh && scripts/build-app.sh`), Desktop copy (app not running) + codesign, then owner retest 2:
