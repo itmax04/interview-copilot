@@ -406,7 +406,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
                 utteranceLanguage = result.language
                 utteranceLanguageConfidence = 1
             }
-            guard partialAllowed(u, audio: audio, text: result.text) else { return }
+            guard partialAllowed(u, audio: audio, text: result.text),
+                  lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
             onEvent(.partial(utterance: u, text: result.text))
             return
         }
@@ -442,7 +443,9 @@ public final class StreamingTranscriber: @unchecked Sendable {
             result = r
         }
         guard lock.withLock({ u == utterance && utteranceStart != nil }), !result.text.isEmpty,
-              partialAllowed(u, audio: audio, text: result.text) else { return }
+              partialAllowed(u, audio: audio, text: result.text),
+              // Проверка речи может занять время: реплика могла закрыться, пока она шла (review N1).
+              lock.withLock({ u == utterance && utteranceStart != nil }) else { return }
         onEvent(.partial(utterance: u, text: result.text))
     }
 

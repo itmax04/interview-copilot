@@ -74,6 +74,15 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
   key is only readable from the signed app, and the eval should not spend the owner's quota).
 - The cloud pre-drop lives in the Silero gate closure (only it knows whether cloud STT is on); with the neural gate
   setting off there is no pre-drop.
+- Review (approve with fixes) — applied: **N1** both `.partial` emission sites in `StreamingTranscriber` re-check
+  `u == utterance && utteranceStart != nil` after `partialAllowed(...)` (the Silero check may take time; a stale partial
+  must not land after the final). **N5** `PromptBiasPartialTests` positive controls: the same audio with speech text
+  gives ≥ 1 partial on both paths; the same quiet utterance without recorded levels gives ≥ 1 partial.
+- Review — accepted without change: **N2** noise finals feeding the session median (bounded by the 9-final median;
+  a noise final is rare after the pre-drop). **N3** `terms` over-counts for a term containing «and/и/та» (log field
+  only, no behaviour). **N4** FNV-1a hash is not anonymity for guessable prompts (only numbers are logged; the hash
+  just lets the owner compare calls). **N6** no network-level test of the retry branch (`callGroqSync` has no
+  injection point; the pure helpers `lowConfidenceRetryPrompt` / `promptLogLine` are tested).
 
 ## Checks
 - `swift test` after P-03/P-04: PASS (823 tests, 128 suites), `PromptBiasPartialTests` 12/12.

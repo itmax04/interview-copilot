@@ -176,6 +176,14 @@ struct PromptBiasPartialTests {
         #expect(Self.partials(sink.events).isEmpty)
     }
 
+    @Test("R-04 control: the same audio with speech text does show partials (both paths)", arguments: [false, true])
+    func speechPartialIsShown(multilingual: Bool) async {
+        let (t, buffer, _, sink) = make(text: "Що таке юридичний факт", multilingual: multilingual)
+        await speak(t, buffer)
+        #expect(await sink.waitFor(Self.hasFinal))
+        #expect(!Self.partials(sink.events).isEmpty)
+    }
+
     @Test("R-04: no partial until the speech check passes; the final is unchanged")
     func partialWaitsForSpeechCheck() async {
         let (t, buffer, _, sink) = make(text: "Що таке юридичний факт")
@@ -199,8 +207,19 @@ struct PromptBiasPartialTests {
 
     @Test("R-04/R-05: a quiet-short utterance shows no partial once the session level is known")
     func quietShortPartialIsHidden() async {
-        let (t, buffer, _, sink) = make(text: "Що таке юридичний факт")
-        for _ in 0..<3 { t.speechLevel.record(dBFS: -12, durationMs: 3000) }   // громкая речь сессии
+        #expect(await Self.quietShortPartials(levelKnown: true).isEmpty)
+    }
+
+    @Test("R-04/R-05 control: the same quiet utterance shows partials while the session level is unknown")
+    func quietShortPartialShownWithoutLevel() async {
+        #expect(!(await Self.quietShortPartials(levelKnown: false)).isEmpty)
+    }
+
+    static func quietShortPartials(levelKnown: Bool) async -> [String] {
+        let suite = PromptBiasPartialTests()
+        let (t, buffer, _, sink) = suite.make(text: "Що таке юридичний факт")
+        if levelKnown { for _ in 0..<3 { t.speechLevel.record(dBFS: -12, durationMs: 3000) } }   // громкая речь сессии
+        let feed = suite.feed
         feed(t, buffer, EnergyVADTests.noise(ms: 300, amplitude: 0.001))
         feed(t, buffer, EnergyVADTests.tone(ms: 1200, amplitude: 0.02))       // ≈ −37 dBFS: на 25 дБ тише
         try? await Task.sleep(for: .milliseconds(60))
@@ -208,7 +227,7 @@ struct PromptBiasPartialTests {
         try? await Task.sleep(for: .milliseconds(60))
         feed(t, buffer, EnergyVADTests.noise(ms: 600, amplitude: 0.001))
         _ = await sink.waitFor(Self.hasFinal)
-        #expect(Self.partials(sink.events).isEmpty)
+        return Self.partials(sink.events)
     }
 
     @Test("R-05/R-06: finals feed the session level and the speech gate receives it")
