@@ -85,12 +85,21 @@ decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 
 
 ## Next (state at `8aac96b`)
 Done: P-03/P-04 (`5fe4b50`), docs (`8aac96b`: ARCHITECTURE paragraph + index row, AGENTS §10, evals/README `stt-prompt`).
-1. P-05 full pipeline on `5fe4b50`: was RUNNING when the session hit its context limit; output →
+1. P-05 full pipeline on `5fe4b50` (run 1): `swift test` and evals up to `materials` PASS when last seen, still RUNNING; output →
    `/private/tmp/claude-501/-Users-macbook-Developer-interview-copilot/bd99595c-e3be-4015-a6bc-c8d73e9c6d1f/scratchpad/pipeline1.txt`
    (last line `EXIT=<n>`). If absent or incomplete, rerun:
    `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`.
-2. Independent review (relay-review, standard → Sonnet medium, diff `25942b2..HEAD` minus docs): was RUNNING; its result
-   was not recorded — rerun it in the new session, fix findings, record the verdict here.
+2. Independent review DONE (relay-review, standard → Sonnet medium, fresh subagent, 5 tool calls, diff `25942b2..HEAD`):
+   **approve with fixes**, no important findings; Groq retry flow, thread safety, privacy and both partial emission sites
+   confirmed. Fixes to apply in the new session (then `swift build && swift test`, commit, rerun the full pipeline):
+   - N1 `StreamingTranscriber` partial sites: re-check `lock.withLock { u == utterance && utteranceStart != nil }` right
+     after `partialAllowed(...)` (the Silero check widens the window in which a stale partial lands after the final).
+   - N5 `PromptBiasPartialTests`: positive controls — same audio without recorded levels / with a speech text must give
+     ≥ 1 partial (both `multilingual` arguments), so the «no partial» tests cannot pass vacuously.
+   - Accepted without change (note in Executor decisions): N2 noise finals feeding the median (bounded, 9-final median),
+     N3 `terms` over-count for a term containing «and/и/та» (log field only), N4 FNV-1a hash is not anonymity for
+     guessable prompts (numbers only, accepted), N6 no network-level test of the retry branch (pure helpers tested;
+     `callGroqSync` has no injection point).
 3. Rebuild if code changed, Desktop copy:
    `rm -rf ~/Desktop/InterviewCopilot.app && ditto --noextattr --noqtn dist/InterviewCopilot.app ~/Desktop/InterviewCopilot.app && codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`.
 4. Short Russian report to the owner: what changed, eval numbers + policy (bank first, context-only retry), retest
