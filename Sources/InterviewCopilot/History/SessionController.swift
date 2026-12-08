@@ -7,9 +7,17 @@ import Observation
 @Observable
 final class SessionController {
     let store: SessionStore
+    /// Папки, которые «Удалить всё» очищает вместе с историей (COPILOT-17 R-10, COPILOT-19 R-02).
+    /// Тесты передают временные — иначе стирались настоящие записи владельца (COPILOT-32).
+    let questionAudio: QuestionAudioStore
+    let sttBakeoff: URL
 
-    init(store: SessionStore = SessionStore(directory: AppPaths.sessions)) {
+    init(store: SessionStore = SessionStore(directory: AppPaths.sessions),
+         questionAudio: QuestionAudioStore = QuestionAudioStore(),
+         sttBakeoff: URL = AppPaths.sttBakeoff) {
         self.store = store
+        self.questionAudio = questionAudio
+        self.sttBakeoff = sttBakeoff
     }
 
     func delete(_ id: String) throws {
@@ -19,8 +27,8 @@ final class SessionController {
 
     func deleteAll() throws {
         persist = false
-        QuestionAudioStore().deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
-        StoreDirectory.deleteAll(AppPaths.sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
+        questionAudio.deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
+        StoreDirectory.deleteAll(sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
         try store.deleteAll()
     }
     private(set) var current: SessionRecord?
