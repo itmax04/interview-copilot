@@ -362,6 +362,8 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             return false
         }
 
+        public var noSpeechForGuard: Float { 0 }
+
         /// Сравнение двух расшифровок одного звука: выше средний логарифм вероятности — лучше.
         public var score: Double { avgLogprob ?? (isLowConfidence ? -1 : 0) }
     }

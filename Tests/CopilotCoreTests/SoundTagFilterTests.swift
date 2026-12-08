@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+@testable import CopilotCore
+
+/// COPILOT-30 — нет расшифровок из шмыганья, кашля и «смеха» (AC-01, AC-02). Все тексты синтетические.
+@Suite("COPILOT-30 — sound-tag filter (AC-01, AC-02)")
+struct SoundTagFilterTests {
+    @Test("R-01: clean strips *…* and ♪…♪ annotations")
+    func cleanStripsAsteriskAndNoteAnnotations() {
+        #expect(WhisperEngine.clean("*Сміх*") == "")
+        #expect(WhisperEngine.clean("Яка друга стаття? *сміється*") == "Яка друга стаття?")
+        #expect(WhisperEngine.clean("♪ музика ♪ Добрий день") == "Добрий день")
+        // Обычный текст не трогается.
+        #expect(WhisperEngine.clean("Що таке 2*3?") == "Що таке 2*3?")
+    }
+
+    @Test("R-02: a short clip that is only a sound-event word or an interjection is dropped")
+    func soundEventOnlyClipsAreDropped() {
+        for text in ["Сміх", "Сміх.", "Смех!", "Laughter", "(laughs)", "*Сміх*", "Кашель", "Сміх. Сміх.",
+                     "Шшшш!", "Кхм", "Хм!", "Ху!", "Тсс", "Апчхи!", "Гм", "Ммм", "Music", "Оплески"] {
+            #expect(HallucinationFilter.isLikely(text, audioSeconds: 1.1), "\(text)")
+        }
+    }
+
+    @Test("R-02 / AC-02: real short questions and answers are kept")
+    func realShortSpeechIsKept() {
+        for text in ["Що таке сміх?", "А друга?", "Скільки років?", "Так", "Ага", "Хто?", "Ні", "Що?", "Хмара",
+                     "Шість", "Музика якого періоду?"] {
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 1.1), "\(text)")
+        }
+        // Длинный клип не считается выдумкой по одному слову.
+        #expect(!HallucinationFilter.isLikely("Сміх", audioSeconds: 3.0))
+    }
+
+    @Test("R-03: subtitle credits are dropped up to 6 s, questions about subtitles are kept")
+    func subtitleCreditsAreDropped() {
+        #expect(HallucinationFilter.isLikely("Субтитрувальниця А. Петренко", audioSeconds: 2.8))
+        #expect(HallucinationFilter.isLikely("Субтитры сделал DimaTorzok", audioSeconds: 3.0))
+        #expect(HallucinationFilter.isLikely("Субтитри створено спільнотою Amara.org", audioSeconds: 4.0))
+        #expect(HallucinationFilter.isLikely("Subtitles by the Amara.org community", audioSeconds: 2.0))
+        #expect(!HallucinationFilter.isLikely("Як увімкнути субтитри у відео?", audioSeconds: 2.0))
+        #expect(!HallucinationFilter.isLikely("Субтитрувальниця А. Петренко", audioSeconds: 7.0))
+    }
+
+    @Test("R-04: Groq no_speech_prob reaches the transcriber guard")
+    func cloudNoSpeechProbabilityIsReported() throws {
+        let json = #"{"text":"Сміх","segments":[{"start":0,"end":1.1,"avg_logprob":-0.85,"compression_ratio":0.5,"no_speech_prob":0.92}]}"#
+        let noisy = try #require(GroqWhisperRecognizer.parseResponse(Data(json.utf8)))
+        #expect(noisy.noSpeechForGuard >= 0.8)
+        let plain = try #require(GroqWhisperRecognizer.parseResponse(Data(#"{"text":"ok"}"#.utf8)))
+        #expect(plain.noSpeechForGuard == 0)
+    }
+
+    @Test("R-05: with cloud STT a ≥ 600 ms segment without any speech trace is dropped, quiet speech is kept")
+    func cloudKeepNeedsSpeechTrace() {
+        #expect(SileroSpeechGate.cloudKeepMinProbability == 0.10)
+        // Шмыганье ~1,1 с, громкое, Silero почти ноль — отбрасывается.
+        #expect(!SileroSpeechGate.accepts((max: 0.04, speechChunks: 0), durationMs: 1_100, energyDB: -42, cloudSTT: true))
+        // Тихая невнятная речь (COPILOT-29 AC-02) — остаётся.
+        #expect(SileroSpeechGate.accepts((max: 0.12, speechChunks: 0), durationMs: 1_600, energyDB: -50, cloudSTT: true))
+        #expect(SileroSpeechGate.accepts((max: 0.2, speechChunks: 0), durationMs: 780, energyDB: -47, cloudSTT: true))
+        // Локальное правило не меняется.
+        #expect(!SileroSpeechGate.accepts((max: 0.3, speechChunks: 0), durationMs: 1_700, energyDB: -50, cloudSTT: false))
+    }
+}

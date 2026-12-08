@@ -57,6 +57,7 @@ public final class SileroSpeechGate: @unchecked Sendable {
     /// 5 реальных фраз 0,78–1,78 с ушли в `filtered reason=vad`).
     public static let cloudKeepMinMs = 600
     public static let cloudKeepMinDB: Float = -60
+    public static let cloudKeepMinProbability: Float = 0
 
     public func isSpeech(_ samples: [Float]) -> Bool {
         Self.isSpeech(speechStats(samples))
