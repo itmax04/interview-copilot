@@ -447,6 +447,22 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         try fallback.revise(samples, language: language, prompt: prompt)
     }
 
+    /// COPILOT-31 R-01: строка лога `groq_prompt` — только числа отправленного prompt (после обрезки под бюджет Groq).
+    public static func promptLogLine(call: String, prompt: String?) -> String {
+        let trimmed = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sent = trimmed.isEmpty ? nil : clipPromptToWhisperBudget(trimmed)
+        return "groq_prompt call=\(call) " + PromptFingerprint(sent).logFields
+    }
+
+    /// COPILOT-31 R-03 (решение по eval `stt-prompt`): первый запрос — с банком (лучший WER и термины, вставок слов банка
+    /// не больше, чем без prompt), а повтор неуверенной расшифровки — только с контекстом (предыдущий вопрос, предмет):
+    /// смещение банка снято, а короткое продолжение «А друга?» не теряет предыдущий вопрос. nil — повтор без prompt.
+    public static func lowConfidenceRetryPrompt(sent: String?) -> String? {
+        guard let sent = sent?.trimmingCharacters(in: .whitespacesAndNewlines), !sent.isEmpty,
+              let context = PromptBiasGuard.contextOnly(sent), context != sent else { return nil }
+        return context
+    }
+
     public func transcribe(_ samples: [Float], language: String?, prompt: String?, reducedContext: Bool) throws -> Transcription {
         // Быстрые промежуточные partial-прогоны и тишина обрабатываются локально, экономя бесплатный лимит Groq.
         if reducedContext || !isCloudEnabled() || samples.count < 3_200 {
@@ -469,11 +485,13 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
         for entry in ordered {
             let slotID = "groq_stt#\(entry.slot)"
             let started = Date()
+            Log.metrics.notice("\(Self.promptLogLine(call: "first", prompt: prompt), privacy: .public)")
             var outcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.defaultModel)
             var usedModel = Self.defaultModel
             var sentPrompt = prompt
             if case .httpError(let status) = outcome, status == 429 || status == 503 {
                 // На Groq у whisper-large-v3 и whisper-large-v3-turbo раздельные модельные корзины RPM/ASH: пробуем turbo на том же ключе.
+                Log.metrics.notice("\(Self.promptLogLine(call: "turbo_429", prompt: prompt), privacy: .public)")
                 if let backupOutcome = callGroqSync(wav: wav, key: entry.key, language: language, prompt: prompt, model: Self.turboFallbackModel) {
                     if case .success = backupOutcome {
                         outcome = backupOutcome
@@ -483,8 +501,9 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
             } else if case .httpError(400) = outcome {
                 // HTTP 400 — валидация запроса (например, редкая токенизация prompt), а не квота ключа:
                 // мгновенно повторяем на том же ключе без prompt, не перебирая остальные ключи и не падая в 2.2-секундный локальный Whisper.
-                if let p = prompt?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty,
-                   let retryNoPrompt = callGroqSync(wav: wav, key: entry.key, language: language, prompt: nil, model: usedModel) {
+                let hadPrompt = !(prompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                if hadPrompt { Log.metrics.notice("\(Self.promptLogLine(call: "retry_400", prompt: nil), privacy: .public)") }
+                if hadPrompt, let retryNoPrompt = callGroqSync(wav: wav, key: entry.key, language: language, prompt: nil, model: usedModel) {
                     if case .success = retryNoPrompt {
                         outcome = retryNoPrompt
                         sentPrompt = nil
@@ -512,9 +531,11 @@ public final class GroqWhisperRecognizer: SpeechRecognizer, @unchecked Sendable 
                     if first.isLowConfidence, altAvailable {
                         let hadPrompt = !(sentPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
                         let altModel = hadPrompt ? usedModel : (usedModel == Self.defaultModel ? Self.turboFallbackModel : Self.defaultModel)
-                        retryKind = hadPrompt ? "noprompt" : "altmodel"
+                        let retryPrompt = hadPrompt ? Self.lowConfidenceRetryPrompt(sent: sentPrompt) : sentPrompt
+                        retryKind = hadPrompt ? (retryPrompt == nil ? "noprompt" : "context") : "altmodel"
+                        Log.metrics.notice("\(Self.promptLogLine(call: "retry_\(retryKind)", prompt: retryPrompt), privacy: .public)")
                         if case .success(let alt)? = callGroqSync(wav: wav, key: entry.key, language: language,
-                                                                   prompt: hadPrompt ? nil : sentPrompt, model: altModel),
+                                                                   prompt: retryPrompt, model: altModel),
                            !alt.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, alt.score > first.score {
                             best = alt
                             usedModel = altModel

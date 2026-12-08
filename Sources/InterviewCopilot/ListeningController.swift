@@ -511,9 +511,18 @@ final class ListeningController {
     }
 
     private func applySpeechGate() {
+        if let transcriber { installSpeechGate(on: transcriber) }
+    }
+
+    /// Silero для канала вопросов: итог — с уровнем речи сессии (COPILOT-31 R-06: тихий короткий шум не уходит в Groq),
+    /// серый partial — только после проверки «это речь» (R-04). Без Silero остаётся правило «тихий короткий» для partial.
+    private func installSpeechGate(on t: StreamingTranscriber) {
         let gate = model.settings.neuralSpeechGate && testSource == nil ? speechGate : nil
         let cloudSTT = cloudSTTActiveFlag
-        transcriber?.setSpeechGate(gate.map { g in { @Sendable samples in g.accepts(samples, cloudSTT: cloudSTT.value) } })
+        t.setSpeechGate(withLevel: gate.map { g in
+            { @Sendable samples, level in g.accepts(samples, cloudSTT: cloudSTT.value, sessionSpeechDB: level) }
+        })
+        t.setPartialSpeechCheck(gate.map { g in { @Sendable samples in g.isSpeech(samples) } })
     }
 
     private var transcriber: StreamingTranscriber?
@@ -1163,9 +1172,8 @@ final class ListeningController {
             }
             t.setLanguage(testSource == nil ? model.settings.language.whisperCode : nil)
             t.setPromptProvider(testSource == nil ? promptProvider : nil)
+            installSpeechGate(on: t)
             let gate = model.settings.neuralSpeechGate && testSource == nil ? speechGate : nil
-            let cloudSTT = cloudSTTActiveFlag
-            t.setSpeechGate(gate.map { g in { @Sendable samples in g.accepts(samples, cloudSTT: cloudSTT.value) } })
             let voiceGate = self.voiceGate
             t.setVoiceGate { samples in voiceGate.check(samples) }
             let enhancerBox = self.enhancerBox

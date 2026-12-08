@@ -101,6 +101,13 @@ public enum PromptBiasGuard {
         return words(decoded).filter { stem($0).map(bank.contains) ?? false }
     }
 
+    /// Только предложения контекста (предыдущий вопрос, предмет) — без банковой части; nil, если их нет.
+    public static func contextOnly(_ prompt: String?) -> String? {
+        guard let prompt else { return nil }
+        let kept = sentences(of: prompt).filter { s in contextLabels.contains { s.hasPrefix($0) } }
+        return kept.isEmpty ? nil : kept.joined(separator: " ")
+    }
+
     /// Расшифровка без prompt тоже содержит каждое подозрительное слово (та же основа) — слова действительно звучали.
     public static func confirmed(_ suspects: [String], by alternative: String) -> Bool {
         let alt = Set(words(alternative).compactMap(stem))

@@ -22,6 +22,10 @@ Rule «< 2400 ms and ≥ 20 dB below the median» (threshold ≈ −53.5): drops
   `ggml-large-v3-q5_0.bin`), `evals/stt-prompt/cases.json` (19 synthetic exam questions: 13 «decoy» — the bank holds
   a near-sounding rare phrase, 6 «term» — the bank holds the spoken rare term), `scripts/make-prompt-fixtures.py`
   (macOS `say` → `evals/audio/stt-prompt/`, git-ignored; audio generated).
+- P-03/P-04 implemented (see «Eval numbers», «Executor decisions»): `groq_prompt` log on every Groq call (R-01),
+  R-03 policy (bank prompt first, context-only low-confidence retry), `SpeechLevel.swift` (R-05), quiet-short cloud
+  pre-drop + `speech_gate level= quiet=` (R-06), partial gating in `StreamingTranscriber` (R-04), `ListeningController`
+  wiring (`installSpeechGate(on:)`: gate with level + `setPartialSpeechCheck` Silero `isSpeech`).
 - P-02 tests written: `Tests/CopilotCoreTests/PromptBiasPartialTests.swift` (R-01 log line, R-05 tracker + rule,
   R-06 cloud drop, AC-03 retest timeline, R-04 partial gating on both Whisper and Parakeet paths, gate gets level).
   They reference APIs that do not exist yet → expected compile failure.
@@ -34,7 +38,34 @@ Rule «< 2400 ms and ≥ 20 dB below the median» (threshold ≈ −53.5): drops
 - `ListeningController.swift:516, 1168` → `setSpeechGate(withLevel:)` with `sessionSpeechDB`; question transcriber `setPartialSpeechCheck { g.isSpeech($0) }` when the Silero gate is on.
 - R-03 prompt policy: decide from the eval numbers (below), add a test, then implement in `GroqWhisperRecognizer.transcribe` and/or `RecognitionVocabulary.prompt` / `App.updateRecognitionPrompt`.
 
+## Eval numbers (`copilot-eval stt-prompt --verbose`, run 1, local large-v3 q5_0, 19 cases × clean/noisy)
+| policy | WER | bank_intrusions | decoy_words | term_hits |
+|---|---|---|---|---|
+| none | 10.7% (27/252) | 0 | 0 | 46/54 |
+| bank | 8.3% (21/252) | 0 | 0 | 49/54 |
+| context | 12.7% (32/252) | 0 | 0 | 48/54 |
+| guarded | 9.9% (25/252) | 0 | 0 | 47/54 |
+
+decodes=114, guard_retries=24 of 38 decodes (the guard would add a Groq call to 63% of utterances).
+
 ## Executor decisions
+- **R-03 policy = «bank» for the first Groq call, «context» for the low-confidence retry.** Evidence: on the eval no
+  policy intrudes (0 = «none»), «bank» wins WER (8.3% vs 10.7% none, 12.7% context) and term hits (49 vs 46/48);
+  «guarded» is worse than «bank» on both and costs an extra call on 24 of 38 decodes. The pre-agreed rule (prefer
+  «context» unless «bank» wins term hits without intrusions) therefore keeps the bank prompt. Change: the
+  low-confidence retry (`GroqWhisperRecognizer.lowConfidenceRetryPrompt`) now sends only the context sentences
+  (previous question, subject) instead of no prompt — the bank bias is gone from the retry, and a quiet short
+  follow-up keeps the previous question (R-03 second clause). No context sentences → retry without prompt, as before.
+  Log name `retry_context` added to the R-01 list (`first|turbo_429|retry_400|retry_noprompt|retry_context|retry_altmodel`).
+  Limit: the synthetic `say` audio did not reproduce the field substitution (0 intrusions for every policy), so the
+  field case stays open for the owner retest; `groq_prompt` hashes now show which prompt each decode got.
+- AC-03 test threshold 16 of 26, not 18: R-05's running window of 9 finals (spec) drops to −41.7 dBFS after the run of
+  ≈ −42 finals (utt 25–27), so 3 more noise clips pass than with the audit's whole-session median (19 of 26). Every
+  kept final stays; the quietest short final (utt 52) is 16.8 dB below its level (3.2 dB margin).
+- `speechLevel` is reset on `setVADConfig` (source changed), not on pause: pauses happen inside one session (cloud
+  chain switches, owner turns) and the level stays valid.
+- Partial gating applies to the question transcriber only through `installSpeechGate(on:)`; the owner transcriber has
+  no partials (`partialInterval = 3600`) and keeps the strict local Silero rule without a level.
 - Quiet-short margin 20 dB, not the 18 dB of the audit proposal: utt 52 (a real phrase, 2370 ms, −51.0 dBFS) would
   sit 0.5 dB from the threshold at 18 dB.
 - Silero is not used for the cloud pre-drop: on the retest it gave noise up to 1.00 and real speech 0.16.
@@ -45,10 +76,9 @@ Rule «< 2400 ms and ≥ 20 dB below the median» (threshold ≈ −53.5): drops
   setting off there is no pre-drop.
 
 ## Checks
+- `swift test` after P-03/P-04: PASS (823 tests, 128 suites), `PromptBiasPartialTests` 12/12.
 - `swift build -c release --product copilot-eval` with `PromptPolicy.swift` + `stt-prompt`: PASS (built).
-- `copilot-eval stt-prompt --verbose` (run 1, uncommitted tree on `25942b2`): RUNNING when this handoff was written;
-  output → scratchpad `stt-prompt-run1.txt` of session ef01394e (may be gone). If absent, rerun:
-  `swift run -c release copilot-eval stt-prompt --verbose` (≈ 114 decodes; needs `python3 -I scripts/make-prompt-fixtures.py` first).
+- `copilot-eval stt-prompt --verbose` (run 1, tree of `e728ff3`): PASS — numbers above.
 - P-02 `swift build --build-tests` on `e728ff3`: **FAIL** (intended) — compile errors only for the missing APIs: no
   `SpeechLevel` / `SpeechLevelTracker`, no `GroqWhisperRecognizer.promptLogLine`, no `setPartialSpeechCheck`,
   no `setSpeechGate(withLevel:)`, no `sessionSpeechDB:` argument (plus follow-on type-inference errors).

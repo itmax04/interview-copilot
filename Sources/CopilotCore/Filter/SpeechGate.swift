@@ -66,15 +66,17 @@ public final class SileroSpeechGate: @unchecked Sendable {
     }
 
     /// Решение для канала с учётом облачного STT (`cloudSTT == true` — Groq / Deepgram / Speechmatics).
-    public func accepts(_ samples: [Float], cloudSTT: Bool) -> Bool {
+    public func accepts(_ samples: [Float], cloudSTT: Bool, sessionSpeechDB: Float? = nil) -> Bool {
         let durationMs = samples.count / 16
         let energy = samples.isEmpty ? -120 : EnergyVAD.rmsDB(samples[...])
         let probabilities = chunkProbabilities(samples)
         let stats = (max: probabilities.max() ?? 0, speechChunks: probabilities.filter { $0 >= threshold }.count)
         let mean = probabilities.isEmpty ? 0 : probabilities.reduce(0, +) / Float(probabilities.count)
-        let keep = Self.accepts(stats, durationMs: durationMs, energyDB: energy, cloudSTT: cloudSTT)
-        // COPILOT-30 R-06: только числа — чтобы по живому логу подбирать пороги.
-        Log.metrics.notice("speech_gate audio_ms=\(durationMs) db=\(energy, format: .fixed(precision: 1)) max=\(stats.max, format: .fixed(precision: 2)) mean=\(mean, format: .fixed(precision: 2)) chunks=\(stats.speechChunks) cloud=\(cloudSTT ? 1 : 0) keep=\(keep ? 1 : 0)")
+        let keep = Self.accepts(stats, durationMs: durationMs, energyDB: energy, cloudSTT: cloudSTT, sessionSpeechDB: sessionSpeechDB)
+        let quiet = SpeechLevel.isQuietShort(durationMs: durationMs, energyDB: energy, sessionSpeechDB: sessionSpeechDB)
+        let level = sessionSpeechDB.map { String(format: "%.1f", $0) } ?? "-"
+        // COPILOT-30 R-06 / COPILOT-31 R-06: только числа — чтобы по живому логу подбирать пороги.
+        Log.metrics.notice("speech_gate audio_ms=\(durationMs) db=\(energy, format: .fixed(precision: 1)) max=\(stats.max, format: .fixed(precision: 2)) mean=\(mean, format: .fixed(precision: 2)) chunks=\(stats.speechChunks) cloud=\(cloudSTT ? 1 : 0) level=\(level, privacy: .public) quiet=\(quiet ? 1 : 0) keep=\(keep ? 1 : 0)")
         return keep
     }
 
@@ -83,8 +85,11 @@ public final class SileroSpeechGate: @unchecked Sendable {
     }
 
     /// Чистое правило (тестируется без модели). Короткие ложные «Дякую!» на шуме дальше ловит `HallucinationFilter`.
-    public static func accepts(_ stats: (max: Float, speechChunks: Int), durationMs: Int, energyDB: Float, cloudSTT: Bool) -> Bool {
+    /// COPILOT-31 R-06: с облачным STT «тихий короткий» отрезок (`SpeechLevel.isQuietShort`) отбрасывается до Groq.
+    public static func accepts(_ stats: (max: Float, speechChunks: Int), durationMs: Int, energyDB: Float, cloudSTT: Bool,
+                               sessionSpeechDB: Float? = nil) -> Bool {
         guard cloudSTT else { return isSpeech(stats) }
+        if SpeechLevel.isQuietShort(durationMs: durationMs, energyDB: energyDB, sessionSpeechDB: sessionSpeechDB) { return false }
         if durationMs >= cloudKeepMinMs, energyDB >= cloudKeepMinDB, stats.max >= cloudKeepMinProbability { return true }
         return stats.max >= cloudRejectBelow
     }

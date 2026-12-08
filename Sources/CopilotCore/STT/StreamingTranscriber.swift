@@ -201,14 +201,48 @@ public final class StreamingTranscriber: @unchecked Sendable {
             vad = EnergyVAD(config: vadConfig)
             utteranceStart = nil
         }
+        // Другой источник звука — другой уровень речи (решение исполнителя COPILOT-31; пауза уровень не сбрасывает).
+        speechLevel.reset()
     }
 
     /// Проверка «в реплике есть речь» перед распознаванием итога (COPILOT-05 R-02); nil — без проверки.
     public func setSpeechGate(_ gate: (@Sendable ([Float]) -> Bool)?) {
+        guard let gate else { return setSpeechGate(withLevel: nil) }
+        setSpeechGate(withLevel: { @Sendable samples, _ in gate(samples) })
+    }
+
+    /// То же с уровнем речи сессии (COPILOT-31 R-06): второй аргумент — `speechLevel.level` (nil — ещё не известен).
+    public func setSpeechGate(withLevel gate: (@Sendable ([Float], Float?) -> Bool)?) {
         lock.withLock { speechGate = gate }
     }
 
-    private var speechGate: (@Sendable ([Float]) -> Bool)?
+    private var speechGate: (@Sendable ([Float], Float?) -> Bool)?
+
+    /// COPILOT-31 R-05: уровень речи этого канала — медиана dBFS последних выданных итогов.
+    public let speechLevel = SpeechLevelTracker()
+
+    /// COPILOT-31 R-04: проверка «это речь» для серого partial (Silero `isSpeech`); nil — только правило «тихий короткий».
+    public func setPartialSpeechCheck(_ check: (@Sendable ([Float]) -> Bool)?) {
+        lock.withLock { partialSpeechCheck = check }
+    }
+
+    private var partialSpeechCheck: (@Sendable ([Float]) -> Bool)?
+    /// Реплика, чей partial уже прошёл проверку речи: дальше её partial не проверяются.
+    private var partialPassedUtterance: Int?
+
+    /// COPILOT-31 R-04: показывать ли partial. Распознавание и определение языка уже прошли — подавляется только показ.
+    private func partialAllowed(_ u: Int, audio: [Float], text: String) -> Bool {
+        let seconds = Double(audio.count) / Double(buffer.sampleRate)
+        if HallucinationFilter.isLikely(text, audioSeconds: seconds) { return false }
+        let (passed, check) = lock.withLock { (partialPassedUtterance == u, partialSpeechCheck) }
+        if passed { return true }
+        let durationMs = Int(seconds * 1000)
+        let energy = audio.isEmpty ? -120 : EnergyVAD.rmsDB(audio[...])
+        if SpeechLevel.isQuietShort(durationMs: durationMs, energyDB: energy, sessionSpeechDB: speechLevel.level) { return false }
+        if let check, !check(audio) { return false }
+        lock.withLock { partialPassedUtterance = u }
+        return true
+    }
 
     /// Проверка голоса владельца (COPILOT-05 R-03): сходство с отпечатком и решение; nil — реплика не проверяется
     /// (короче 1 с или ошибка модели). Без проверки — nil.
@@ -372,6 +406,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
                 utteranceLanguage = result.language
                 utteranceLanguageConfidence = 1
             }
+            guard partialAllowed(u, audio: audio, text: result.text) else { return }
             onEvent(.partial(utterance: u, text: result.text))
             return
         }
@@ -406,7 +441,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
             guard let r = try? recognizer.transcribe(audio, language: lang, prompt: prompt(for: lang), reducedContext: true) else { return }
             result = r
         }
-        guard lock.withLock({ u == utterance && utteranceStart != nil }), !result.text.isEmpty else { return }
+        guard lock.withLock({ u == utterance && utteranceStart != nil }), !result.text.isEmpty,
+              partialAllowed(u, audio: audio, text: result.text) else { return }
         onEvent(.partial(utterance: u, text: result.text))
     }
 
@@ -545,7 +581,7 @@ public final class StreamingTranscriber: @unchecked Sendable {
             return
         }
         // COPILOT-05 R-02: нейросетевая проверка — шум без речи не распознаётся и не становится репликой.
-        if let gate = lock.withLock({ speechGate }), !gate(audio) {
+        if let gate = lock.withLock({ speechGate }), !gate(audio, speechLevel.level) {
             Log.metrics.notice("filtered reason=vad utt=\(u) audio_ms=\(audio.count / 16)")
             discard(u, phraseEnd)
             return
@@ -638,6 +674,8 @@ public final class StreamingTranscriber: @unchecked Sendable {
             if let speaker { questionRanges.setRoute(utterance: u, owner: speaker.owner) }
             if let speaker { onEvent(.speaker(utterance: u, owner: speaker.owner, similarity: speaker.similarity)) }
             onEvent(.final(utterance: u, text: result.text, language: result.language, phraseEnd: phraseEnd, emittedAt: emitted))
+            // COPILOT-31 R-05: уровень речи — по звуку, который видел детектор речи (после очистки).
+            speechLevel.record(dBFS: EnergyVAD.rmsDB(audio[...]), durationMs: Int(seconds * 1000))
         } catch {
             Log.stt.error("final transcription failed: \(String(describing: error), privacy: .public)")
             discard(u, phraseEnd)
