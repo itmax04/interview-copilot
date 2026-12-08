@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-32 P-04 committed (`59ef890` tests, `ebd4660` classifier, `713a5d4` wiring + `noise-bench --classifier`, handoff commit after). Rule: SoundAnalysis windows; all-nonverbal segment dropped (`filtered reason=nonverbal`), nonverbal cut only outside the voiced span (speech ≥ 0.3) — mid-question cuts lost a question under laughter on the first run. AC-06: noise finals 2/12 → 0/12, partials 2 → 1, cloud calls on noise 14 → 3, lost 0/26 → 0/26, damaged 1 → 1. `swift test --no-parallel` 908 PASS. Next: P-05 Parakeet agreement (standard). No push.
+
 - Newest: COPILOT-32 P-03 committed (`58a3f70` R-12 discarded-segment recording, `ad77b7b` noise bench + term-prompt policy, handoff commit after). Committed tree 893 tests PASS. AC-05 baseline (synthetic, 38 cases): noise→text final 2/12 (breathing), partial 2/12, glued 1/8, questions lost 0/26, damaged 1/26; local NOT RUN. AC-10: `terms` grew owner intrusions 0→1 and decoy words 0→1 in `stt-prompt` → owner terms stay out of the Whisper prompt. Next: P-04 classifier (standard). Classifier draft still uncommitted. No push.
 
 - Newest: COPILOT-32 P-02 committed (`0efa428`…`a16559a`, 880 tests PASS; live call NOT RUN). H-02 approved by the owner 2026-12-08: the ESC-50 download (6 clips, pinned commit, SHA256) in P-03 is allowed. Next: P-03 bench + term-prompt measurement (standard). Classifier draft still uncommitted. No push.

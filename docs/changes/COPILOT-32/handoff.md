@@ -227,3 +227,53 @@ P-04 — window-trimming classifier (R-14, R-15; AC-06), standard: compare again
 (`copilot-eval noise-bench`, target: breathing finals 2/12 → lower, lost 0/26 stays 0). Owner action: turn on
 «Сохранять и отброшенный шум (для настройки фильтра)» on the next calls, then `copilot-eval noise-bench --local
 ~/Library/Application\ Support/InterviewCopilot/question-audio` gives the local numbers. AC-02 live eval still the owner's. No push.
+
+## P-04 — window-trimming classifier (2026-12-08)
+
+| Step | Done | Commit | Checks | Next |
+|---|---|---|---|---|
+| P-04a | Tests: `VocalSoundTrimTests` (pure rule: labels, drop, edge cuts, cough inside / laughter under the question kept, `QuestionAudioRange.trim`) + `VocalSoundTranscriberTests` (injected classifier: all-nonverbal dropped before any decode with `reason=nonverbal` + labels; cough before a question cut from the final; off = no classifier call); draft `VocalNoiseReplayTests` kept (fixture-gated) | `59ef890` | written first; PASS after P-04c | P-04b |
+| P-04b | `VocalSoundClassifier.swift` reworked from the whole-segment draft: `VocalSound.windows` (SoundAnalysis `version1`, 0.5 s windows, 0.25 s hop, padded last window) + pure `VocalSound.trim(_:windows:)` | `ebd4660` | `swift build` PASS | P-04c |
+| P-04c | Wiring: `StreamingTranscriber` trims before the partial decode (all-nonverbal → no partial) and before the final (enhancer, Silero gate, cloud); `filtered reason=nonverbal … labels=` + discarded audio with `classifierLabels` (sidecar); `vocal_trim … removed_ms=` log; trimmed phrase stored in `QuestionAudioRange` so the turn redecode joins trimmed audio; `setVocalClassifier` for tests; `ListeningController` `config.filterVocalNoise = true`; `copilot-eval noise-bench --classifier off|on` | `713a5d4` | see Checks (P-04) | P-04d |
+
+### Rule (R-14) and why it is narrower than the spec text
+- Window label: `speech` if speech ≥ 0.5 and ≥ the strongest nonverbal class; `nonverbal` if a nonverbal class (cough, sneeze,
+  sniff, breathing, gasp, sigh, hiccup, snoring, laughter family) ≥ 0.4 and > speech; else `other`.
+- Drop the segment (`filtered reason=nonverbal`) when no window is `speech` and nonverbal windows ≥ other windows (or < 0.2 s
+  left after cutting).
+- Cut nonverbal windows only **outside the voiced span** (first … last window with speech ≥ 0.3); nothing inside it is
+  cut. First bench run cut nonverbal windows anywhere not covered by a speech window: laughter under
+  «Розкажіть про принцип змагальності сторін.» won windows whose speech score was 0.33–0.51, words were cut and the question
+  was **lost** (recall 0.20; lost 1/26). R-15 forbids that, so mid-question cuts are dropped — a cough inside a question
+  stays (as in the baseline). No loudness threshold was added or raised.
+- Partials use the same `VocalSound.trim` on every partial window (no per-utterance cache).
+
+### AC-06 — classifier on vs off (same build, synthetic, 38 cases, policy `current`)
+| | noise→text partial | noise→text final | glued | cloud calls on noise | lost | damaged | cloud total |
+|---|---|---|---|---|---|---|---|
+| off (AC-05 baseline, re-run) | 2/12 (2) | 2/12 (2) | 1/8 (1 word) | 14 | 0/26 | 1/26 | 40 |
+| on (R-14) | 1/12 (1) | **0/12** | 1/8 (1 word) | **3** | **0/26** | 1/26 | 29 |
+- Breathing finals («Звук виховування.» on both breathing clips) gone: both segments dropped as nonverbal before the cloud.
+- Cloud calls saved: 11 of 14 on noise (all 4 cough cases, all 4 breathing cases → 0; laughter 4 → 3 — three laughter
+  segments still reach Groq and are discarded there as before). Question cases: 26 cloud calls in both runs.
+- Left: one grey partial on `n-breathing-1-18631-A-23` (native level) — an early partial window labelled `other` before the
+  breathing majority built up; the same damaged case as the baseline (`m-uk-q3-…-under`, «змагайності», 1 word).
+- First (rejected) rule for the record: partial 1/12, final 1/12 (laughter −12 dB), cloud on noise 4, **lost 1/26**.
+- Local part: NOT RUN (no owner recordings yet).
+
+### Executor decisions (P-04)
+- The draft's speech-gate bypass (`vocalSound == .speech` → no session level, no quiet-short check) removed: it relaxed
+  existing gates, which R-14 does not ask for; the classifier only cuts or drops.
+- Windows without a voice inside the voiced span are kept (R-15 over noise removal).
+- Classifier runs on the call channel and the microphone channel alike (one `Config` in `ListeningController`).
+
+### Checks (P-04)
+- `swift build` PASS. `swift test --no-parallel` **PASS 908 tests / 141 suites**. Parallel `swift test`: 1–2 wall-clock
+  failures in untouched suites (`TurnRedecodeTests` budget 1.14 s > 1.0 s; `QuestionCheckerTests`), PASS alone — known load flakes.
+- `swift run -c release copilot-eval noise-bench --classifier on|off`: PASS (exit 0), numbers above.
+- `scripts/replay-vocal-noise.sh --replay-test`: NOT RUN (needs ffmpeg, not installed here).
+- Live call: NOT RUN (owner, H-03).
+
+### Next
+P-05 — Parakeet agreement (R-16), standard: candidate rule on the bench with `--classifier on`; adopt only with no loss of
+quiet ru/uk questions. No push.
