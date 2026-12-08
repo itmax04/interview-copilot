@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **intent approved; spec + plan next (H-01)**
+Status: **spec + plan drafted — waiting for H-01**
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -31,7 +31,17 @@ AC-02 eval alone, bank cards from the call review). Key constraints:
 - Branch name `feat/copilot-33-hint-latency`.
 - AC-02/AC-12 eval kept as a side item, not a separate task (it needs only the owner's key and one command).
 
+## Spec and plan (2026-12-08)
+- `spec.md`: current path read from code (turn_end → Whisper redecode, budget 2 s / 6 s precise → Groq check →
+  hint; redecode and check never overlap). R-01…R-03 measurement (`hint_timing` line, `copilot-eval latency`,
+  baseline on PIDs 14337/22089), R-04 parallel check on provisional text, R-05 early hint on `question`, R-06 redecode
+  skip (riskiest, bench-gated), R-07 429 → `groqBackup` without wait + short glue keeps the hint, R-08/R-09 quality
+  guard + AC-02/AC-12 eval; AC-01…AC-06.
+- `plan.md`: H-01 → P-01 timing + report → P-02 baseline → H-02 (owner picks cuts from numbers) → P-03 R-04/R-05 →
+  P-04 R-07 → P-05 R-06 (optional) → P-06 checks + review → H-03 owner call.
+- Defaults for H-01: target −400 ms median speech end → first token; re-check if > 2 words differ; short glue ≤ 2
+  words; no new UI.
+- Checks: documents only — NOT RUN.
+
 ## Next
-Spec + plan (standard tier): stage-timing log line and a report script (P-01, measure on the owner's saved logs /
-next call), then candidate cuts chosen from the numbers, then full checks and an owner call. Stop at H-01 for the
-owner's approval of spec + plan. No push.
+**H-01:** owner approves spec + plan (or changes the defaults). Then P-01a (failing tests, standard). No push.
