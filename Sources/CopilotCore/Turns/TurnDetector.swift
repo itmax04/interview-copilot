@@ -89,6 +89,9 @@ public struct TurnDetector: Sendable {
         public var pressMaxWaitMs: Double = 15000
         /// COPILOT-26 R-06: тишина после «?» до страховочного хода ручного режима (не зависит от `questionThresholdMs`).
         public var manualQuestionSilenceMs: Double = 2000
+        /// COPILOT-32 P-08: включена проверка вопроса (Groq) — реплика из 2 слов (не бэкченнел) тоже становится ходом
+        /// после паузы, и вопрос/не вопрос решает проверка, а не `minWords`. Одно слово по-прежнему не ход.
+        public var shortTurnsToCheck = false
 
         public init(thresholdMs: Double = 1000) {
             self.thresholdMs = thresholdMs
@@ -295,6 +298,12 @@ public struct TurnDetector: Sendable {
         let text = pendingText
         let words = Self.wordCount(text)
         if words >= config.minWords {
+            guard t - end >= waitMs(for: text) else { return nil }
+            return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true)
+        }
+        // COPILOT-32 P-08: 2 слова при включённой проверке вопроса — решает проверка (живой звонок: вопрос из 2 слов
+        // не дошёл до неё). Бэкченнел («добре, дякую») и одно слово — не ход.
+        if config.shortTurnsToCheck, words == 2, !Self.isBackchannel(text) {
             guard t - end >= waitMs(for: text) else { return nil }
             return fire(text: text, speechEnd: end, at: t, forced: false, fromPending: true)
         }

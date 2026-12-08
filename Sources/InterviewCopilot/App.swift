@@ -700,6 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         questionGate.checker = questionChecker()
+        turns.setShortTurnsToCheck(questionGate.checker != nil)
         Task { @MainActor [weak self] in await self?.questionGate.submit(turn) }
     }
 
@@ -849,6 +850,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.endGlue()
         // COPILOT-27 R-07: отбрасываем пустой бэкченнел («добре, дякую», «ага») и поддерживаем короткие уточнения с первого же хода.
         turns.setAllowShortFollowUps(c.type == .exam || c.type == .interview)
+        turns.setShortTurnsToCheck(questionChecker() != nil)   // COPILOT-32 P-08: 2 слова решает проверка
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)

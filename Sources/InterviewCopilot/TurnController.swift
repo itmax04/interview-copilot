@@ -120,6 +120,11 @@ final class TurnController {
         detector.config.allowShortFollowUps = allow
     }
 
+    /// COPILOT-32 P-08: проверка вопроса включена — реплики из 2 слов доходят до неё.
+    func setShortTurnsToCheck(_ on: Bool) {
+        detector.config.shortTurnsToCheck = on
+    }
+
     func start() {
         guard timer == nil else { return }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in

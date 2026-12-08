@@ -39,3 +39,12 @@
 {"id":"small-uk-2","language":"uk","kind":"smalltalk","text":"Так, мене чути? Чудово.","expect":"not_answer"}
 {"id":"small-ru-2","language":"ru","kind":"monologue","text":"У нас команда из восьми человек, мы делаем мобильный банк, релизы раз в две недели.","expect":"not_answer"}
 {"id":"small-en-1","language":"en","kind":"smalltalk","text":"Okay, great, thanks.","expect":"not_answer"}
+{"id":"polite-ru-1","language":"ru","kind":"polite","text":"Хотелось бы услышать про ваш опыт работы с базами данных","expect":"question"}
+{"id":"polite-ru-2","language":"ru","kind":"polite","text":"Давайте теперь немного поговорим о том как вы тестируете код","expect":"question"}
+{"id":"polite-ru-3","language":"ru","kind":"polite","text":"Было бы интересно узнать как у вас устроен процесс код ревью","expect":"question"}
+{"id":"polite-ru-4","language":"ru","kind":"polite","text":"Ну и по безопасности тоже пару слов как вы храните токены в приложении","expect":"question"}
+{"id":"polite-uk-1","language":"uk","kind":"polite","text":"Розкажіть будь ласка трохи про ваш останній проєкт","expect":"question"}
+{"id":"polite-uk-2","language":"uk","kind":"polite","text":"Мені цікаво почути як ви працюєте з асинхронним кодом","expect":"question"}
+{"id":"polite-uk-3","language":"uk","kind":"polite","text":"Добре тоді наступне питання поясніть різницю між класом і структурою","expect":"question"}
+{"id":"polite-en-1","language":"en","kind":"polite","text":"I would like to hear how you approach debugging a memory leak","expect":"question"}
+{"id":"polite-en-2","language":"en","kind":"polite","text":"So walk me through your experience with continuous integration","expect":"question"}

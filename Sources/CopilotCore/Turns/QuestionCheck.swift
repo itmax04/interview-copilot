@@ -105,10 +105,16 @@ public enum QuestionCheck {
     or ticket title (e.g. "Бюджетна система України") counts as a question. "clean" is the question as one sentence \
     (or a few), merged from the pending phrases and the new text, without filler words, sound words, ASR junk and \
     repeated lead-ins; in the language of the original; terms kept as heard (no translation, no new facts, no answer).
+    A polite request or a statement that asks the candidate to speak ("Хотелось бы услышать про ваш опыт с ...", \
+    "Розкажіть трохи про себе", "I'd like to hear how you ...") is a "question" even with no question mark: \
+    ASR often drops it.
     - "incomplete": a lead-in or a fragment that is likely to be continued ("Расскажите про...", "А якщо..."). \
     A fragment about a topic from the term list is "incomplete", not "not_question". "clean" is "".
-    - "not_question": junk, coughs, sound words, small talk, acknowledgements ("ага", "добре, дякую"), \
-    the speaker's own monologue without any request. "clean" is "".
+    - "not_question": ONLY junk, coughs, sound words, ASR artifacts, acknowledgements ("ага", "добре, дякую"), \
+    greetings and small talk about the call itself ("мене чути?"), or 3 words or fewer without a request. "clean" is "".
+    An utterance of more than 3 words addressed to the candidate (it mentions "you"/"вы"/"ви", the candidate's \
+    experience, a topic, a task, or asks to tell, explain, describe or compare) is never "not_question": \
+    it is "question", or "incomplete" if it is cut off.
     Remember: missing a real question is worse than answering junk: when in doubt between "question" and anything else, \
     answer "question".
     If a word in the text sounds like a term from the term list and fits the context, write the term from the list \
@@ -357,6 +363,10 @@ public final class QuestionGate {
 
     static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
 
+    /// P-08 (owner decision 2026-12-08): `not_question` на стольких словах хода и больше тоже ждёт 6 с и отвечается
+    /// сам, как `incomplete` — в живом звонке 3 из 3 таких вердиктов были настоящими вопросами из 6–9 слов.
+    public static let notQuestionAutoAnswerMinWords = 5
+
     public var pendingText: String { pending.text(at: now()) }
 
     /// Clear, пауза, новая сессия (сдвиг `generation`): ожидающий текст и незавершённая проверка забываются.
@@ -415,7 +425,10 @@ public final class QuestionGate {
                 pending.append(newText, at: now())
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
-                if r.verdict == .incomplete { armAutoAnswer(turn, answeredContext: answeredContext) }
+                // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 6 s safety net.
+                if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords {
+                    armAutoAnswer(turn, answeredContext: answeredContext)
+                }
             }
         }
     }
