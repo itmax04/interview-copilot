@@ -25,6 +25,10 @@ public struct Turn: Sendable, Equatable {
     public var glueGapMs: Double
     /// COPILOT-26: ход ручного режима — по нажатию «Ответить» или по страховке «?» (без склейки, без черновиков).
     public var manual = false
+    /// COPILOT-32 R-02: чистый текст вопроса после проверки; nil — проверки не было (ручной ход, fail-open).
+    public var cleanQuestion: String?
+    /// Текст вопроса для ответа, заголовка, поиска по базе и памяти: чистый, если есть, иначе распознанный.
+    public var question: String { cleanQuestion ?? text }
 
     public init(id: Int, text: String, speechEndedAt: Double, firedAt: Double, forced: Bool,
                 utterances: [Int] = [], provisionalText: String? = nil,

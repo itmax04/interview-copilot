@@ -1,0 +1,416 @@
+import Foundation
+
+/// Проверка вопроса перед ответом — COPILOT-32 R-01…R-09, R-19 (как «Checking → Question detected» у ParakeetAI).
+/// Автоматический ход собеседника сначала проверяет маленькая быстрая модель Groq: вопрос (и его чистый текст),
+/// начало фразы, которое продолжится, или не вопрос. Любой сбой — «fail-open»: ход отвечается как раньше (R-04),
+/// потому что потерянный вопрос хуже лишней строки.
+
+public enum QuestionVerdict: String, Sendable, Equatable {
+    case question
+    case incomplete
+    case notQuestion = "not_question"
+}
+
+public struct QuestionCheckResult: Sendable, Equatable {
+    public var verdict: QuestionVerdict
+    /// Чистый текст вопроса (только для `question`).
+    public var clean: String
+
+    public init(verdict: QuestionVerdict, clean: String) {
+        self.verdict = verdict
+        self.clean = clean
+    }
+}
+
+public enum QuestionCheckFailure: String, Sendable, Equatable {
+    case timeout
+    case rateLimited = "rate_limited"
+    case http
+    case parse
+    case noKey = "no_key"
+}
+
+public struct QuestionCheckOutcome: Sendable, Equatable {
+    public enum Result: Sendable, Equatable {
+        case verdict(QuestionCheckResult)
+        case failOpen(QuestionCheckFailure)
+    }
+    public var result: Result
+    public var model: String
+    public var ms: Int
+
+    public init(result: Result, model: String, ms: Int) {
+        self.result = result
+        self.model = model
+        self.ms = ms
+    }
+}
+
+/// Вход проверки (R-01, R-19).
+public struct QuestionCheckInput: Sendable, Equatable {
+    /// Текст с последнего отвеченного вопроса (R-03).
+    public var pending: String
+    /// Новый текст хода (у склеенного продолжения — только новая часть).
+    public var turnText: String
+    /// Отвеченный вопрос, к которому приклеено продолжение — только как контекст.
+    public var answeredContext: String?
+    public var subject: String
+    /// Единый список терминов: владельца первыми (R-18); в запрос уходит не больше `QuestionCheck.cappedTerms`.
+    public var terms: [String]
+
+    public init(pending: String, turnText: String, answeredContext: String?, subject: String, terms: [String]) {
+        self.pending = pending
+        self.turnText = turnText
+        self.answeredContext = answeredContext
+        self.subject = subject
+        self.terms = terms
+    }
+}
+
+/// Предмет и термины сессии на момент проверки.
+public struct QuestionCheckContext: Sendable, Equatable {
+    public var subject: String
+    public var terms: [String]
+
+    public init(subject: String, terms: [String]) {
+        self.subject = subject
+        self.terms = terms
+    }
+}
+
+/// Состояние плашки над подсказкой (R-07); nil — плашки нет.
+public enum QuestionCheckStatus: Sendable, Equatable {
+    case checking
+    case question
+    case incomplete
+    case notQuestion
+}
+
+public enum QuestionCheck {
+    /// R-06: проверка добавляет к ходу не больше 1,2 с.
+    public static let budget: TimeInterval = 1.2
+    public static let maxTokens = 200
+    /// gpt-oss тратит часть вывода на рассуждение даже при `reasoning_effort: low`.
+    public static let maxTokensReasoning = 512
+    /// R-19: не больше 80 терминов и 1200 символов.
+    public static let maxTerms = 80
+    public static let maxTermChars = 1200
+
+    public static let systemPrompt = """
+    You check live speech-to-text transcripts of a job interview or an exam call before an assistant answers them. \
+    The text is what the OTHER person (the interviewer or examiner) said; it may contain ASR errors, filler words, \
+    coughs and sound words, repeated lead-ins and fragments.
+    Return ONLY a JSON object: {"verdict": "question" | "incomplete" | "not_question", "clean": "<text>"}.
+    - "question": the speaker asks something or gives a task, a topic or an exam ticket to talk about. A bare topic \
+    or ticket title (e.g. "Бюджетна система України") counts as a question. "clean" is the question as one sentence \
+    (or a few), merged from the pending phrases and the new text, without filler words, sound words, ASR junk and \
+    repeated lead-ins; in the language of the original; terms kept as heard (no translation, no new facts, no answer).
+    - "incomplete": a lead-in or a fragment that is likely to be continued ("Расскажите про...", "А якщо..."). \
+    A fragment about a topic from the term list is "incomplete", not "not_question". "clean" is "".
+    - "not_question": junk, coughs, sound words, small talk, acknowledgements ("ага", "добре, дякую"), \
+    the speaker's own monologue without any request. "clean" is "".
+    Remember: missing a real question is worse than answering junk: when in doubt between "question" and anything else, \
+    answer "question".
+    If a word in the text sounds like a term from the term list and fits the context, write the term from the list \
+    in "clean" (e.g. "свадочинство" -> "судочинство"), but never insert a term that was not said.
+    The "answered question" is context only: if the new text continues it, "clean" is the whole merged question.
+    """
+
+    /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).
+    public static func cappedTerms(_ terms: [String]) -> [String] {
+        var out: [String] = []
+        var chars = 0
+        for term in terms {
+            let t = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { continue }
+            let added = t.count + (out.isEmpty ? 0 : 2)
+            if out.count >= maxTerms || chars + added > maxTermChars { break }
+            out.append(t)
+            chars += added
+        }
+        return out
+    }
+
+    public static func userMessage(_ input: QuestionCheckInput) -> String {
+        var lines: [String] = []
+        let subject = input.subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !subject.isEmpty { lines.append("Subject: \(subject)") }
+        let terms = cappedTerms(input.terms)
+        if !terms.isEmpty { lines.append("Term list: \(terms.joined(separator: ", "))") }
+        if let answered = input.answeredContext?.trimmingCharacters(in: .whitespacesAndNewlines), !answered.isEmpty {
+            lines.append("Answered question (context only): \(answered)")
+        }
+        let pending = input.pending.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !pending.isEmpty { lines.append("Pending phrases (not answered yet): \(pending)") }
+        lines.append("New text: \(input.turnText.trimmingCharacters(in: .whitespacesAndNewlines))")
+        return lines.joined(separator: "\n")
+    }
+
+    static func usesReasoning(_ model: String) -> Bool { model.contains("gpt-oss") }
+
+    public static func body(model: String, input: QuestionCheckInput) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": model,
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": userMessage(input)],
+            ],
+            "temperature": 0.0,
+            "response_format": ["type": "json_object"],
+            "stream": false,
+        ]
+        if usesReasoning(model) {
+            body["reasoning_effort"] = "low"
+            body["include_reasoning"] = false
+            body["max_tokens"] = maxTokensReasoning
+        } else {
+            body["max_tokens"] = maxTokens
+        }
+        return body
+    }
+
+    /// Разбор ответа модели. nil — не разобрать (fail-open `parse`); пустой `clean` у вопроса — тоже nil (R-04).
+    public static func parse(_ content: String) -> QuestionCheckResult? {
+        guard let open = content.firstIndex(of: "{"), let close = content.lastIndex(of: "}"), open < close,
+              let object = try? JSONSerialization.jsonObject(with: Data(content[open...close].utf8)) as? [String: Any],
+              let raw = object["verdict"] as? String,
+              let verdict = QuestionVerdict(rawValue: raw.trimmingCharacters(in: .whitespaces).lowercased())
+        else { return nil }
+        let clean = (object["clean"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if verdict == .question, clean.isEmpty { return nil }
+        return QuestionCheckResult(verdict: verdict, clean: verdict == .question ? clean : "")
+    }
+
+    /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —
+    /// чистый или сырой текст этого же хода.
+    public static func draftAdoptable(draftText: String, turn: Turn) -> Bool {
+        draftText == turn.text || (turn.cleanQuestion.map { $0 == draftText } ?? false)
+    }
+}
+
+/// Проверка как зависимость: настоящая — `QuestionChecker`, в тестах — заглушка.
+public protocol QuestionChecking: Sendable {
+    func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome
+}
+
+/// Запрос к Groq (OpenAI-совместимый `chat/completions`, без потока) с бюджетом 1,2 с и паузой после 429 (R-05, R-06).
+public final class QuestionChecker: QuestionChecking, @unchecked Sendable {
+    private let transport: HTTPTransport
+    private let keys: @Sendable () -> [String]
+    public let model: String
+    private let budget: TimeInterval
+    private let now: @Sendable () -> Date
+    private let lock = NSLock()
+    /// До этого момента проверка пропускается: Groq ответил 429 (R-05).
+    private var coolUntil: Date?
+
+    public init(transport: HTTPTransport = URLSessionTransport(), keys: @escaping @Sendable () -> [String], model: String,
+                budget: TimeInterval = QuestionCheck.budget, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.transport = transport
+        self.keys = keys
+        self.model = model
+        self.budget = budget
+        self.now = now
+    }
+
+    public func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome {
+        let started = Date()
+        func done(_ r: QuestionCheckOutcome.Result) -> QuestionCheckOutcome {
+            QuestionCheckOutcome(result: r, model: model, ms: Int(Date().timeIntervalSince(started) * 1000))
+        }
+        if let until = lock.withLock({ coolUntil }), now() < until { return done(.failOpen(.rateLimited)) }
+        guard let key = keys().first(where: { !$0.isEmpty }) else { return done(.failOpen(.noKey)) }
+
+        var req = URLRequest(url: ProviderEndpoints.groqBase.appendingPathComponent("chat/completions"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = budget
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        ProviderEndpoints.authorize(&req, provider: .groq, key: key)
+        req.httpBody = try? JSONSerialization.data(withJSONObject: QuestionCheck.body(model: model, input: input))
+
+        let transport = transport
+        let request = req
+        let response = await Self.race(budget: budget) { () -> (Data, HTTPURLResponse)? in
+            try? await transport.data(for: request)
+        }
+        guard case .finished(let value) = response else { return done(.failOpen(.timeout)) }
+        guard let (data, http) = value else { return done(.failOpen(.http)) }
+        if http.statusCode == 429 {
+            let text = String(data: data, encoding: .utf8) ?? ""
+            let seconds = RetryHint.seconds(header: http.value(forHTTPHeaderField: "retry-after"), body: text) ?? 10
+            let until = now().addingTimeInterval(seconds)
+            lock.withLock { coolUntil = until }
+            return done(.failOpen(.rateLimited))
+        }
+        guard (200..<300).contains(http.statusCode) else { return done(.failOpen(.http)) }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let choices = object["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String,
+              let result = QuestionCheck.parse(content)
+        else { return done(.failOpen(.parse)) }
+        return done(.verdict(result))
+    }
+
+    enum RaceResult<T: Sendable>: Sendable {
+        case finished(T)
+        case timedOut
+    }
+
+    /// Работа или таймаут — что раньше. Не ждёт отменённую работу: ответ через `budget` даже при зависшем транспорте.
+    static func race<T: Sendable>(budget: TimeInterval, _ work: @escaping @Sendable () async -> T) async -> RaceResult<T> {
+        let gate = OnceBox<RaceResult<T>>()
+        return await withCheckedContinuation { continuation in
+            let job = Task {
+                let value = await work()
+                if gate.claim() { continuation.resume(returning: .finished(value)) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(budget * 1_000_000_000))
+                if gate.claim() {
+                    job.cancel()
+                    continuation.resume(returning: .timedOut)
+                }
+            }
+        }
+    }
+}
+
+/// Одноразовый флаг: продолжение возобновляется ровно один раз.
+final class OnceBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+    func claim() -> Bool { lock.withLock { if claimed { return false }; claimed = true; return true } }
+}
+
+/// Текст с последнего отвеченного вопроса (R-03): фразы старше 90 с и сверх 600 символов отбрасываются (старые первыми).
+public struct PendingQuestionText: Sendable, Equatable {
+    public static let maxAge: TimeInterval = 90
+    public static let maxChars = 600
+
+    private var phrases: [(text: String, at: Date)] = []
+
+    public init() {}
+
+    public static func == (a: Self, b: Self) -> Bool {
+        a.phrases.map(\.text) == b.phrases.map(\.text) && a.phrases.map(\.at) == b.phrases.map(\.at)
+    }
+
+    public mutating func append(_ text: String, at date: Date) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        phrases.append((t, date))
+    }
+
+    public mutating func clear() { phrases.removeAll() }
+
+    public mutating func text(at now: Date) -> String {
+        phrases.removeAll { now.timeIntervalSince($0.at) > Self.maxAge }
+        while phrases.count > 1, phrases.map(\.text).joined(separator: " ").count > Self.maxChars { phrases.removeFirst() }
+        let joined = phrases.map(\.text).joined(separator: " ")
+        // Одна фраза длиннее лимита: оставляем её конец.
+        return joined.count > Self.maxChars ? String(joined.suffix(Self.maxChars)) : joined
+    }
+
+    public var isEmpty: Bool { phrases.isEmpty }
+}
+
+/// Проверка в потоке ходов (R-01…R-03, R-07…R-09): решает, какой ход отвечать и каким текстом.
+@MainActor
+public final class QuestionGate {
+    public var onAnswer: (Turn) -> Void = { _ in }
+    public var onStatus: (QuestionCheckStatus?) -> Void = { _ in }
+    /// Вердикт «не отвечать»: начатый черновик отменяется (R-02, R-06).
+    public var onNoAnswer: () -> Void = {}
+
+    public var checker: QuestionChecking?
+    private let context: () -> QuestionCheckContext
+    private let now: () -> Date
+    private var pending = PendingQuestionText()
+    /// Отвеченные ходы: id → чистый текст (контекст для склеенного продолжения).
+    private var answered: [Int: String] = [:]
+    private var token = 0
+    /// Текст хода, чья проверка ещё идёт: если придёт следующий ход, он станет частью ожидающего текста.
+    private var inFlight: String?
+
+    public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() }) {
+        self.checker = checker
+        self.context = context
+        self.now = now
+    }
+
+    static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
+
+    public var pendingText: String { pending.text(at: now()) }
+
+    /// Clear, пауза, новая сессия (сдвиг `generation`): ожидающий текст и незавершённая проверка забываются.
+    public func reset() {
+        token += 1
+        inFlight = nil
+        pending.clear()
+        answered.removeAll()
+    }
+
+    public func submit(_ turn: Turn) async {
+        // R-09: ручной ход — владелец попросил ответ.
+        if turn.manual || turn.forced {
+            deliver(turn, clean: nil)
+            return
+        }
+        guard let checker else {
+            Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
+            deliver(turn, clean: nil)
+            return
+        }
+        if let previous = inFlight { pending.append(previous, at: now()) }
+        token += 1
+        let mine = token
+
+        let answeredContext = turn.isContinuation ? answered[turn.id] : nil
+        let newText = turn.isContinuation ? turn.newPartText : turn.text
+        let ctx = context()
+        let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
+                                       subject: ctx.subject, terms: ctx.terms)
+        inFlight = newText
+        onStatus(.checking)
+        let outcome = await checker.check(input)
+        guard mine == token else { return }   // пришёл следующий ход или Clear
+        inFlight = nil
+
+        let pendingWords = QuestionGate.words(input.pending + " " + newText)
+        switch outcome.result {
+        case .failOpen(let reason):
+            Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=\(reason.rawValue, privacy: .public) model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=0")
+            onStatus(nil)
+            deliver(asAnswered(turn, context: answeredContext), clean: nil)
+        case .verdict(let r):
+            Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
+            switch r.verdict {
+            case .question:
+                onStatus(.question)
+                deliver(asAnswered(turn, context: answeredContext), clean: r.clean)
+            case .incomplete, .notQuestion:
+                pending.append(newText, at: now())
+                onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
+                onNoAnswer()
+            }
+        }
+    }
+
+    /// Продолжение неотвеченного хода — новый вопрос, а не пересборка подсказки (R-03: склейки нет — нечего склеивать).
+    private func asAnswered(_ turn: Turn, context: String?) -> Turn {
+        guard turn.isContinuation, context == nil else { return turn }
+        var t = turn
+        t.isContinuation = false
+        t.previousText = ""
+        return t
+    }
+
+    private func deliver(_ turn: Turn, clean: String?) {
+        var t = turn
+        t.cleanQuestion = clean
+        pending.clear()
+        answered[t.id] = t.question
+        onAnswer(t)
+    }
+}

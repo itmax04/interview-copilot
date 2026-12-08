@@ -62,10 +62,12 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     public var cerebras = "gpt-oss-120b"
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
+    /// COPILOT-32 R-05: маленькая быстрая модель Groq для проверки вопроса; пусто — проверка выключена.
+    public var groqCheck = "llama-3.1-8b-instant"
 
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom }
+    enum CodingKeys: String, CodingKey { case gemini, geminiBackup, deepseek, anthropic, groq, groqBackup, cerebras, custom, groqCheck }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -78,6 +80,7 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
+        groqCheck = (try? c.decodeIfPresent(String.self, forKey: .groqCheck)) ?? d.groqCheck
     }
 
     /// ID для запроса: без пробелов; пустое поле в настройках означает ID по умолчанию.
