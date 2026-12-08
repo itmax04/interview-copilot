@@ -146,6 +146,12 @@ Owner verdict: live check passed, questions recognised much better, one question
    tag on screen even on long noise. No push; merge/PR is the owner's decision.
 
 ## Checks
+- Full pipeline on `c902dc4` (`swift test --no-parallel && run-evals && secret-scan && check-localization && build-app`,
+  output `scratchpad/pipeline2.txt`, `EXIT=0`): **PASS** — `swift test` 828 tests in 128 suites, 0 failures (no wall-clock
+  flake this run); evals: turn/draft PASS (all sets), bank top1 94.9% top3 100% false 0/12 PASS, filter-text 236/236,
+  exam-followup 58/58, memory 8/8 · 0/2 PASS, materials 23/24 PASS; secret-scan 0 findings; l10n 1008 keys, 0 missing,
+  0 format mismatches; release build complete; `OK: /Users/macbook/Developer/interview-copilot/dist/InterviewCopilot.app`.
+- Desktop copy (app not running; `ditto --noextattr --noqtn`) + `codesign --verify --deep --strict ~/Desktop/InterviewCopilot.app`: **PASS** (exit 0).
 - Retest 2 fix `c902dc4`: new tests failed to compile before the fix (no `lowConfidence:` / `Transcription.isLowConfidence`);
   after: targeted suites 60/60, `swift test` 828 tests in 128 suites PASS.
 - Retest fix `73e7982`: `swift build` PASS; `swift test` 826 tests — 825 PASS, 1 FAIL `TurnRedecodeTests` wall-clock
