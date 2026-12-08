@@ -1,6 +1,6 @@
 # COPILOT-30: Plan — sound-tag filter
 
-ID: COPILOT-30-plan · Status: **in_progress** · Date: 2026-12-08 · Spec: [spec.md](spec.md)
+ID: COPILOT-30-plan · Status: **done** (P-01…P-04) · Date: 2026-12-08 · Spec: [spec.md](spec.md)
 
 No owner checkpoints inside the plan; the live retest is the owner's.
 

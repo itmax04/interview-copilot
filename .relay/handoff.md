@@ -1,5 +1,6 @@
 # Handoff pointer
 
+- Newest: `docs/changes/COPILOT-30/handoff.md` (branch `feat/copilot-30-sound-tag-filter` from COPILOT-29 `c7d17b3`): audit of the COPILOT-29 live test (PID 16060) + fix — Whisper sound tags / interjections / subtitle credits dropped, cloud no_speech reaches the guard, Silero floor 0.10 for the cloud keep rule, `speech_gate` log. Full pipeline PASS on `9da7664` (run 2), Desktop copy codesign PASS. Next: owner live retest. No push.
 - Newest: `docs/changes/COPILOT-29/handoff.md` (branch `feat/copilot-29-perfect-stt-clarity` from COPILOT-28 `61a6528`): linear STT clarity filter, softer VAD/Silero, sentence Whisper prompt, verbose_json retry, joined audio, glued follow-ups, exam «—» rule. P-01…P-07 + review fixes committed; full pipeline PASS on `98a1327` (run 2; run 1 had 3 load-flaky timing tests, PASS alone), Desktop copy passes codesign. Status ready_for_review; next: owner live test. No push.
 - Newest: `docs/changes/COPILOT-26/handoff.md` (branch `feat/copilot-26-one-key-answer` from `main` 9bfa721, which holds
   COPILOT-21…25): one key answers the question, manual mode by default, «?» safety net after ~2 s. Intent, spec (R-01…R-14),
