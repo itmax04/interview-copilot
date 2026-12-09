@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 P-03 closed as «no new code» (owner 2026-12-09): R-04/R-05 already exist as the `speculativeAnswers` draft, measured at H-03. Next: P-04 (R-07 backup model + 429 in report), P-05 (R-10), P-06, H-03. No push.
+
 - Newest: COPILOT-33 H-02 decided 2026-12-09 (R-04+R-05, R-07, new R-10 partial check; R-06 dropped; all behind off-by-default flags). Spec/plan/handoff updated; tests fixed in `7da66d5`. Next: P-03 red tests for R-04/R-05 (standard, new session). No push.
 
 - Newest: COPILOT-33 P-01 closed. Crash root cause: async closure in a default argument (`QuestionGate.init sleep:`) emitted per client module with mismatched async context size (0x40 vs 0x30) → task-allocator overrun; `Turn` change only moved link layout. Fix P-01c (default `nil`, closure built in init). `swift test` 953 PASS (parallel and `--no-parallel`), l10n PASS. Next: owner H-02 (baseline 2.6–2.9 s, `6d31b69`). No push.
