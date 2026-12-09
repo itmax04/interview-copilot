@@ -1,6 +1,6 @@
 # Handoff pointer
 
-- Newest: COPILOT-34 (branch `feat/copilot-34-question-glue` from `feat/copilot-33-hint-latency` `9086213`) started 2026-12-09: `docs/changes/COPILOT-34/` intent + spec + plan + handoff written (glue decided in `TurnDetector.phraseFinal` before any check; new-question/tail rule + auto-answer limits). Waits for owner H-01 (thresholds, check as arbiter). No code yet. No push.
+- Newest: COPILOT-34 (branch `feat/copilot-34-question-glue` from `feat/copilot-33-hint-latency` `9086213`) started 2026-12-09: `docs/changes/COPILOT-34/` intent + spec + plan + handoff written (glue decided in `TurnDetector.phraseFinal` before any check; new-question/tail rule + auto-answer limits). H-01 approved by the owner (all defaults, 2026-12-09). Next: P-01a red tests. No code yet. No push.
 
 - Newest: owner chose (2026-12-09) to fix gluing of separate questions first → COPILOT-34 from `feat/copilot-33-hint-latency` (evidence in COPILOT-33 handoff «Owner run PID 62089»). Next: intent + spec in a new session. No push.
 

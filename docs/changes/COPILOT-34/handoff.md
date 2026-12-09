@@ -1,7 +1,7 @@
 # COPILOT-34: Handoff
 
 ID: COPILOT-34-handoff · Branch: `feat/copilot-34-question-glue` (from `feat/copilot-33-hint-latency` `9086213`) ·
-Status: **documents written, waiting for owner H-01; no code changed**
+Status: **H-01 approved 2026-12-09 (all defaults); no code changed yet**
 
 ## Identity
 - Base: `feat/copilot-33-hint-latency` `9086213` (not pushed). Tree clean at the start.
@@ -26,4 +26,4 @@ Status: **documents written, waiting for owner H-01; no code changed**
 4. Flag `separateQuestions` on by default (recommended) or off like COPILOT-33 flags?
 
 ## Next
-Owner answers H-01 → P-01a red tests (standard, new session). No push.
+H-01 approved → P-01a red tests (standard, new session). No push.

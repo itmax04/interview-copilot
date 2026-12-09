@@ -1,6 +1,6 @@
 # COPILOT-34: Intent — separate questions must not be glued
 
-ID: COPILOT-34-intent · Status: **draft, waits for owner H-01** · Date: 2026-12-09 · Previous: COPILOT-33
+ID: COPILOT-34-intent · Status: **approved** (H-01, owner, 2026-12-09, all defaults) · Date: 2026-12-09 · Previous: COPILOT-33
 
 ## Problem
 Owner run PID 62089 (2026-12-09 07:46, evidence in `docs/changes/COPILOT-33/handoff.md` «Owner run PID 62089»;

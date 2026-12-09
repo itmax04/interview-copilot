@@ -1,6 +1,6 @@
 # COPILOT-34: Spec — separate questions must not be glued
 
-ID: COPILOT-34-spec · Status: **draft, waits for owner H-01** · Date: 2026-12-09 · Intent: `intent.md`
+ID: COPILOT-34-spec · Status: **approved** (H-01, owner, 2026-12-09, all defaults) · Date: 2026-12-09 · Intent: `intent.md`
 
 ## Current behaviour (code on `9086213`)
 - `TurnDetector.phraseFinal`: `inWindow = !manual && glueOpen && !ownerSpokeSinceFire && start − glueFiredAt ≤ glueWindowMs (4000)`;
