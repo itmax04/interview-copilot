@@ -26,7 +26,32 @@ public enum NoMaterialsVerdict: String, Sendable, Equatable {
     public var flagged: Bool { self != .none }
 }
 
+/// COPILOT-36 R-05: what the ⚠ verdict of one hint is computed from (decided when the request is built).
+public struct NoMaterialsContext: Sendable, Equatable {
+    public var level: AdherenceLevel
+    /// The profile / session in use has materials or cards.
+    public var sourcesExist: Bool
+    /// A material, a card above the prompt gate or an active topic reached the prompt for this question.
+    public var anyPassedGate: Bool
+
+    public init(level: AdherenceLevel, sourcesExist: Bool, anyPassedGate: Bool) {
+        self.level = level
+        self.sourcesExist = sourcesExist
+        self.anyPassedGate = anyPassedGate
+    }
+
+    public func verdict(modelMarked: Bool) -> NoMaterialsVerdict {
+        PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: sourcesExist, anyPassedGate: anyPassedGate, modelMarked: modelMarked)
+    }
+}
+
 extension PromptBuilder {
+    /// COPILOT-36 R-09: `hint_level level=<raw> no_materials=0|1 marker=model|code|none` — raw values only, no text.
+    /// `marker` says which source flagged the hint (`none` when not flagged).
+    public static func hintLevelLogLine(level: AdherenceLevel, verdict: NoMaterialsVerdict) -> String {
+        "hint_level level=\(level.rawValue) no_materials=\(verdict.flagged ? 1 : 0) marker=\(verdict.rawValue)"
+    }
+
     /// COPILOT-36 R-05: the exact first line the model writes when a strict-level answer is not supported by the given data.
     public static let noMaterialsMarker = "⟦no-materials⟧"
 
@@ -64,15 +89,33 @@ extension PromptBuilder {
         levelRules(level, sessionType: sessionType, hasProfile: hasProfile).map { "\n- \($0)" }.joined()
     }
 
-    /// COPILOT-36 R-05: strips the marker line from a (possibly partial) streamed answer.
-    /// P-01 stub: never strips (red test).
+    /// COPILOT-36 R-05: asked of the model only on strict levels and only when the prompt carries materials, cards or a topic.
+    static let noMaterialsRule = "If the <materials>, <cards> and <active_topic> given above do not support your answer, write the exact line \(noMaterialsMarker) as the very first line of the output (before the bold title line), then the answer as usual; otherwise never write that line."
+
+    /// COPILOT-36 R-05: strips the marker line from a (possibly partial) streamed answer. A text that so far is only the start
+    /// of the marker yields an empty `rest`, so no piece of it is ever shown. Tolerates leading spaces and `**` / `_` framing.
     public static func splitNoMaterials(_ text: String) -> (marked: Bool, rest: String) {
-        (false, text)
+        let t = text.drop { $0.isWhitespace }
+        let nl = t.firstIndex(where: \.isNewline)
+        let first = nl.map { t[..<$0] } ?? t
+        let deco: Set<Character> = ["*", "_"]
+        var body = String(first.drop { deco.contains($0) || $0.isWhitespace })
+        while let last = body.last, deco.contains(last) || last.isWhitespace { body.removeLast() }
+        if body == noMaterialsMarker {
+            guard let nl else { return (true, "") }
+            return (true, String(t[nl...]).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        // Still arriving: the whole text so far is a prefix of the marker (or only framing) → hold it back.
+        if nl == nil, noMaterialsMarker.hasPrefix(body) { return (false, "") }
+        return (false, text)
     }
 
-    /// COPILOT-36 R-05: final verdict for a finished hint. P-01 stub: never marks (red test).
+    /// COPILOT-36 R-05: final verdict for a finished hint. Only strict levels and only when sources exist (nothing to be
+    /// grounded on → never ⚠). Sources exist but none passed the gates → `.code`; otherwise the model's marker decides.
     public static func noMaterialsVerdict(level: AdherenceLevel, sourcesExist: Bool, anyPassedGate: Bool,
                                           modelMarked: Bool) -> NoMaterialsVerdict {
-        .none
+        guard level == .strict || level == .materialsOnly, sourcesExist else { return .none }
+        if !anyPassedGate { return .code }
+        return modelMarked ? .model : .none
     }
 }

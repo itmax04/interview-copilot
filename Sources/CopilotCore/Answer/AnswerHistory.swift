@@ -29,6 +29,8 @@ public struct AnswerVersion: Equatable, Sendable, Identifiable {
     public var status: Status = .waiting
     /// Уточнение из чата («короче», «без Kafka»).
     public var instruction: String?
+    /// COPILOT-36 R-05: the answer is not supported by the materials / cards (⚠ «не из материалов»); strict levels only.
+    public var notFromMaterials = false
 
     public init(id: Int, kind: Kind, instruction: String? = nil) {
         self.id = id

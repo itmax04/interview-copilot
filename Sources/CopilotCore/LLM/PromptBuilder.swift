@@ -644,6 +644,11 @@ public enum PromptBuilder {
                 + "an agreement word in any language."
         }
         if forced { task += " " + forcedRule }
+        // COPILOT-36 R-05: on strict levels the model flags an answer the given data does not support (only when there is data).
+        if (adherence == .strict || adherence == .materialsOnly),
+           !materials.isEmpty || !shown.isEmpty || baseCard != nil || followUp.activeTopic != nil {
+            task += " " + noMaterialsRule
+        }
         // COPILOT-36 R-04: strict levels repeat the merged owner instructions last, where the model weighs them most.
         if adherence == .strict || adherence == .materialsOnly {
             let repeated = clean(ownerInstructionsText, limit: 400)

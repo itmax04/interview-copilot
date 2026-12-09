@@ -146,6 +146,8 @@ struct AnswerCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityLabel(Text("Понятый вопрос: \(understood.dropFirst(UnderstoodLine.marker.count).trimmingCharacters(in: .whitespaces))"))
                         }
+                        // COPILOT-36 R-05: strict levels only — the answer is not supported by the materials / cards.
+                        if version.notFromMaterials { NotFromMaterialsChip(size: model.fontSize) }
                         MarkdownText(parts.rest, fontSize: model.fontSize, emphasizeLead: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
@@ -348,5 +350,24 @@ struct MarkdownText: View {
         }.joined(separator: "\n")
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: prepared, options: options)) ?? AttributedString(prepared)
+    }
+}
+
+
+/// COPILOT-36 R-05: small ⚠ chip «не из материалов» above a hint the data did not support. Static (no animation, so Reduce
+/// Motion is respected); the icon and the words carry the meaning, the amber tint is only a reinforcement. The level is not shown.
+struct NotFromMaterialsChip: View {
+    var size: Double = 13
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: max(9, size - 4), weight: .semibold))
+            Text("не из материалов").font(.system(size: max(10, size - 3), weight: .medium)).lineLimit(1)
+        }
+        .foregroundStyle(ICDark.amber)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(ICDark.amber.opacity(0.16), in: Capsule())
+        .overlay(Capsule().strokeBorder(ICDark.amber.opacity(0.28)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Ответ не из материалов"))
     }
 }

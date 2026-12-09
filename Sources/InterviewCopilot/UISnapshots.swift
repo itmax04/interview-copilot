@@ -496,6 +496,12 @@ enum UISnapshots {
                 answer(m, "Расскажите о себе.", "**7 лет в iOS, 3 года тимлидом.**", source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.1)
                 answer(m, "Эээ, какой у вас опыт со SwiftUI? И как вы тестируете?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
             }),
+            // COPILOT-36 R-05: ⚠ «не из материалов» above a hint on a strict level.
+            ("answer-not-from-materials", { m in
+                session(m); m.detection = .detected
+                let ids = answer(m, "Какой у вас опыт со SwiftUI?", swiftUI, source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.2)
+                m.history.update(entry: ids.entry, version: ids.version) { $0.notFromMaterials = true }
+            }),
             ("answer-history", { m in
                 session(m)
                 answer(m, "Расскажите о себе.", "**7 лет в iOS, 3 года тимлидом.**\n- Мобильный банк на 1,2 млн пользователей", source: "Groq · \(AnswerController.kindTitle("generated"))", latency: 1.1)

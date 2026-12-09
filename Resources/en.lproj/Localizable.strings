@@ -438,6 +438,8 @@
 "Предыдущий ответ" = "Previous answer";
 "Понятый вопрос: %@" = "Understood question: %@";
 "Прервано новым вопросом" = "Interrupted by a new question";
+"не из материалов" = "not from materials";
+"Ответ не из материалов" = "Answer not from materials";
 "Новый ответ" = "New answer";
 "Вопрос: " = "Question: ";
 "Скопировать ответ" = "Copy answer";

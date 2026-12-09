@@ -72,4 +72,19 @@ struct NoMaterialsMarkerTests {
             #expect(!prompt(level).contains(m), "\(level) nothing given → no marker rule")
         }
     }
+
+    @Test("R-09 log line carries raw values only; latency report counts hints and ⚠ per level")
+    func logLine() {
+        #expect(PromptBuilder.hintLevelLogLine(level: .strict, verdict: .model) == "hint_level level=strict no_materials=1 marker=model")
+        #expect(PromptBuilder.hintLevelLogLine(level: .materialsOnly, verdict: .code) == "hint_level level=materialsOnly no_materials=1 marker=code")
+        #expect(PromptBuilder.hintLevelLogLine(level: .standard, verdict: .none) == "hint_level level=standard no_materials=0 marker=none")
+        let log = """
+        x [metrics] hint_level level=strict no_materials=1 marker=model
+        x [metrics] hint_level level=strict no_materials=0 marker=none
+        x [metrics] hint_level level=standard no_materials=0 marker=none
+        """
+        let r = LatencyReport.parse(log)
+        #expect(r.levelHints == ["strict": 2, "standard": 1] && r.levelFlagged == ["strict": 1])
+        #expect(r.render().contains("levels: standard=1 ⚠0 strict=2 ⚠1"))
+    }
 }

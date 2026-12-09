@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **P-02 done (prompt rules + instruction repeat); next P-03 marker + panel chip**
+Status: **P-03 done (⚠ marker, chip, log); next P-04 mechanics + temperature**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -99,10 +99,20 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
   rule (P-03).
 - `scripts/run-evals.sh exam-followup`: 58/58 PASS. secret-scan, l10n, build-app: NOT RUN (no strings / app code yet).
 
+## P-03 (commit see `git log`, 2026-12-09)
+- `AdherenceLevel.swift`: `splitNoMaterials` (strips the `⟦no-materials⟧` first line tolerant of spaces / `**` / `_`; while the text so far is only a prefix of the marker it returns an empty `rest`, so no piece is ever shown), `noMaterialsVerdict` (strict levels + sources only; none passed → `.code`, else the model marker → `.model`), `NoMaterialsContext`, `noMaterialsRule`, `hintLevelLogLine`.
+- `PromptBuilder.user`: the marker rule is added to the task on strict levels only when materials / shown cards / base card / active topic are in the prompt (user part, because only there the data is known; the combined system + user prompt satisfies the test).
+- `AnswerVersion.notFromMaterials` (per version). `AnswerController`: `adherenceLevel(settings)` (session override via `AdherenceLevel.effective`, still the P-01 stub until P-05), `noMaterialsContext` (sources = materials index or bank cards of the profile in use; regular calls count materials only), `gatesPassed` (material, base card, card ≥ 0.62 or active topic), threaded through `generate` / `makeConsumer` for route, speculative draft, strong and refine; consumer shows / stores the stripped text and sets the flag during streaming and at finish. `hint_level level= no_materials= marker=` logged for finished hints (all levels). Level now passed to `hintRequest` / `strongRequest` / `refine` (no effect until the setting is real: P-05).
+- Panel: `NotFromMaterialsChip` (⚠ «не из материалов», `ICDark.amber` new token = `IC.amber` dark, static so Reduce Motion is respected, accessibility label «Ответ не из материалов»), l10n pair in `en.lproj`. `LatencyReport` counts `hint_level` per level and ⚠ per level (`levels:` line).
+- Executor decisions: marker rule lives in the user task, not the system prompt; `anyPassedGate` counts an active topic as a source reached the prompt (avoids false code ⚠ on follow-ups); marker is not looked for after a «❓» line (hints never use the understood line).
+
+## Checks (P-03)
+- `swift build` PASS. `swift test --no-parallel`: 1095 tests, EXIT=1 — `NoMaterialsMarkerTests` all GREEN (5 incl. new log / latency test), `.standard` golden + all old tests PASS; red by design (7 tests, 19 issues, P-04/P-05): effective level, both Codable, hint temperature, provider bodies, material and card budgets.
+- `scripts/check-localization.sh` PASS (1025 keys, 0 missing). `scripts/secret-scan.sh` PASS (0 findings). `scripts/run-evals.sh exam-followup` 58/58 PASS.
+- UI snapshot `panel-answer-not-from-materials` (`--ui-snapshots`, 165/165 PNG) inspected: chip renders above the answer. Light-theme / narrow variants of the chip: NOT RUN. Live model behaviour of the marker: NOT RUN (P-06). `build-app`: NOT RUN (P-07).
+
 ## Next
-- **P-03** (standard, new session): no-material marker — `splitNoMaterials`, `noMaterialsVerdict`, marker rule in the
-  strict-level system prompts (only when materials / cards / topic are in the prompt), `AnswerVersion.notFromMaterials`,
-  ⚠ chip in the panel (`ICDark`), l10n. Turns green: `NoMaterialsMarkerTests`. Then P-04…P-07 per `plan.md`.
+- **P-04** (standard, new session): mechanics — level budgets in `user(compactBudget:)` (gate 0.52 / 0.62 unchanged), `LLMRequest.temperature` per level (strict 0.2, materialsOnly 0.1) sent by providers, `strictCitations` merge (R-07). Turns green: budgets, temperature, provider bodies. Then P-05 (Settings / wizard + `effective` + Codable), P-06, P-07.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +
