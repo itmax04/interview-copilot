@@ -1,8 +1,8 @@
 # COPILOT-37: Handoff
 
 ID: COPILOT-37-handoff · Branch: `feat/copilot-37-review-fixes` (from `main` `1a707df`, COPILOT-36 merged) ·
-Status: **P-01…P-04 done (R-01…R-21 except R-22/R-23); full checks PASS on `19bf5ab`; review pass 1 done, pass 2 (strong)
-running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not pushed.
+Status: **R-01…R-23 done; H-01 decided (R-22 files deleted); PR https://github.com/itmax04/interview-copilot/pull/17
+open, awaiting owner review/merge.**
 
 ## Identity
 - Base `main` `1a707df`. Commits: `f0ebfae` (P-01), `cb1ed03` (P-02), `e68ab13` + `dccf2e8` (P-03), then this docs commit.
@@ -200,7 +200,10 @@ Tests: `QuestionGateLatencyTests` (12, synthetic) + targeted `QuestionGate|Quest
 - `scripts/secret-scan.sh` (working tree + index + full Git history) on `29e1ea6`: **PASS**, 0 findings, exit 0.
 
 ## Next
-Secret-scan done (above); remaining: push + PR (done in the delivery commit's session), H-01 (R-22) awaits owner.
+Secret-scan done (above); push + PR #17 done.
+H-01 (owner decision 2026-12-09): «удали файлы p08-owner-clips» → R-22 done: `evals/results/p08-owner-clips.jsonl` and
+`p08-owner-clips-stt.txt` (git-ignored, never in git history — `git log --all` empty) moved to the macOS Trash unread;
+emptying the Trash is the owner's step. Remaining: owner review/merge of PR #17; a real call to measure R-23.
 Remaining order: (1) R-23 (P-05) — done; (2) clean-clone checks and R-23 review — done (above);
 (3) full-history `secret-scan.sh` — started, result NOT RECORDED, rerun; then push + PR listing R-01…R-23 and H-01;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
