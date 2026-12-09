@@ -191,8 +191,14 @@ in PID 77697). `not_a_question` 0, `no_answer_kept` 0 — no entry vanished.
 - Glue: `turn_unglued` ×5 (`new_question` ×2, `answered` ×3), one glued tail (turn 10). Turn 11 (2 words, `not_question`)
   had no auto-answer by R-04 (under 4 words); owner pressed the key (turn 12, forced) — same shape as F-3, by design.
 
+## F-1 check call PID 85541 (2026-12-09 09:09–09:10), build `8b6dc68`
+5 turns (5–14 words), all checked `question` at once (check p50 323 ms), hints for turns 1–4 total 1558–2423 ms; turn 5
+checked at 09:10:16 together with `session end` (no hint expected). 0 `auto_after_wait`, 0 `not_a_question`,
+0 `no_answer_kept`. The statement-like phrasings were recognised as questions, so F-1 was again not exercised live; it is
+covered by `QuestionGateAuditFixTests` only.
+
 ## Next
-F-1 still needs a live check (F-2 passed in PID 84744). Owner retest (same Desktop build): 1) a question that the check calls `not_question`/`incomplete` and that waits 4 s must
+Owner decision: accept F-1 on unit tests (two calls without a vanished entry) and push + PR, or one more live try. F-1 live check so far not exercised (F-2 passed in PID 84744). Owner retest (same Desktop build): 1) a question that the check calls `not_question`/`incomplete` and that waits 4 s must
 get a hint, never appear and vanish (log `auto_after_wait`, no `not_a_question` on that turn; `no_answer_kept` if the model
 still refused); 2) ask a question, add a short tail («и ещё…»), then switch to a new topic — the new heading must not carry
 the old topic (log `pending_dropped`, check `pending_words` = new turn only); 3) a lead-in + continuation of a new question
