@@ -404,6 +404,12 @@ public final class QuestionGate {
     public var autoAnswerMinWords = 4
     /// COPILOT-34 R-04: turn ids (chains) that already got an `auto_after_wait` answer.
     private var autoAnsweredChains: Set<Int> = []
+    /// COPILOT-38 R-04: this many unanswered words are a question in progress, not a fragment — the auto-answer is armed
+    /// even when the last phrase is short or judged `not_question`, and even in a chain that already auto-answered
+    /// (then it answers the refined question). The 2026-12-09 call lost a 25-word question this way.
+    public static let substantivePendingWords = 8
+    /// COPILOT-38 R-05: the last answered question; a pending text made only of its words is a repeat, not a new question.
+    private var lastAnswered: String?
     /// COPILOT-37 R-23: ms of interviewer silence now (nil while the interviewer speaks). Set — the auto-answer waits for
     /// `autoAnswerAfter` of silence counted from the end of speech (the end-of-phrase pause and the check already count);
     /// nil — the old fixed wait from the verdict.
@@ -444,6 +450,7 @@ public final class QuestionGate {
         pending.clear()
         answered.removeAll()
         autoAnsweredChains.removeAll()
+        lastAnswered = nil
     }
 
     public func submit(_ turn: Turn) async {
@@ -546,7 +553,9 @@ public final class QuestionGate {
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
                 // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 4 s safety net.
-                if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords {
+                // COPILOT-38 R-04: so is a short last phrase on top of a long unanswered text.
+                if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords
+                    || QuestionGate.words(pending.text(at: now())) >= Self.substantivePendingWords {
                     armAutoAnswer(turn, answeredContext: answeredContext)
                 }
             }
@@ -565,7 +574,16 @@ public final class QuestionGate {
         cancelAutoAnswer()
         if separateQuestions {
             // R-04: once per chain (a continuation keeps the turn id) and never on a fragment pile under N words in total.
-            guard !autoAnsweredChains.contains(turn.id), Self.words(pending.text(at: now())) >= autoAnswerMinWords else { return }
+            // COPILOT-38 R-04: a substantive new text in an answered chain is the refined question — answered again.
+            let words = Self.words(pending.text(at: now()))
+            guard words >= autoAnswerMinWords,
+                  !autoAnsweredChains.contains(turn.id) || words >= Self.substantivePendingWords else { return }
+            // COPILOT-38 R-05: a repeat of the answered question («Мені цікавить ваш досвід» again) is not answered twice;
+            // it stays pending, so a continuation is checked together with it.
+            if isRepeatOfLastAnswer(pending.text(at: now())) {
+                Log.metrics.notice("auto_answer_skipped turn=\(turn.id) reason=repeat words=\(words)")
+                return
+            }
         }
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
@@ -598,6 +616,13 @@ public final class QuestionGate {
         }
     }
 
+    /// COPILOT-38 R-05: every word of `text` is a word of the last answered question.
+    func isRepeatOfLastAnswer(_ text: String) -> Bool {
+        guard let lastAnswered else { return false }
+        let words = Set(Self.normalizedWords(text))
+        return !words.isEmpty && words.isSubset(of: Set(Self.normalizedWords(lastAnswered)))
+    }
+
     /// R-23: seconds of the auto-answer wait still left (0 — done); nil while the interviewer speaks. Without `silenceMs`
     /// the whole wait is left (the pre-37 behaviour).
     private func remainingWait(full: TimeInterval) -> TimeInterval? {
@@ -626,6 +651,7 @@ public final class QuestionGate {
         pending.clear()
         tailChain = nil
         answered[t.id] = t.question
+        lastAnswered = t.question
         onAnswer(t)
     }
 }
@@ -651,5 +677,8 @@ public struct PrecheckTrigger: Sendable {
 }
 
 public extension Turn {
-    var closesGlue: Bool { true }
+    /// COPILOT-38 R-03 (COPILOT-34 R-02 as written): only a `question` verdict (or an owner's request — no check) means the
+    /// question was complete. After `auto_after_wait` or fail-open the interviewer may still be finishing it: the
+    /// continuation glues and rebuilds the same hint.
+    var closesGlue: Bool { checkOutcome == nil || checkOutcome == "question" }
 }

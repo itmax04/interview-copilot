@@ -789,7 +789,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gate = QuestionGate(checker: nil, context: { [weak self] in
             self?.questionCheckContext() ?? QuestionCheckContext(subject: "", terms: [])
         })
-        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true, turnID: turn.id); self?.answerTurn(turn) }
+        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(turn.closesGlue, turnID: turn.id); self?.answerTurn(turn) }   // COPILOT-38 R-03
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
         gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
         gate.silenceMs = { [weak self] in self?.turns.interviewerSilenceMs() }   // COPILOT-37 R-23
