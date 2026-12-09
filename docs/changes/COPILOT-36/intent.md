@@ -1,6 +1,6 @@
 # COPILOT-36: Intent — adherence levels: how strictly the hint follows instructions and materials
 
-ID: COPILOT-36-intent · Status: **draft** (waiting for H-01) · Date: 2026-12-09 · Previous: COPILOT-35 (merged, `main` `6e89788`)
+ID: COPILOT-36-intent · Status: **approved** (H-01, owner, 2026-12-09, defaults accepted) · Date: 2026-12-09 · Previous: COPILOT-35 (merged, `main` `6e89788`)
 
 ## Problem
 Owner brainstorm, 2026-12-09. The owner reports two defects in live hints:

@@ -1,6 +1,6 @@
 # COPILOT-36: Spec — adherence levels: how strictly the hint follows instructions and materials
 
-ID: COPILOT-36-spec · Status: **draft** (waiting for H-01) · Date: 2026-12-09 · Intent: `intent.md` (owner decisions B1–B16)
+ID: COPILOT-36-spec · Status: **approved** (H-01, owner, 2026-12-09, defaults accepted) · Date: 2026-12-09 · Intent: `intent.md` (owner decisions B1–B16)
 
 ## Baseline (`main` `6e89788`)
 `scripts/run-evals.sh materials materials-law materials-tech exam-followup`, 2026-12-09, exit 0:
@@ -81,7 +81,7 @@ The full `scripts/run-evals.sh` baseline is P-01's first command.
   - Session wizard, next to the style row: the same picker plus a first option «Как в настройках (<level>)» = nil.
   - Russian literals in code, English in `Resources/en.lproj/Localizable.strings`, `IC` tokens, light and dark,
     keyboard and VoiceOver reachable (segmented control default), no custom animation.
-  - Captions (draft, final text at H-01):
+  - Captions (approved at H-01):
     «Свободно» — «Материалы как фон: модель смело дополняет ответ своими знаниями»;
     «По умолчанию» — «Материалы как ориентир плюс знания модели — как сейчас»;
     «Строго» — «Опора на материалы и карточки, инструкции повторяются; без опоры — пометка ⚠»;
@@ -126,7 +126,7 @@ The full `scripts/run-evals.sh` baseline is P-01's first command.
 - Repeated instructions may conflict with the forced hint prompts (COPILOT-34 F-1) — covered by AC-04 d.
 - `.materialsOnly` drops the forced «Yes» for uncovered experience questions — intended (B6), only on that level.
 
-## Defaults proposed for H-01 (executor's choice, the owner may change them)
+## Defaults proposed for H-01 (accepted by the owner, 2026-12-09)
 - Level names and the four captions in R-08.
 - Wizard inherit option «Как в настройках (<level>)» — keeps «По умолчанию» unambiguous as a level name.
 - ⚠ never shown when the profile and session have no materials and no cards (R-05).
