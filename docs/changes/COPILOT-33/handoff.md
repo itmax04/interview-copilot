@@ -160,15 +160,24 @@ by default until the owner switches it on.
   and the pending text is the same (stricter than the spec default «> 2 words differ → re-check»: guarantees the heading
   always comes from the final text, per AC-07); `AppSettings.checkOnPartial` (default `false`, decoded with default).
   `swift test --no-parallel` **PASS 962 tests / 150 suites**, EXIT=0.
-- **Not done (next):** (1) trigger: nothing calls `precheck(partial:)` yet. `TurnDetector.tick` fires at `end +
-  waitMs` once the *final* text is there; baseline pause p50 1.4 s vs 1.0 s threshold suggests the final often arrives
-  after `end + 1 s`. Add a signal «silence ≥ threshold reached, final still pending» (detector/`TurnController`) that
-  passes the last streaming partial (`heardPartial`) to `App.questionGate.precheck`, and call `cancelPrecheck()` when new
-  speech starts. (2) set `questionGate.checkOnPartial = model.settings.checkOnPartial` in `App` (and a Settings toggle
-  with L10n string, en translation, `scripts/check-localization.sh`). (3) AC-08 evidence: question-check eval on
-  partial vs final text and the turn evals with the flag on/off; stage report showing the overlap. Verify first how
-  often the partial exists before the final (new log field), because the premise («≈ 0.4 s overlap») is unverified.
+- **Premise check (2026-12-09, calls 14337 / 22089):** all 24 auto turns fired later than the 1 s threshold; mean excess
+  of the late ones 338 ms / 487 ms — the turn waits for the cloud final beyond the pause, so up to ~0.3–0.5 s can overlap
+  with the check. Unverified: how often the partial text equals the final's words (reuse needs identical words).
+- Wiring done (`P-05c` red `PrecheckTriggerTests`, then implementation): `PrecheckTrigger` (CopilotCore: text = pending finals + partial,
+  after ≥ 600 ms silence, once per distinct text), `TurnDetector.silence(at:)`, `TurnController` (`precheckEnabled`,
+  `onPrecheck`/`onPrecheckCancel`, trigger reset on new speech and on `emit`), `App` (checker refresh, `checkOnPartial`
+  applied from settings, cancel when off), Settings toggle «Проверять вопрос по черновому тексту…» + English strings
+  (`check-localization` 1019 keys, 0 missing). Logs: `precheck_start words silence_ms`, `precheck turn reused=0|1
+  partial_words final_words` (the hit rate for AC-08). Flag off == today. `swift test --no-parallel` **PASS 967 tests /
+  151 suites**, EXIT=0.
+- **Still open:** AC-08 evidence — needs the flag **on** in a real call (hit rate from `precheck … reused=`, check
+  `total_ms` p50/p90 via `copilot-eval latency`; `LatencyReport` does not parse `precheck` lines yet) and the Groq
+  question-check eval (NOT RUN, no key). Full pipeline (evals, secret-scan, build-app) NOT RUN — P-06.
 
 ## Next
-Re-scope confirmed. P-03 closed as «no new code»: the flag is measured at H-03. Next P-05 (R-10 partial check, flag `checkOnPartial`, off by default), P-06 checks + review, H-03 owner call with
-`speculativeAnswers` on for the measurement. No push.
+P-06 (standard): full checks (`swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh &&
+scripts/check-localization.sh && scripts/build-app.sh`), independent review (relay-review, standard, fresh subagent),
+Desktop copy + codesign when the app is not running. Then H-03: owner call with `speculativeAnswers` **and**
+`checkOnPartial` on (both off by default), export the whole subsystem log, `copilot-eval latency` + `precheck reused`
+count → decide per AC-07/AC-09 whether to keep each flag on. Optionally teach `LatencyReport` the `precheck` lines first.
+No push.

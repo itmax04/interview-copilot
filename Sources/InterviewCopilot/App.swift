@@ -243,6 +243,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.onPressWaiting = { [weak self] waiting in self?.panelModel.answerWaiting = waiting }   // R-09
         turns.onDraft = { [weak self] text, turnID in self?.draftReady(text, turnID: turnID) }
         turns.onDraftCancel = { [weak self] in self?.answers.cancelDraft() }
+        turns.onPrecheck = { [weak self] text in
+            guard let self else { return }
+            self.questionGate.checker = self.questionChecker()
+            self.questionGate.precheck(partial: text)
+        }
+        turns.onPrecheckCancel = { [weak self] in self?.questionGate.cancelPrecheck() }
         // COPILOT-15: вопрос хода — повторное распознавание звука целиком; текст фраз только предварительный.
         turns.redecode = { [weak self] utterances, turn, provisional in
             await self?.listening.redecodeQuestion(utterances: utterances, turn: turn, provisional: provisional)
@@ -519,6 +525,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             turns.setThreshold(s.pauseThresholdMs, questionMs: s.questionPauseMs)
         }
         turns.draftsEnabled = s.speculativeAnswers
+        turns.precheckEnabled = s.checkOnPartial
+        questionGate.checkOnPartial = s.checkOnPartial
+        if !s.checkOnPartial { questionGate.cancelPrecheck() }
         CustomEndpoint.shared.update(from: s)   // адрес своего API для «Проверить» (COPILOT-04 R-06)
         if !s.speculativeAnswers { answers.cancelDraft() }
         if !force && s.embeddingModel != old.embeddingModel { bank.embeddingModelChanged(s.embeddingModel) }

@@ -446,6 +446,10 @@ public final class QuestionGate {
         let reusable = precheckState.flatMap { p in
             checkOnPartial && answeredContext == nil && p.words == Self.normalizedWords(newText) && p.pending == input.pending ? p : nil
         }
+        if let p = precheckState {
+            // COPILOT-33 R-10: numbers only — how often the partial check could be reused (AC-08 evidence).
+            Log.metrics.notice("precheck turn=\(turn.id) reused=\(reusable != nil ? 1 : 0) partial_words=\(p.words.count) final_words=\(Self.normalizedWords(newText).count)")
+        }
         precheckState = nil
         let outcome: QuestionCheckOutcome
         if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }
@@ -524,4 +528,24 @@ public final class QuestionGate {
         answered[t.id] = t.question
         onAnswer(t)
     }
+}
+
+/// COPILOT-33 R-10: decides when the streaming partial of a closing phrase is handed to `QuestionGate.precheck`.
+/// Text = finals already pending + the partial; offered once per distinct text, only after `minSilenceMs` of silence.
+public struct PrecheckTrigger: Sendable {
+    public var minSilenceMs: Double
+    private var last: String?
+
+    public init(minSilenceMs: Double = 600) { self.minSilenceMs = minSilenceMs }
+
+    public mutating func next(pending: String, partial: String, silenceMs: Double?) -> String? {
+        let partial = partial.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !partial.isEmpty, let silenceMs, silenceMs >= minSilenceMs else { return nil }
+        let text = [pending.trimmingCharacters(in: .whitespacesAndNewlines), partial].filter { !$0.isEmpty }.joined(separator: " ")
+        guard text != last else { return nil }
+        last = text
+        return text
+    }
+
+    public mutating func reset() { last = nil }
 }

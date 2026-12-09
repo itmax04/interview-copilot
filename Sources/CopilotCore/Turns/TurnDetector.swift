@@ -212,6 +212,12 @@ public struct TurnDetector: Sendable {
         }
     }
 
+    /// COPILOT-33 R-10: ms of silence since the interviewer stopped speaking (nil while speaking or before any speech).
+    public func silence(at t: Double) -> Double? {
+        guard !interviewerSpeaking, let stopped = interviewerStoppedAt else { return nil }
+        return t - stopped
+    }
+
     /// Собеседник замолчал (конец фразы по VAD). Итоговый текст придёт позже — `phraseFinal`.
     public mutating func interviewerStoppedSpeaking(at t: Double) {
         interviewerSpeaking = false
