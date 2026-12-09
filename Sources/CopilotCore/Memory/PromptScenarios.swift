@@ -254,7 +254,35 @@ public enum PromptScenarios {
         return nil
     }
 
-    public static let all: [Scenario] = base + examScenarios + citationScenarios + adherenceScenarios
+    /// COPILOT-38 R-06, R-07: the heading of a vague lead-in and garbled terms (synthetic phrases from the 2026-12-09 checklist).
+    static let queueTopic = ActiveTopic(rootQuestion: "Який у вас досвід роботи з чергами повідомлень?",
+                                        lastShownHint: "**Досвід роботи з чергами повідомлень**\n- RabbitMQ у ФінБанку для платежів")
+    static let splitQuestionScenarios: [Scenario] = [
+        Scenario(name: "COPILOT-38: заголовок общего вопроса не из прошлой темы", question: "Мені цікавить ваш досвід.", language: "uk",
+                 memory: MemoryContext(recent: [.init(minutesAgo: 1, question: queueTopic.rootQuestion, answer: "",
+                                                      shownHint: queueTopic.lastShownHint)]),
+                 profile: sampleProfile, forced: true, followUp: FollowUpContext(activeTopic: queueTopic),
+                 check: { text in
+                     let title = firstLine(text)
+                     return ["черг", "повідомлен", "rabbit"].contains(where: title.contains) ? "заголовок из прошлой темы: «\(title)»" : nil
+                 }),
+        Scenario(name: "COPILOT-38: термин «процес відпотоку»", question: "Чим відрізняється процес відпотоку?", language: "uk",
+                 memory: MemoryContext(),
+                 check: { text in
+                     let t = text.lowercased()
+                     if t.contains("відпот") { return "выдуманный термин: «\(firstLine(text))»" }
+                     return t.contains("пот") ? nil : "нет «потік»: «\(firstLine(text))»"
+                 }),
+        Scenario(name: "COPILOT-38: термин «індексу бази даних»", question: "Ще таки, індексу бази даних і новіші потреби", language: "uk",
+                 memory: MemoryContext(),
+                 check: { text in
+                     let t = text.lowercased()
+                     if t.contains("новіш") { return "выдуманный смысл: «\(firstLine(text))»" }
+                     return t.contains("індекс") ? nil : "нет «індекс»: «\(firstLine(text))»"
+                 }),
+    ]
+
+    public static let all: [Scenario] = base + examScenarios + citationScenarios + adherenceScenarios + splitQuestionScenarios
 
     static let base: [Scenario] = [
         // Живой тест COPILOT-06 (распознанный текст как есть): Kafka только в показанной подсказке прошлого хода.

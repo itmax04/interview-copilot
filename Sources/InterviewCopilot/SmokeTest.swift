@@ -89,6 +89,44 @@ enum SmokeTest {
         return failed == 0 ? 0 : 1
     }
 
+    /// `--smoke-question-check [cases.jsonl]` (COPILOT-38): the `question-check` eval through the Groq key in the Keychain
+    /// (the CLI reads only `GROQ_API_KEY`). Synthetic cases only; `INTERVIEWCOPILOT_SMOKE_ONLY` filters by id prefix.
+    static func questionCheck(cases path: String) -> Int32 {
+        let settings = SettingsStore().load()
+        let secrets = KeychainStore()
+        guard let cases = try? QuestionCheckEval.load(URL(fileURLWithPath: path)) else { print("question-check: cannot read \(path)"); return 1 }
+        let only = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_ONLY"]
+        let selected = cases.filter { c in only.map { c.id.hasPrefix($0) } ?? true }
+        let model = settings.modelIDs.groqCheck
+        let done = DispatchSemaphore(value: 0)
+        let result = ResultBox()
+        Task.detached {
+            let keys = secrets.keys(.groq).map(\.key)
+            guard !keys.isEmpty else { print("question-check: NOT RUN — no Groq key"); done.signal(); return }
+            var rows: [QuestionCheckEval.Row] = []
+            for item in selected {
+                var outcome = await QuestionChecker(keys: { keys }, model: model).check(item.input)
+                if outcome.result == .failOpen(.rateLimited) || outcome.result == .failOpen(.timeout) {
+                    try? await Task.sleep(for: .seconds(12))   // free tier: wait out the window once
+                    outcome = await QuestionChecker(keys: { keys }, model: model, budget: 5).check(item.input)
+                }
+                rows.append(.init(item: item, outcome: outcome))
+                let verdict: String = switch outcome.result {
+                case .verdict(let r): r.verdict.rawValue
+                case .failOpen(let reason): "fail_open:" + reason.rawValue
+                }
+                print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) clean=\(rows.last?.clean ?? "")")
+            }
+            let s = QuestionCheckEval.summarize(rows)
+            print("question-check: model=\(model) cases=\(rows.count) questions=\(s.questionsDetected)/\(s.questions) junk_rejected=\(s.junkRejected)/\(s.junk) terms_kept=\(s.termsKept)/\(s.termCases) fail_open=\(s.failOpen) p50_ms=\(s.p50Ms) p90_ms=\(s.p90Ms) \(s.passed ? "PASS" : "FAIL")")
+            if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
+            result.ok = s.passed
+            done.signal()
+        }
+        done.wait()
+        return result.ok ? 0 : 1
+    }
+
     static func memory(runs: Int) -> Int32 {
         let settings = SettingsStore().load()
         let secrets = KeychainStore()

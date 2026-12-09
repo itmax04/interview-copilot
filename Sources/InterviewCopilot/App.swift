@@ -55,6 +55,10 @@ enum InterviewCopilotMain {
             NSApplication.shared.setActivationPolicy(.accessory)
             exit(SmokeTest.panelResize())
         }
+        if let i = args.firstIndex(of: "--smoke-question-check") {
+            setvbuf(stdout, nil, _IOLBF, 0)
+            exit(SmokeTest.questionCheck(cases: i + 1 < args.count ? args[i + 1] : "evals/question-check/cases.jsonl"))
+        }
         if args.contains("--smoke-llm") {
             setvbuf(stdout, nil, _IOLBF, 0)
             exit(SmokeTest.run())
@@ -167,6 +171,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // COPILOT-37 R-11: срок хранения истории — при запуске, а не только при старте следующей сессии.
         sessions.retentionDays = model.settings.historyRetentionDays
         sessions.applyRetention()
+        // COPILOT-38 R-09: a review cut off by quitting the app right after End continues from where it stopped.
+        for id in SessionRecord.interruptedReviews(sessions.store.list()) {
+            Log.app.notice("review_resume reason=interrupted")
+            reviews.start(id)
+        }
         // Язык интерфейса (COPILOT-10) — до первого окна и меню: английская таблица из пакета, при запуске из `.build` — из Resources.
         L10n.loadTable(bundle: .main, fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(model.settings.interfaceLanguage)
@@ -789,7 +798,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gate = QuestionGate(checker: nil, context: { [weak self] in
             self?.questionCheckContext() ?? QuestionCheckContext(subject: "", terms: [])
         })
-        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true, turnID: turn.id); self?.answerTurn(turn) }
+        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(turn.closesGlue, turnID: turn.id); self?.answerTurn(turn) }   // COPILOT-38 R-03
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
         gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
         gate.silenceMs = { [weak self] in self?.turns.interviewerSilenceMs() }   // COPILOT-37 R-23

@@ -109,7 +109,10 @@ public enum QuestionCheck {
     "Розкажіть трохи про себе", "I'd like to hear how you ...") is a "question" even with no question mark: \
     ASR often drops it.
     - "incomplete": a lead-in or a fragment that is likely to be continued ("Расскажите про...", "А якщо..."). \
-    A fragment about a topic from the term list is "incomplete", not "not_question". "clean" is "".
+    A fragment about a topic from the term list is "incomplete", not "not_question". \
+    A statement of interest that names only a generic object and no topic («Мені цікавить ваш досвід.», «Нас интересует \
+    ваш опыт», "I'm interested in your experience") is "incomplete": the topic usually follows after a pause. A request to \
+    tell («Розкажіть про ваш досвід», "Tell me about yourself") is still a "question". "clean" is "".
     - "not_question": ONLY junk, coughs, sound words, ASR artifacts, acknowledgements ("ага", "добре, дякую"), \
     greetings and small talk about the call itself ("мене чути?"), or 3 words or fewer without a request. "clean" is "".
     An utterance of more than 3 words addressed to the candidate (it mentions "you"/"вы"/"ви", the candidate's \
@@ -120,6 +123,12 @@ public enum QuestionCheck {
     If a word in the text sounds like a term from the term list and fits the context, write the term from the list \
     in "clean" (e.g. "свадочинство" -> "судочинство"), but never insert a term that was not said.
     The "answered question" is context only: if the new text continues it, "clean" is the whole merged question.
+    New text that starts mid-sentence («з налаштуванням CI, зокрема як ви запускали тести паралельно») but says what is \
+    asked is a "question", not "incomplete": "clean" is the whole question, merged with the pending phrases. New text that \
+    adds a topic or a detail to the answered question is a "question" too, with the whole merged question in "clean".
+    Speech recognition also breaks words at wrong word boundaries and swaps similar-sounding words («Ще таки» -> «Що таке», \
+    «стекомі купою» -> «стеком і купою»): write the restored real words in "clean". Never write a word or a term that does \
+    not exist; when you cannot tell what was meant, keep the words as heard.
     """
 
     /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).
@@ -404,6 +413,12 @@ public final class QuestionGate {
     public var autoAnswerMinWords = 4
     /// COPILOT-34 R-04: turn ids (chains) that already got an `auto_after_wait` answer.
     private var autoAnsweredChains: Set<Int> = []
+    /// COPILOT-38 R-04: this many unanswered words are a question in progress, not a fragment — the auto-answer is armed
+    /// even when the last phrase is short or judged `not_question`, and even in a chain that already auto-answered
+    /// (then it answers the refined question). The 2026-12-09 call lost a 25-word question this way.
+    public static let substantivePendingWords = 8
+    /// COPILOT-38 R-05: the last answered question; a pending text made only of its words is a repeat, not a new question.
+    private var lastAnswered: String?
     /// COPILOT-37 R-23: ms of interviewer silence now (nil while the interviewer speaks). Set — the auto-answer waits for
     /// `autoAnswerAfter` of silence counted from the end of speech (the end-of-phrase pause and the check already count);
     /// nil — the old fixed wait from the verdict.
@@ -444,6 +459,7 @@ public final class QuestionGate {
         pending.clear()
         answered.removeAll()
         autoAnsweredChains.removeAll()
+        lastAnswered = nil
     }
 
     public func submit(_ turn: Turn) async {
@@ -457,7 +473,7 @@ public final class QuestionGate {
         guard let checker else {
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
             // No gate at all (no key): the hint model's «—» stays the only filter, so no `mustAnswer`.
-            deliver(turn, clean: nil, outcome: "fail_open")
+            deliver(turn, clean: nil, outcome: "fail_open", noCheck: true)
             return
         }
         // H-02 audit 2 F-2: tails glued to an already answered question belong to that chain only. A turn that does not
@@ -546,7 +562,9 @@ public final class QuestionGate {
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
                 // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 4 s safety net.
-                if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords {
+                // COPILOT-38 R-04: so is a short last phrase on top of a long unanswered text.
+                if r.verdict == .incomplete || QuestionGate.words(newText) >= Self.notQuestionAutoAnswerMinWords
+                    || QuestionGate.words(pending.text(at: now())) >= Self.substantivePendingWords {
                     armAutoAnswer(turn, answeredContext: answeredContext)
                 }
             }
@@ -565,7 +583,16 @@ public final class QuestionGate {
         cancelAutoAnswer()
         if separateQuestions {
             // R-04: once per chain (a continuation keeps the turn id) and never on a fragment pile under N words in total.
-            guard !autoAnsweredChains.contains(turn.id), Self.words(pending.text(at: now())) >= autoAnswerMinWords else { return }
+            // COPILOT-38 R-04: a substantive new text in an answered chain is the refined question — answered again.
+            let words = Self.words(pending.text(at: now()))
+            guard words >= autoAnswerMinWords,
+                  !autoAnsweredChains.contains(turn.id) || words >= Self.substantivePendingWords else { return }
+            // COPILOT-38 R-05: a repeat of the answered question («Мені цікавить ваш досвід» again) is not answered twice;
+            // it stays pending, so a continuation is checked together with it.
+            if isRepeatOfLastAnswer(pending.text(at: now())) {
+                Log.metrics.notice("auto_answer_skipped turn=\(turn.id) reason=repeat words=\(words)")
+                return
+            }
         }
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
@@ -598,6 +625,13 @@ public final class QuestionGate {
         }
     }
 
+    /// COPILOT-38 R-05: every word of `text` is a word of the last answered question.
+    func isRepeatOfLastAnswer(_ text: String) -> Bool {
+        guard let lastAnswered else { return false }
+        let words = Set(Self.normalizedWords(text))
+        return !words.isEmpty && words.isSubset(of: Set(Self.normalizedWords(lastAnswered)))
+    }
+
     /// R-23: seconds of the auto-answer wait still left (0 — done); nil while the interviewer speaks. Without `silenceMs`
     /// the whole wait is left (the pre-37 behaviour).
     private func remainingWait(full: TimeInterval) -> TimeInterval? {
@@ -616,8 +650,9 @@ public final class QuestionGate {
     }
 
     /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
-    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false) {
+    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false, noCheck: Bool = false) {
         var t = turn
+        t.noCheck = noCheck
         t.cleanQuestion = clean
         t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
@@ -626,6 +661,7 @@ public final class QuestionGate {
         pending.clear()
         tailChain = nil
         answered[t.id] = t.question
+        lastAnswered = t.question
         onAnswer(t)
     }
 }
@@ -648,4 +684,11 @@ public struct PrecheckTrigger: Sendable {
     }
 
     public mutating func reset() { last = nil }
+}
+
+public extension Turn {
+    /// COPILOT-38 R-03 (COPILOT-34 R-02 as written): only a `question` verdict (or an owner's request, or no check at all —
+    /// review F-1) means the question was complete. After `auto_after_wait` or a failed check (fail-open) the interviewer
+    /// may still be finishing it: the continuation glues and rebuilds the same hint.
+    var closesGlue: Bool { noCheck || checkOutcome == nil || checkOutcome == "question" }
 }

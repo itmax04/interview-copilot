@@ -168,13 +168,24 @@ public enum PromptBuilder {
 
     static let examTopicRule = topicQuestionRule
 
+    /// COPILOT-38 R-06: the heading of a vague lead-in was taken from the previous question (test call 2026-12-09).
+    static let titleSourceRule = """
+        The **bold** title names what the current utterance asks — never a topic from <active_topic> or <interview_history> \
+        unless it is a short follow-up; no topic named («Мені цікавить ваш досвід.») → a general title.
+        """
+
+    /// COPILOT-38 R-06: a short statement of interest («Мені цікавить ваш досвід.») is not a follow-up of the active topic.
+    static let shortStatementNote = "but a statement of interest with a generic object is a new question with no topic yet "
+        + "(«Мені цікавить ваш досвід.»): answer it in general and do not take a topic from <active_topic>; "
+
     /// COPILOT-28 R-06: агрессивная фонетическая и предметная реконструкция невнятной речи без выдумывания несуществующих терминов и без заглушек «не расслышал».
     static let phoneticReconstructionRule = """
         Phonetic & domain ASR reconstruction: <question> comes from live speech recognition of fast or slurred speech and may \
         contain phonetic substitutions or broken word boundaries (e.g. «звучне рішення та прагляд» → «Заочне рішення та його перегляд», \
-        «ціна посту» → «Ціна позову», «апаріційне провачення» → «Апеляційне провадження», «застерічне» → «Зустрічне»); \
+        «ціна посту» → «Ціна позову», «апаріційне провачення» → «Апеляційне провадження», «стекомі купою» → «стеком і купою»); \
         infer the most likely intended real, established term in the session's discipline or notes, put the clean reconstructed \
-        title in the **Bold Heading** on line 1, and answer it directly — NEVER invent non-existent terminology for a typo and \
+        title in the **Bold Heading** on line 1, and answer it directly — NEVER invent non-existent terminology for a typo (a word that is still no real term is never explained as one: end \
+        the heading with « (?)») and \
         NEVER output "didn't catch clearly" / "не розчув" disclaimers.
         """
 
@@ -329,6 +340,7 @@ public enum PromptBuilder {
         improvise a confident, plausible answer from the context.
         - \(phoneticReconstructionRule)
         - \(compoundTicketRule)
+        - \(titleSourceRule)
         - <interview_history> and <earlier_in_interview> record real exchanges: stay consistent with earlier answers and do not repeat them.
         - Only "Candidate:" lines are what the candidate actually said; a "Shown suggestion" line may not have been said, so keep facts \
         consistent with it, but it is never evidence of what the candidate said. Never invent what the candidate said earlier: if the \
@@ -624,7 +636,7 @@ public enum PromptBuilder {
         } else if shortQuestion, followUp.activeTopic != nil {
             task += " The question is short: if it has no subject of its own («А друга?», «Третій пункт?», «А в кримінальному праві?»), "
                 + "it continues <active_topic> and the last exchange in <interview_history> — answer that next item of the same topic; "
-                + "otherwise answer it as a new question."
+                + shortStatementNote + "otherwise answer it as a new question."
         }
         if strictCitations, !followUp.isFollowUp { task += " " + citationReminder }
         if let answerLanguage {
