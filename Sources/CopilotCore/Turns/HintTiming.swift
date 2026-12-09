@@ -83,6 +83,10 @@ public struct LatencyReport: Equatable, Sendable {
     public var glued: [String: Int] = [:]
     /// COPILOT-34 R-06: `turn_unglued` lines by reason (`new_question|answered|fragments`).
     public var unglued: [String: Int] = [:]
+    /// COPILOT-35 R-03: `hint_citation` lines — hints, citation numbers in them, and those absent from the sources.
+    public var citationHints = 0
+    public var citationsCited = 0
+    public var citationsUnsupported = 0
 
     /// `key=value` pairs after `event ` in a log line; nil if the event is not in the line.
     static func fields(_ line: Substring, event: String) -> [String: String]? {
@@ -123,6 +127,12 @@ public struct LatencyReport: Equatable, Sendable {
                 continue
             }
             if isRateLimit(line) { r.rateLimits += 1 }
+            if let f = fields(line, event: "hint_citation") {
+                r.citationHints += 1
+                r.citationsCited += f["cited"].flatMap(Int.init) ?? 0
+                r.citationsUnsupported += f["unsupported"].flatMap(Int.init) ?? 0
+                continue
+            }
             if let f = fields(line, event: "turn_glued") { r.glued[f["reason"] ?? "-", default: 0] += 1; continue }
             if let f = fields(line, event: "turn_unglued") { r.unglued[f["reason"] ?? "-", default: 0] += 1; continue }
             if fields(line, event: "precheck_start") != nil { r.precheckStarts += 1; continue }
@@ -177,6 +187,9 @@ public struct LatencyReport: Equatable, Sendable {
         if !glued.isEmpty || !unglued.isEmpty {
             func part(_ d: [String: Int]) -> String { d.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ") }
             lines.append("glue: glued=\(glued.values.reduce(0, +)) [\(part(glued))] unglued=\(unglued.values.reduce(0, +)) [\(part(unglued))]")
+        }
+        if citationHints > 0 {
+            lines.append("citations: hints=\(citationHints) cited=\(citationsCited) unsupported=\(citationsUnsupported)")
         }
         return lines.joined(separator: "\n")
     }

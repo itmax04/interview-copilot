@@ -1,7 +1,7 @@
 # COPILOT-35: Handoff
 
 ID: COPILOT-35-handoff · Branch: `feat/copilot-35-hint-facts` (from `main` `52a2012`, owner's instruction) ·
-Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01, P-02 done; P-03 next**
+Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01, P-02, P-03 done; P-04 next**
 
 ## Identity
 - Base: `main` `52a2012` (COPILOT-33 + 34 merged, PR #14). Tree clean at the start. Not pushed.
@@ -58,6 +58,26 @@ COPILOT-24 D1 (material is a guide) kept.
   - English «part 2» and «clause» generic uses: «part» not matched; «clause N» is a `point`.
   - Not covered (known): spelled-out numbers («статья двести пятьдесят седьмая»), Roman numerals, «ст. 257 і 258» (second number).
 
+## P-03 result
+- **P-03 (2026-12-09, red `CitationRulePromptTests`, green in the next commit)** — `PromptBuilder.citationRule` (≈520 chars, no digits,
+  names no `<profile>` tag so no-profile / regular prompts stay clean) is appended to `system` (interview, AI interview, no-profile, no-session
+  — via `tail`), `regularSystem`, `examSystem` (replaces the «and you are uncertain» sentence; «NEVER fabricate…» and D1 guide wording kept),
+  the follow-up task instruction in `user`, and `refine` (also reached by exam/regular chips). `strictCitations: Bool = true` parameter on
+  `system`, `hintRequest`, `strongRequest`, `refine` (`user` default false, driven by `hintRequest`); `AppSettings.strictCitations`
+  (default on, old files decode to on) wired in `AnswerController` (hint, strong, refine). Off == `52a2012`: sha256 golden of 4 types ×
+  with/without profile, no-session, user part, follow-up, refine (taken from the unchanged code before the edit).
+  `Citation.logLine` → `hint_citation turn=N cited=N unsupported=M` after every finished `.hint` answer (numbers only; sources = system +
+  user messages, `<previous_answer>` stripped so a refine cannot launder an invented number); `LatencyReport` sums it
+  (`citations: hints= cited= unsupported=`).
+  Checks: red = compile error (missing API) at commit before the code; `swift build` PASS; `swift test --no-parallel` PASS (1045 tests, 156 suites);
+  `scripts/run-evals.sh` PASS, every baseline line equal (materials it 23/24, 2/8); `scripts/secret-scan.sh` PASS (0 findings);
+  l10n / build-app NOT RUN (no UI strings; no settings toggle added to the UI); live prompt behaviour NOT RUN (P-06).
+  Executor decisions (P-03):
+  - The Groq-budget guard in `PromptBuilderTests` (typical interview prompt) rose 8_600 → 9_200 chars: the rule costs ~520 chars (≈130 tokens). Measured, not guessed (was 8 466 → 8 990).
+  - Rule wording: «resume or job description» instead of `<profile>` — existing tests forbid `<profile>` in regular / no-profile prompts.
+  - No UI toggle for `strictCitations` (spec only asks for the setting); the log line is written regardless of the flag, so off/on runs can be compared.
+  - Follow-up instruction gets the full rule only when `isFollowUp`; a plain question relies on the system part.
+
 ## Baseline (2026-12-09, `scripts/run-evals.sh`, exit 0)
 | Suite | Result |
 |---|---|
@@ -91,5 +111,5 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-03: `PromptBuilder.citationRule` + `hint_citation` log using `Citation` (red `PromptBuilderTests` first). Tier standard, new session.
+- P-04: `MaterialTerms.extract`, wizard pre-fill, runtime fallback (red `MaterialTermsTests` first). Tier standard, new session.
 - P-05 will take only the clip fix (and maybe the gate) from the P-01 numbers above.

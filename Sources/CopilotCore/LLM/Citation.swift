@@ -48,6 +48,11 @@ public enum Citation {
         return cited.filter { !supported.contains($0.key) }
     }
 
+    /// COPILOT-35 R-03: log line after a finished hint — numbers only, never the text of the answer or of a citation.
+    public static func logLine(turn: Int, answer: String, sources: [String]) -> String {
+        "hint_citation turn=\(turn) cited=\(references(in: answer).count) unsupported=\(unsupported(answer: answer, sources: sources).count)"
+    }
+
     // MARK: Rules
 
     private struct Rule: @unchecked Sendable {  // NSRegularExpression неизменяема

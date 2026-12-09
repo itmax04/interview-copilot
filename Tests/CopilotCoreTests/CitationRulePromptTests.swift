@@ -16,7 +16,7 @@ struct CitationRulePromptTests {
     @Test("citationRule is a document-number rule with sources and no numbers of its own")
     func ruleShape() {
         let r = PromptBuilder.citationRule
-        for word in ["<materials>", "<cards>", "<active_topic>", "<profile>", "<transcript>", "owner", "ISO", "RFC", "CVE", "article"] {
+        for word in ["<materials>", "<cards>", "<active_topic>", "resume", "<transcript>", "owner", "ISO", "RFC", "CVE", "article"] {
             #expect(r.contains(word), "missing \(word)")
         }
         #expect(Citation.references(in: r).isEmpty)
@@ -82,7 +82,7 @@ struct CitationRulePromptTests {
         ]
         for (k, want) in golden {
             let t = SessionType(rawValue: String(k.split(separator: ".")[0]))!
-            #expect(sha(sys(t, profile: profile, strict: false)) == want, k)
+            #expect(sha(sys(t, profile: profile, strict: false)) == want, Comment(rawValue: k))
         }
         let noProfile: [SessionType: String] = [
             .interview: "d99c19a6e06662999723a68463c65dfa19e76cc56b23552882ecb5921ea78dca",
