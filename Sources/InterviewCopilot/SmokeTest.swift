@@ -117,7 +117,7 @@ enum SmokeTest {
                     let verdict = failure.isEmpty ? (PromptScenarios.refineGuardIssue(scenario, text: text) ?? scenario.check(text)) : "нет ответа: \(failure)"
                     if verdict == nil { passed += 1 }
                     print("\(verdict == nil ? "PASS" : "FAIL") [\(scenario.name) #\(run)] \(provider) | "
-                          + (verdict ?? PromptScenarios.firstLine(text)))
+                          + (verdict ?? PromptScenarios.firstLine(PromptBuilder.splitNoMaterials(text).rest)))
                     // Данные синтетические: полный ответ при FAIL — для разбора (INTERVIEWCOPILOT_SMOKE_FULL=1).
                     if verdict != nil, ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_FULL"] != nil { print(text) }
                 }

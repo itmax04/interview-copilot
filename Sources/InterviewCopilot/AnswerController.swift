@@ -401,6 +401,25 @@ final class AnswerController {
         }
     }
 
+    /// COPILOT-36 R-01: the level this hint is built and judged with (session override, else Settings).
+    private func adherenceLevel(_ settings: AppSettings) -> AdherenceLevel {
+        AdherenceLevel.effective(session: session()?.adherence, settings: settings.adherenceLevel)
+    }
+
+    /// COPILOT-36 R-05: what the ⚠ verdict needs. `passed` — a material, card or topic reached the prompt for this question.
+    /// Sources exist = the profile in use has materials or (outside regular calls, which carry no cards) bank cards.
+    private func noMaterialsContext(_ settings: AppSettings, passed: Bool) -> NoMaterialsContext {
+        let usesProfile = settings.useProfile || isRegularCall || isExamCall
+        let exist = usesProfile && (!bank.materialIndex.entries.isEmpty || (!isRegularCall && !bank.cards.isEmpty))
+        return NoMaterialsContext(level: adherenceLevel(settings), sourcesExist: exist, anyPassedGate: passed)
+    }
+
+    /// A material above the prompt gate (0.52), a base card, a card above the card gate (0.62) or a topic reached the hint prompt.
+    private func gatesPassed(base: BankCard?, top: [CardScore], materials: [MaterialHit], compactBudget: Bool = true) -> Bool {
+        PromptBuilder.anySourceReachedPrompt(materialScores: materials.map(\.score), hasBaseCard: base != nil,
+                                             cardScores: top.map(\.score), hasTopic: activeTopic != nil, compactBudget: compactBudget)
+    }
+
     private func hintRequest(question: String, base: BankCard?, top: [CardScore], settings: AppSettings,
                              memory: MemoryContext = MemoryContext(), materials: [MaterialHit] = [],
                              isFollowUp: Bool? = nil, forced: Bool = false) -> LLMRequest {
@@ -411,7 +430,7 @@ final class AnswerController {
                                   materials: (settings.useProfile || isRegularCall || isExamCall) ? materials : [],
                                   session: sessionPrompt,
                                   followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced,
-                                  strictCitations: settings.strictCitations)
+                                  adherence: adherenceLevel(settings))
     }
 
     private func route(_ turn: Turn, match: BankMatch, settings: AppSettings, materials: [MaterialHit] = [],
@@ -440,7 +459,8 @@ final class AnswerController {
                                                materials: materials, isFollowUp: isFollowUp, forced: turn.answerRequired)
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
-                              label: label, genID: genID, expectedLanguage: expectedLang) { [weak self] answer in
+                              label: label, genID: genID, expectedLanguage: expectedLang,
+                              noMaterials: self.noMaterialsContext(settings, passed: self.gatesPassed(base: base, top: top, materials: materials))) { [weak self] answer in
                     self?.activeTopic?.lastShownHint = answer
                 }
             }
@@ -494,7 +514,8 @@ final class AnswerController {
 
     private func generate(turn: Turn, chain: ProviderChain, request: LLMRequest, fallbackTop: [CardScore], slot: Slot,
                           label: String = "generated", genID: UInt64? = nil, expectedLanguage: String? = nil,
-                          retryDepth: Int = 0, refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) {
+                          retryDepth: Int = 0, refine: RefineKind? = nil, noMaterials: NoMaterialsContext? = nil,
+                          onComplete: ((String) -> Void)? = nil) {
         let effectiveGenID = genID ?? activeGenerationID
         // COPILOT-24 R-06: для уточнения строка «❓» не требуется; остальные проверки те же.
         let guardCfg: OutputSanityGuard.Config? = (request.purpose == .hint && retryDepth == 0)
@@ -520,7 +541,7 @@ final class AnswerController {
                 }
                 self.generate(turn: turn, chain: nextChain, request: retryRequest, fallbackTop: fallbackTop, slot: slot,
                               label: label, genID: effectiveGenID, expectedLanguage: expectedLanguage,
-                              retryDepth: retryDepth + 1, refine: refine, onComplete: onComplete)
+                              retryDepth: retryDepth + 1, refine: refine, noMaterials: noMaterials, onComplete: onComplete)
             }
         } else {
             onReject = nil
@@ -528,7 +549,7 @@ final class AnswerController {
         let consume = makeConsumer(turn: turn, purpose: request.purpose, fallbackTop: fallbackTop, slot: slot, label: label,
                                    requestedAt: Self.now(), citationSources: Self.citationSources(of: request),
                                    genID: effectiveGenID, sanityGuard: guardCfg.map { OutputSanityGuard(config: $0) },
-                                   onReject: onReject, refine: refine, onComplete: onComplete)
+                                   onReject: onReject, refine: refine, noMaterials: noMaterials, onComplete: onComplete)
         generation = Task { [weak self] in
             for await event in chain.run(request) {
                 if Task.isCancelled { return }
@@ -590,7 +611,11 @@ final class AnswerController {
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
                               requestedAt: Double, citationSources: [String] = [], speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
-                              refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
+                              refine: RefineKind? = nil, noMaterials: NoMaterialsContext? = nil,
+                              lateNoMaterials: (@MainActor () -> NoMaterialsContext?)? = nil,
+                              onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
+        // A speculative draft may be adopted before its request (and so its ⚠ context) is built: read it at use time.
+        func noMaterialsNow() -> NoMaterialsContext? { noMaterials ?? lateNoMaterials?() }
         var text = ""
         var provider: ProviderID?
         var actualModel: String?
@@ -600,6 +625,14 @@ final class AnswerController {
         var lastCheckedCount = 0
         var rejected = false
         var headingApplied = false
+        // COPILOT-36 R-05: on strict levels the marker line is stripped from what is shown / stored; the verdict (model marker or
+        // deterministic code case) is recomputed from the text so far.
+        func view(_ raw: String) -> (rest: String, verdict: NoMaterialsVerdict) {
+            guard let nm = noMaterialsNow() else { return (raw, .none) }
+            let strict = nm.level == .strict || nm.level == .materialsOnly
+            let sp = strict ? PromptBuilder.splitNoMaterials(raw) : (marked: false, rest: raw)
+            return (sp.rest, nm.verdict(modelMarked: sp.marked))
+        }
         return { [weak self] event in
             guard let self else { return }
             if let genID, self.activeGenerationID != genID { return }
@@ -625,32 +658,35 @@ final class AnswerController {
                 }
             case .text(let t):
                 text += t
+                let seen = view(text)
+                let clean = seen.rest
                 // «—» — не вопрос: ничего не показываем, пока не станет ясно (R-11).
-                if PromptBuilder.isNoAnswer(text) || (text.count <= 2 && "—–-".contains(text.trimmingCharacters(in: .whitespaces))) { return }
+                if PromptBuilder.isNoAnswer(clean) || (clean.count <= 2 && "—–-".contains(clean.trimmingCharacters(in: .whitespaces))) { return }
                 if let sanityGuard {
                     if !revealed {
-                        guard text.count >= sanityGuard.config.earlyBufferChars else { return }
-                        if let issue = sanityGuard.check(text, isFinal: false), let onReject {
+                        guard clean.count >= sanityGuard.config.earlyBufferChars else { return }
+                        if let issue = sanityGuard.check(clean, isFinal: false), let onReject {
                             rejected = true
                             onReject(issue, provider)
                             return
                         }
                         revealed = true
-                        lastCheckedCount = text.count
-                    } else if text.count - lastCheckedCount >= 120 {
-                        lastCheckedCount = text.count
-                        if let issue = sanityGuard.check(text, isFinal: false), let onReject {
+                        lastCheckedCount = clean.count
+                    } else if clean.count - lastCheckedCount >= 120 {
+                        lastCheckedCount = clean.count
+                        if let issue = sanityGuard.check(clean, isFinal: false), let onReject {
                             rejected = true
                             onReject(issue, provider)
                             return
                         }
                     }
                 }
-                let shown = text, source = "\(Self.label(provider, actualModel)) · \(Self.kindTitle(label))", latency = firstMs.map { $0 / 1000 }
+                let shown = clean, source = "\(Self.label(provider, actualModel)) · \(Self.kindTitle(label))", latency = firstMs.map { $0 / 1000 }
                 self.panel.history.update(entry: slot.entry, version: slot.version) { v in
                     v.text = shown
                     v.source = source
                     if let latency { v.latency = latency }
+                    v.notFromMaterials = seen.verdict.flagged
                     v.status = .streaming
                 }
                 if !headingApplied, purpose == .hint, refine == nil,
@@ -669,7 +705,9 @@ final class AnswerController {
             case .usage(_, _, let u):
                 usage = u // учтено в `account`
             case .finished:
-                if PromptBuilder.isNoAnswer(text) {
+                let seen = view(text)
+                let clean = seen.rest
+                if PromptBuilder.isNoAnswer(clean) {
                     // Не вопрос: вопрос из истории убирается, просмотр — к предыдущему (R-11, COPILOT-09 R-08).
                     let versionCount = self.panel.history.entry(slot.entry)?.versions.count ?? 0
                     if versionCount > 1, turn.isContinuation {
@@ -694,18 +732,19 @@ final class AnswerController {
                     Log.metrics.notice("not_a_question turn=\(turn.id)")
                     self.onNotAQuestion?(turn)
                 } else {
-                    if let sanityGuard, let issue = sanityGuard.check(text, isFinal: true), let onReject {
+                    if let sanityGuard, let issue = sanityGuard.check(clean, isFinal: true), let onReject {
                         rejected = true
                         onReject(issue, provider)
                         return
                     }
-                    let shown = text, source = "\(Self.label(provider, actualModel)) · \(Self.kindTitle(label))", latency = firstMs.map { $0 / 1000 }
+                    let shown = clean, source = "\(Self.label(provider, actualModel)) · \(Self.kindTitle(label))", latency = firstMs.map { $0 / 1000 }
                     self.panel.history.update(entry: slot.entry, version: slot.version) { v in
                         if !revealed {
                             v.text = shown
                             v.source = source
                             if let latency { v.latency = latency }
                         }
+                        v.notFromMaterials = seen.verdict.flagged
                         v.status = .complete
                     }
                     if !headingApplied, purpose == .hint, refine == nil,
@@ -714,8 +753,12 @@ final class AnswerController {
                         self.applyReconstructedHeading(heading, entryID: slot.entry, rawQuestion: turn.text)
                     }
                     // Строка «понял вопрос» (COPILOT-15 R-10) — только для владельца на панели: в память и историю идёт ответ.
-                    let answer = UnderstoodLine.answer(text)
-                    Log.metrics.notice("understood_line turn=\(turn.id) state=\(UnderstoodLine.state(text), privacy: .public)")
+                    let answer = UnderstoodLine.answer(clean)
+                    Log.metrics.notice("understood_line turn=\(turn.id) state=\(UnderstoodLine.state(clean), privacy: .public)")
+                    // COPILOT-36 R-09: level and ⚠ numbers only, never text.
+                    if purpose == .hint, let noMaterials = noMaterialsNow() {
+                        Log.metrics.notice("\(PromptBuilder.hintLevelLogLine(level: noMaterials.level, verdict: seen.verdict), privacy: .public)")
+                    }
                     // COPILOT-35 R-03: numbers only (cited / not found in the prompt); the answer text is never logged.
                     if purpose == .hint {
                         Log.metrics.notice("\(Citation.logLine(turn: turn.id, answer: answer, sources: citationSources), privacy: .public)")
@@ -757,6 +800,7 @@ final class AnswerController {
         var request: LLMRequest?
         var chain: ProviderChain?
         var expectedLanguage: String?
+        var noMaterials: NoMaterialsContext?
         private var buffered: [ChainEvent] = []
         private var consumer: (@MainActor (ChainEvent) -> Void)?
 
@@ -822,6 +866,7 @@ final class AnswerController {
             let request = self.hintRequest(question: text, base: base, top: top, settings: settings, memory: memory,
                                            materials: d.materials)
             d.fallbackTop = top
+            d.noMaterials = self.noMaterialsContext(settings, passed: self.gatesPassed(base: base, top: top, materials: d.materials))
             d.request = request
             d.expectedLanguage = expectedLang
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
@@ -874,13 +919,14 @@ final class AnswerController {
             if let req = d.request, let chain = d.chain {
                 let nextChain = self.retryChain(from: chain, excluding: failedProvider) ?? chain
                 self.generate(turn: turn, chain: nextChain, request: req, fallbackTop: d.fallbackTop, slot: slot,
-                              genID: genID, expectedLanguage: expectedLang, retryDepth: 1)
+                              genID: genID, expectedLanguage: expectedLang, retryDepth: 1, noMaterials: d.noMaterials)
             } else {
                 self.answerNormally(turn, slot: slot, genID: genID)
             }
         }
         d.attach(makeConsumer(turn: turn, purpose: .hint, fallbackTop: d.fallbackTop, slot: slot, label: "generated",
-                              requestedAt: d.startedAt, citationSources: d.request.map(Self.citationSources(of:)) ?? [], speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
+                              requestedAt: d.startedAt, citationSources: d.request.map(Self.citationSources(of:)) ?? [], speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject,
+                              lateNoMaterials: { [weak d] in d?.noMaterials }))
     }
 
     /// Подпись вида ответа рядом с моделью — на языке интерфейса (COPILOT-12: раньше «generated» было по-английски
@@ -945,11 +991,15 @@ final class AnswerController {
                                                   memory: memory, generalInstructions: bank.generalInstructions,
                                                   materials: settings.useProfile || isRegularCall ? lastMaterials : [],
                                                   session: sessionPrompt, followUp: followUpContext(for: turn.text),
-                                                  strictCitations: settings.strictCitations)
+                                                  adherence: adherenceLevel(settings))
         // Задержка для сильной модели считаем от нажатия.
         let manual = Turn(id: turn.id, text: turn.text, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
         guard let slot = entry(for: turn, kind: .strong) else { return }
-        generate(turn: manual, chain: chain, request: request, fallbackTop: lastMatch?.top ?? [], slot: slot, label: "strong")
+        generate(turn: manual, chain: chain, request: request, fallbackTop: lastMatch?.top ?? [], slot: slot, label: "strong",
+                 noMaterials: noMaterialsContext(settings, passed: gatesPassed(base: settings.useProfile ? lastMatch?.matched?.card : nil,
+                                                                              top: settings.useProfile ? lastMatch?.top ?? [] : [],
+                                                                              materials: settings.useProfile || isRegularCall ? lastMaterials : [],
+                                                                              compactBudget: false)))
     }
 
     /// Ответ по скриншоту (P-09): новый вопрос «Скриншот задачи».
@@ -1021,6 +1071,8 @@ final class AnswerController {
     /// Новая версия показанного ответа по указанию владельца («короче», «без Kafka»). Прежняя версия остаётся.
     func refine(_ instruction: String, label: String? = nil, kind: RefineKind = .custom) {
         guard let entry = panel.history.current, let previous = entry.current?.text, !previous.isEmpty else { return }
+        // The refine prompt carries no cards: a previous answer that was not ⚠ keeps its basis (no code ⚠ on refine).
+        let previousGrounded = entry.current?.notFromMaterials == false
         onEndGlue?()
         let settings = effectiveSettings
         let secrets = model.secrets
@@ -1036,10 +1088,12 @@ final class AnswerController {
             let request = PromptBuilder.refine(self.hintRequest(question: entry.question, base: nil, top: [], settings: settings,
                                                                 memory: memory, materials: self.lastMaterials, forced: turn.forced),
                                                previousAnswer: previous, instruction: instruction,
-                                               strictCitations: settings.strictCitations)
+                                               adherence: self.adherenceLevel(settings))
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
-            self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind)
+            self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind,
+                          noMaterials: self.noMaterialsContext(settings, passed: previousGrounded
+                                                                   || self.gatesPassed(base: nil, top: [], materials: self.lastMaterials)))
         }
     }
 

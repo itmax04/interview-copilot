@@ -438,6 +438,8 @@
 "Предыдущий ответ" = "Previous answer";
 "Понятый вопрос: %@" = "Understood question: %@";
 "Прервано новым вопросом" = "Interrupted by a new question";
+"не из материалов" = "not from materials";
+"Ответ не из материалов" = "Answer not from materials";
 "Новый ответ" = "New answer";
 "Вопрос: " = "Question: ";
 "Скопировать ответ" = "Copy answer";
@@ -1146,3 +1148,13 @@
 "Законченный вопрос со знаком «?» начинает новый ход, а не дописывается к прошлому. Выключите, если вопрос часто разрывается паузой посередине." = "A complete question ending with «?» starts a new turn instead of being appended to the previous one. Turn off if a question is often split by a pause in the middle.";
 "Проверка «вопрос или нет» стартует по строке «Слышу», пока облачное распознавание ещё доделывает фразу. Ответ строится по итоговому тексту: если он отличается, проверка повторяется." = "The «question or not» check starts from the \"Heard\" line while cloud recognition is still finishing the phrase. The answer is built from the final text: if it differs, the check runs again.";
 "Модель не дала ответа" = "The model gave no answer";
+"Насколько строго следовать инструкциям и материалам" = "How strictly to follow instructions and materials";
+"Строгость" = "Strictness";
+"Как в настройках (%@)" = "Same as in Settings (%@)";
+"Свободно" = "Free";
+"Строго" = "Strict";
+"Только по материалам" = "Materials only";
+"Материалы как фон: модель смело дополняет ответ своими знаниями" = "Materials as background: the model freely adds its own knowledge";
+"Материалы как ориентир плюс знания модели — как сейчас" = "Materials as a guide plus the model's knowledge — as it is now";
+"Опора на материалы и карточки, инструкции повторяются; без опоры — пометка ⚠" = "Relies on materials and cards, instructions are repeated; without support — a ⚠ mark";
+"Только факты из материалов, карточек и резюме; остальное — с пометкой ⚠" = "Only facts from materials, cards and the résumé; anything else — with a ⚠ mark";

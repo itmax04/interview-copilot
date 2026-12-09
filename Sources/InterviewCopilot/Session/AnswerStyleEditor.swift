@@ -17,6 +17,8 @@ final class StylePreview {
         var generalInstructions = ""
         var sessionType: SessionType = .interview
         var sessionInstructions = ""
+        /// COPILOT-36 R-07: the session's own level (wizard override), nil = inherit the Settings default.
+        var sessionAdherence: AdherenceLevel?
         /// Язык примера: uk / ru / en.
         var language = "uk"
     }
@@ -72,7 +74,7 @@ final class StylePreview {
             question: questionText, transcript: [], cards: [], baseCard: nil, profile: context.profile,
             redactPII: context.settings.piiFilterEnabled, answerLanguage: language, generalInstructions: context.generalInstructions,
             session: SessionPrompt(type: context.sessionType, instructions: context.sessionInstructions, style: style),
-            strictCitations: context.settings.strictCitations)
+            adherence: AdherenceLevel.effective(session: context.sessionAdherence, settings: context.settings.adherenceLevel))
         let settings = context.settings, secrets = context.secrets, providers = providers
         task = Task { [weak self] in
             try? await Task.sleep(for: delay)

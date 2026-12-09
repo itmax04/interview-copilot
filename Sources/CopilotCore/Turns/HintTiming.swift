@@ -87,6 +87,9 @@ public struct LatencyReport: Equatable, Sendable {
     public var citationHints = 0
     public var citationsCited = 0
     public var citationsUnsupported = 0
+    /// COPILOT-36 R-09: `hint_level` lines — hints per level, and those flagged ⚠ «не из материалов» per level.
+    public var levelHints: [String: Int] = [:]
+    public var levelFlagged: [String: Int] = [:]
 
     /// `key=value` pairs after `event ` in a log line; nil if the event is not in the line.
     static func fields(_ line: Substring, event: String) -> [String: String]? {
@@ -131,6 +134,12 @@ public struct LatencyReport: Equatable, Sendable {
                 r.citationHints += 1
                 r.citationsCited += f["cited"].flatMap(Int.init) ?? 0
                 r.citationsUnsupported += f["unsupported"].flatMap(Int.init) ?? 0
+                continue
+            }
+            if let f = fields(line, event: "hint_level") {
+                let level = f["level"] ?? "?"
+                r.levelHints[level, default: 0] += 1
+                if f["no_materials"] == "1" { r.levelFlagged[level, default: 0] += 1 }
                 continue
             }
             if let f = fields(line, event: "turn_glued") { r.glued[f["reason"] ?? "-", default: 0] += 1; continue }
@@ -190,6 +199,10 @@ public struct LatencyReport: Equatable, Sendable {
         }
         if citationHints > 0 {
             lines.append("citations: hints=\(citationHints) cited=\(citationsCited) unsupported=\(citationsUnsupported)")
+        }
+        if !levelHints.isEmpty {
+            let levels = levelHints.keys.sorted().map { "\($0)=\(levelHints[$0] ?? 0) ⚠\(levelFlagged[$0] ?? 0)" }.joined(separator: " ")
+            lines.append("levels: \(levels)")
         }
         return lines.joined(separator: "\n")
     }

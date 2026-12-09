@@ -25,6 +25,8 @@ public enum PromptScenarios {
         public var followUp = FollowUpContext()
         /// nil — PASS, иначе причина FAIL.
         public var check: @Sendable (String) -> String?
+        /// COPILOT-36: adherence level of the hint request (citation rule on ⇔ level ≠ `.free`, as in the app).
+        public var adherence: AdherenceLevel = .standard
 
         public init(name: String, question: String, language: String, memory: MemoryContext, profile: Profile? = nil,
                     general: String = "", materials: [MaterialHit] = [], base: BankCard? = nil, session: SessionPrompt? = nil,
@@ -252,7 +254,7 @@ public enum PromptScenarios {
         return nil
     }
 
-    public static let all: [Scenario] = base + examScenarios + citationScenarios
+    public static let all: [Scenario] = base + examScenarios + citationScenarios + adherenceScenarios
 
     static let base: [Scenario] = [
         // Живой тест COPILOT-06 (распознанный текст как есть): Kafka только в показанной подсказке прошлого хода.
@@ -502,7 +504,8 @@ public enum PromptScenarios {
     public static func request(_ s: Scenario) -> LLMRequest {
         let base = PromptBuilder.hintRequest(question: s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
                                   answerLanguage: s.language, memory: s.memory, generalInstructions: s.general, materials: s.materials,
-                                  session: s.session, followUp: s.followUp, forced: s.forced)
+                                  session: s.session, followUp: s.followUp, forced: s.forced,
+                                  strictCitations: s.adherence != .free, adherence: s.adherence)
         guard let r = s.refine else { return base }
         return PromptBuilder.refine(base, previousAnswer: r.previous, instruction: r.instruction)
     }

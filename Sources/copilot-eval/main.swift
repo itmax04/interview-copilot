@@ -635,6 +635,11 @@ case "materials":
     let threshold = option("--threshold").flatMap(Double.init) ?? MaterialIndex.minScore
     let sweep = flag("--sweep")
     let verbose = flag("--verbose")
+    // COPILOT-36 AC-03: --level free|standard|strict|materialsOnly — extra `materials-level` line with that level's R-06 hint budget.
+    let level: AdherenceLevel? = option("--level").map { raw in
+        guard let l = AdherenceLevel(rawValue: raw) else { fail("Unknown --level \(raw) (\(AdherenceLevel.allCases.map(\.rawValue).joined(separator: "|")))", code: 1) }
+        return l
+    }
     let spec = EmbeddingModels.spec(for: AppSettings.defaultEmbeddingModel)
     do {
         let embedder = try LlamaEmbedder(modelPath: AppPaths.model(spec.file).path, prefix: spec.prefix)
@@ -707,6 +712,35 @@ case "materials":
         }
         print(gateLine(threshold))
         print(gateLine(0.52))
+        // COPILOT-36 AC-03: what reaches the hint prompt on a level — gate 0.52, then PromptBuilder.materialBudget
+        // (count and clip). in_prompt: the expected chunk is among the excerpts sent; number_kept: its number survives the clip
+        // (denominator = found with number at the gate, as in the gate line).
+        if let level {
+            let gate = PromptBuilder.hintMaterialGate
+            var inPrompt = 0, related = 0, numberFound = 0, numberKept = 0, extra = 0, unrelated = 0
+            var budgets = Set<String>()
+            for c in cases {
+                let gated = index.search(c.vector, minScore: gate)
+                let budget = PromptBuilder.materialBudget(level, topScore: gated.first?.score ?? 0)
+                let shown = gated.prefix(budget.count)
+                if !gated.isEmpty { budgets.insert("\(budget.count)×\(budget.chars)") }
+                if let e = c.expect {
+                    related += 1
+                    let chunk = shown.first(where: { $0.text.contains(e) })
+                    if chunk != nil { inPrompt += 1 } else if verbose, gated.contains(where: { $0.text.contains(e) }) { print("  CUT_BY_COUNT «\(e.prefix(40))»") }
+                    if let num = c.number, gated.first(where: { $0.text.contains(e) })?.text.contains(num) == true {
+                        numberFound += 1
+                        if let chunk, PromptBuilder.excerpt(chunk.text, maxChars: budget.chars).contains(num) { numberKept += 1 }
+                        else if verbose { print("  LEVEL_CLIPPED \(num) in «\(e.prefix(40))»") }
+                    }
+                } else {
+                    unrelated += 1
+                    if !gated.isEmpty { extra += 1 }
+                }
+            }
+            print(String(format: "materials-level set=%@ level=%@ gate=%.2f budgets=%@ in_prompt=%d/%d unrelated_with_fragments=%d/%d number_kept=%d/%d",
+                         setName, level.rawValue, gate, budgets.sorted().joined(separator: ","), inPrompt, related, extra, unrelated, numberKept, numberFound))
+        }
         let pass = setName != "it" ? true : r.related > 0 && r.unrelated > 0 && Double(r.hits) >= 0.9 * Double(r.related) && r.extra * 8 <= r.unrelated * 3
         print(String(format: "materials: chunks=%d threshold=%.2f AC-05 found_in_top4=%d/%d (≥90%%) unrelated_with_fragments=%d/%d (≤3/8) index_ms=%.0f %@",
                      index.entries.count, threshold, r.hits, r.related, r.extra, r.unrelated, buildMs, setName != "it" ? "REPORT-ONLY" : (pass ? "PASS" : "FAIL")))

@@ -273,6 +273,28 @@ it), `number_kept` — regression floor = measured (law 18/18, tech 11/14), targ
 in a chunk — ISO A.8.28, RFC 9457, DP-POL-04 — are cut by the 280-character head clip). Garbled questions did not miss on
 these sets; the sets are small and invented, so this is a floor for regressions, not a field accuracy estimate.
 
+### `materials --level` (COPILOT-36 AC-03, report-only)
+- Run: `copilot-eval materials --set it|law|tech --level free|standard|strict|materialsOnly [--verbose]` or
+  `scripts/run-evals.sh materials-<set>-<level>` (e.g. `materials-tech-strict`; not in the default list, the default
+  lines are unchanged). Adds one `materials-level` line: what reaches the hint prompt on that level — gate 0.52, then
+  the R-06 budget from `PromptBuilder.materialBudget` (count = 3 if the top score ≥ 0.64 else 2, + 1 on strict levels;
+  clip 280 / 450 / 600 chars). `in_prompt` — the expected chunk is among the excerpts sent; `number_kept` — its number
+  survives the level's clip (denominator: found with the number at the gate, as in the gate line); `--verbose` prints
+  `CUT_BY_COUNT` / `LEVEL_CLIPPED`.
+
+| Date | Set | Level | Budget | in_prompt | Unrelated with a chunk | number_kept |
+|---|---|---|---|---:|---:|---:|
+| 2026-12-09 | it | free / standard | 2–3 × 280 | 21/24 | 2/8 | – |
+| 2026-12-09 | it | strict / materialsOnly | 3–4 × 450 / 600 | 21/24 | 2/8 | – |
+| 2026-12-09 | law | free / standard | 2–3 × 280 | 25/25 | 0/8 | 18/18 |
+| 2026-12-09 | law | strict / materialsOnly | 3–4 × 450 / 600 | 25/25 | 0/8 | **18/18** |
+| 2026-12-09 | tech | free / standard | 2–3 × 280 | 22/23 | 0/8 | 12/13 |
+| 2026-12-09 | tech | strict / materialsOnly | 3–4 × 450 / 600 | 22/23 | 0/8 | **13/13** |
+
+The extra excerpt on strict levels did not change `in_prompt` (the expected chunk was never fourth); the longer clip
+keeps the one tech number the 280-character clip drops. The gate is unchanged, so unrelated questions get no more
+fragments on any level. R-06 start values kept (no tuning needed on this evidence).
+
 ## `bank --first-only` (COPILOT-08 AC-04): why "Prepare" matters
 Each card of the example keeps only its first phrasing — as the owner's question before preparation.
 

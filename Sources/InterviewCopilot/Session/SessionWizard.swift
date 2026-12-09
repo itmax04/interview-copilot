@@ -151,7 +151,7 @@ final class SessionWizardModel {
         let previewType: SessionType = config.type == .regular ? .regular : (config.type == .exam ? .exam : .interview)
         let context = StylePreview.Context(settings: settings, secrets: model.secrets, profile: profile,
                                            generalInstructions: bank.generalInstructions, sessionType: previewType,
-                                           sessionInstructions: config.instructions, language: config.language.whisperCode ?? "uk")
+                                           sessionInstructions: config.instructions, sessionAdherence: config.adherence, language: config.language.whisperCode ?? "uk")
         stylePreview = StylePreview(style: effectiveStyle, context: context)
     }
 
@@ -586,6 +586,19 @@ struct SessionWizardView: View {
                         Spacer()
                         Button { state.openStyleEditor() } label: { Label("Настроить", systemImage: "gearshape") }
                             .buttonStyle(ICButtonStyle())
+                    }
+                }
+            }
+            if state.config.type != .mock {
+                row("checkmark.shield", "Строгость") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("Насколько строго следовать инструкциям и материалам", selection: $state.config.adherence) {
+                            Text(L("Как в настройках (%@)", state.model.settings.adherenceLevel.title)).tag(AdherenceLevel?.none)
+                            ForEach(AdherenceLevel.allCases, id: \.self) { Text($0.title).tag(AdherenceLevel?.some($0)) }
+                        }
+                        .labelsHidden()
+                        Text(AdherenceLevel.effective(session: state.config.adherence, settings: state.model.settings.adherenceLevel).caption)
+                            .font(.system(size: 11)).foregroundStyle(IC.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

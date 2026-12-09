@@ -171,9 +171,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// COPILOT-34 R-07: separate complete questions are not glued into one turn, auto-answer limited to once per chain.
     /// On by default (the old gluing is the defect); off restores the COPILOT-22 behaviour exactly.
     public var separateQuestions = true
-    /// COPILOT-35 R-01/R-08: one narrow citation rule in every hint prompt (document and provision numbers only from the
-    /// given data). On by default (the old prompts are the defect); off restores the `52a2012` prompts exactly.
-    public var strictCitations = true
+    /// COPILOT-36 R-01: Settings default adherence level («По умолчанию» = today).
+    public var adherenceLevel = AdherenceLevel.standard
     /// COPILOT-35 R-05/R-08: session terms from the materials / job description when the wizard field is empty (default on; off = only typed terms).
     public var autoSessionTerms = true
     /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
@@ -385,7 +384,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         speculativeAnswers = v(.speculativeAnswers, d.speculativeAnswers)
         checkOnPartial = v(.checkOnPartial, d.checkOnPartial)
         separateQuestions = v(.separateQuestions, d.separateQuestions)
-        strictCitations = v(.strictCitations, d.strictCitations)
         autoSessionTerms = v(.autoSessionTerms, d.autoSessionTerms)
         languageFilter = v(.languageFilter, d.languageFilter)
         preciseQuestion = v(.preciseQuestion, d.preciseQuestion)
@@ -404,6 +402,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         activeProfileID = v(.activeProfileID, d.activeProfileID)
         lastSessionConfig = v(.lastSessionConfig, d.lastSessionConfig)
         answerStyle = v(.answerStyle, d.answerStyle)
+        adherenceLevel = v(.adherenceLevel, d.adherenceLevel)
         bankThreshold = v(.bankThreshold, d.bankThreshold)
         embeddingModel = v(.embeddingModel, d.embeddingModel)
         piiFilterEnabled = v(.piiFilterEnabled, d.piiFilterEnabled)

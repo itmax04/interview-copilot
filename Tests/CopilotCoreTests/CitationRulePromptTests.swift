@@ -127,13 +127,11 @@ struct CitationRulePromptTests {
         #expect(r.render().contains("citations: hints=3 cited=5 unsupported=1"))
     }
 
-    @Test("strictCitations is on by default, survives a round trip, and old files get the default")
-    func settings() throws {
-        #expect(AppSettings().strictCitations)
-        var s = AppSettings(); s.strictCitations = false
-        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
-        #expect(!back.strictCitations)
-        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(old.strictCitations)
+    @Test("COPILOT-36 R-07: the strictCitations setting is gone; a stored key is ignored")
+    func storedKeyIgnored() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"strictCitations":false}"#.utf8))
+        #expect(old.adherenceLevel == .standard)
+        let encoded = String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self)
+        #expect(!encoded.contains("strictCitations"))
     }
 }
