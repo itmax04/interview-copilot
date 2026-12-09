@@ -127,7 +127,10 @@ struct AdherencePromptTests {
                     if level == .standard { #expect(rules.isEmpty); continue }
                     #expect(!rules.isEmpty, "\(level) \(t) has rules")
                     let s = PromptBuilder.system(profile: p, redactPII: false, session: session(t), adherence: level)
-                    for r in rules { #expect(s.contains(r), "\(level) \(t) rule in system") }
+                    for r in rules {
+                        // P-07 review M1: each rule exactly once (the interview + profile prompt used to append them twice).
+                        #expect(s.components(separatedBy: r).count - 1 == 1, "\(level) \(t) profile=\(p != nil) rule once in system")
+                    }
                     #expect(prompts(level)["\(t.rawValue).\(p == nil ? "noprofile" : "profile").hint.system"] != prompts(.standard)["\(t.rawValue).\(p == nil ? "noprofile" : "profile").hint.system"])
                 }
             }

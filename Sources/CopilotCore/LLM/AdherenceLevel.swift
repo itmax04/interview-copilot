@@ -117,6 +117,16 @@ extension PromptBuilder {
         return (false, text)
     }
 
+    /// COPILOT-36 R-05: a source reached the hint prompt — a material at the prompt gate, a base card, a card above the
+    /// card gate (0.62) or an active topic. Drives the deterministic `.code` verdict. `compactBudget: false` (strong model)
+    /// mirrors `user`: every material and card given reaches the prompt.
+    public static func anySourceReachedPrompt(materialScores: [Double], hasBaseCard: Bool, cardScores: [Double],
+                                              hasTopic: Bool, compactBudget: Bool = true) -> Bool {
+        let materialGate = compactBudget ? hintMaterialGate : -Double.infinity
+        let cardGate = compactBudget ? 0.62 : -Double.infinity
+        return materialScores.contains { $0 >= materialGate } || hasBaseCard || cardScores.contains { $0 >= cardGate } || hasTopic
+    }
+
     /// COPILOT-36 R-05: final verdict for a finished hint. Only strict levels and only when sources exist (nothing to be
     /// grounded on → never ⚠). Sources exist but none passed the gates → `.code`; otherwise the model's marker decides.
     public static func noMaterialsVerdict(level: AdherenceLevel, sourcesExist: Bool, anyPassedGate: Bool,

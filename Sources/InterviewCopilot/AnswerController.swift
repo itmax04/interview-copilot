@@ -414,9 +414,10 @@ final class AnswerController {
         return NoMaterialsContext(level: adherenceLevel(settings), sourcesExist: exist, anyPassedGate: passed)
     }
 
-    /// A material, a card above the prompt gate (0.62) or a topic reached the hint prompt.
-    private func gatesPassed(base: BankCard?, top: [CardScore], materials: [MaterialHit]) -> Bool {
-        !materials.isEmpty || base != nil || top.contains { $0.score >= 0.62 } || activeTopic != nil
+    /// A material above the prompt gate (0.52), a base card, a card above the card gate (0.62) or a topic reached the hint prompt.
+    private func gatesPassed(base: BankCard?, top: [CardScore], materials: [MaterialHit], compactBudget: Bool = true) -> Bool {
+        PromptBuilder.anySourceReachedPrompt(materialScores: materials.map(\.score), hasBaseCard: base != nil,
+                                             cardScores: top.map(\.score), hasTopic: activeTopic != nil, compactBudget: compactBudget)
     }
 
     private func hintRequest(question: String, base: BankCard?, top: [CardScore], settings: AppSettings,
@@ -611,7 +612,10 @@ final class AnswerController {
                               requestedAt: Double, citationSources: [String] = [], speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
                               refine: RefineKind? = nil, noMaterials: NoMaterialsContext? = nil,
+                              lateNoMaterials: (@MainActor () -> NoMaterialsContext?)? = nil,
                               onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
+        // A speculative draft may be adopted before its request (and so its ⚠ context) is built: read it at use time.
+        func noMaterialsNow() -> NoMaterialsContext? { noMaterials ?? lateNoMaterials?() }
         var text = ""
         var provider: ProviderID?
         var actualModel: String?
@@ -624,7 +628,7 @@ final class AnswerController {
         // COPILOT-36 R-05: on strict levels the marker line is stripped from what is shown / stored; the verdict (model marker or
         // deterministic code case) is recomputed from the text so far.
         func view(_ raw: String) -> (rest: String, verdict: NoMaterialsVerdict) {
-            guard let nm = noMaterials else { return (raw, .none) }
+            guard let nm = noMaterialsNow() else { return (raw, .none) }
             let strict = nm.level == .strict || nm.level == .materialsOnly
             let sp = strict ? PromptBuilder.splitNoMaterials(raw) : (marked: false, rest: raw)
             return (sp.rest, nm.verdict(modelMarked: sp.marked))
@@ -752,7 +756,7 @@ final class AnswerController {
                     let answer = UnderstoodLine.answer(clean)
                     Log.metrics.notice("understood_line turn=\(turn.id) state=\(UnderstoodLine.state(clean), privacy: .public)")
                     // COPILOT-36 R-09: level and ⚠ numbers only, never text.
-                    if purpose == .hint, let noMaterials {
+                    if purpose == .hint, let noMaterials = noMaterialsNow() {
                         Log.metrics.notice("\(PromptBuilder.hintLevelLogLine(level: noMaterials.level, verdict: seen.verdict), privacy: .public)")
                     }
                     // COPILOT-35 R-03: numbers only (cited / not found in the prompt); the answer text is never logged.
@@ -922,7 +926,7 @@ final class AnswerController {
         }
         d.attach(makeConsumer(turn: turn, purpose: .hint, fallbackTop: d.fallbackTop, slot: slot, label: "generated",
                               requestedAt: d.startedAt, citationSources: d.request.map(Self.citationSources(of:)) ?? [], speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject,
-                              noMaterials: d.noMaterials))
+                              lateNoMaterials: { [weak d] in d?.noMaterials }))
     }
 
     /// Подпись вида ответа рядом с моделью — на языке интерфейса (COPILOT-12: раньше «generated» было по-английски
@@ -994,7 +998,8 @@ final class AnswerController {
         generate(turn: manual, chain: chain, request: request, fallbackTop: lastMatch?.top ?? [], slot: slot, label: "strong",
                  noMaterials: noMaterialsContext(settings, passed: gatesPassed(base: settings.useProfile ? lastMatch?.matched?.card : nil,
                                                                               top: settings.useProfile ? lastMatch?.top ?? [] : [],
-                                                                              materials: settings.useProfile || isRegularCall ? lastMaterials : [])))
+                                                                              materials: settings.useProfile || isRegularCall ? lastMaterials : [],
+                                                                              compactBudget: false)))
     }
 
     /// Ответ по скриншоту (P-09): новый вопрос «Скриншот задачи».
@@ -1066,6 +1071,8 @@ final class AnswerController {
     /// Новая версия показанного ответа по указанию владельца («короче», «без Kafka»). Прежняя версия остаётся.
     func refine(_ instruction: String, label: String? = nil, kind: RefineKind = .custom) {
         guard let entry = panel.history.current, let previous = entry.current?.text, !previous.isEmpty else { return }
+        // The refine prompt carries no cards: a previous answer that was not ⚠ keeps its basis (no code ⚠ on refine).
+        let previousGrounded = entry.current?.notFromMaterials == false
         onEndGlue?()
         let settings = effectiveSettings
         let secrets = model.secrets
@@ -1085,7 +1092,8 @@ final class AnswerController {
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
             self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind,
-                          noMaterials: self.noMaterialsContext(settings, passed: self.gatesPassed(base: nil, top: [], materials: self.lastMaterials)))
+                          noMaterials: self.noMaterialsContext(settings, passed: previousGrounded
+                                                                   || self.gatesPassed(base: nil, top: [], materials: self.lastMaterials)))
         }
     }
 

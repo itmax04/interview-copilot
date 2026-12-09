@@ -87,4 +87,18 @@ struct NoMaterialsMarkerTests {
         #expect(r.levelHints == ["strict": 2, "standard": 1] && r.levelFlagged == ["strict": 1])
         #expect(r.render().contains("levels: standard=1 ⚠0 strict=2 ⚠1"))
     }
+
+    @Test("P-07 review M2: the code verdict counts only what reached the prompt (material ≥ 0.52, card ≥ 0.62, base card, topic)")
+    func gatesReachedPrompt() {
+        let g = PromptBuilder.hintMaterialGate
+        #expect(!PromptBuilder.anySourceReachedPrompt(materialScores: [0.47, 0.51], hasBaseCard: false, cardScores: [0.61], hasTopic: false))
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [g], hasBaseCard: false, cardScores: [], hasTopic: false))
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [], hasBaseCard: false, cardScores: [0.62], hasTopic: false))
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [], hasBaseCard: true, cardScores: [], hasTopic: false))
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [], hasBaseCard: false, cardScores: [], hasTopic: true))
+        #expect(!PromptBuilder.anySourceReachedPrompt(materialScores: [], hasBaseCard: false, cardScores: [], hasTopic: false))
+        // Strong model (no compact budget): every material / card given reaches the prompt.
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [0.47], hasBaseCard: false, cardScores: [], hasTopic: false, compactBudget: false))
+        #expect(PromptBuilder.anySourceReachedPrompt(materialScores: [], hasBaseCard: false, cardScores: [0.5], hasTopic: false, compactBudget: false))
+    }
 }
