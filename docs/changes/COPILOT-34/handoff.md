@@ -133,5 +133,25 @@ Numbers only (log in git-ignored `evals/results/latency-pid76961.log`; transcrip
 - Verdict: no regression seen, but the fix itself is unproven live. A second short call is needed for the glue scenarios
   (say three full questions with ~3 s pauses, then a lead-in with a 2 s mid-pause).
 
+## H-02 audit 2 — owner call PID 77697 (2026-12-09 08:41–08:43) — «модель теряется при смене тем, не отвечает»
+Numbers from `evals/results/latency-pid77697.log` (git-ignored); the saved session was read locally on the owner's request,
+no speech text copied here. 12 turns, 9 hints shown, total p50 2599 / p90 6898 ms, 0 rate limits. Session `subject` and
+`terms` empty, type `regular`.
+- **Glue fix works:** `turn_unglued reason=new_question` ×3 (gaps 2776 / 2768 / 1937 ms) — turns 1→2→3→4 became separate
+  hints. Short tails still glue (turn 3: 1 word, turn 9: 3 words; check `incomplete`, no rebuild, no auto-answer — R-04 OK).
+- **F-1 «refuses to answer» (turns 11, 12; 7 and 6 words):** check `not_question` → 4 s `auto_after_wait` → hint request
+  sent **unforced**, so the prompt carries `PromptBuilder.nonQuestionGate`; the hint model replied the no-answer marker →
+  `AnswerController` removed the entry and logged `not_a_question`. The owner saw the question appear and vanish with no hint.
+  Cause: an auto-answer is the gate's decision to answer, but the LLM keeps a veto. Fix candidate: deliver `auto_after_wait`
+  (and `fail_open`) turns with the forced prompt (no «—» option) — or, for regular calls, the narrow exam no-answer rule.
+- **F-2 topic mixing from a stale tail (turn 10, also turn 4):** the glued tail of an answered question (turn 9, 3 words,
+  `incomplete`) stays in `QuestionGate.pending`; the next, new-topic question (turn 10, 10 words) is checked with
+  `pending_words=13` and its clean heading includes the old topic → the hint answered the new question framed in the old
+  branch of law. Turn 4 the same shape (`pending_words=6` = 1 leftover + 5). Fix candidate: a new turn that is not a
+  continuation drops pending tails that belong to an already answered chain (or such tails never enter `pending`).
+- **F-3** turn 7: 2-word garbled phrase → `not_question`; owner pressed the key 10 s later (turn 8, forced).
+- **F-4 (known, out of scope):** STT garbles the branch-of-law term (turns 1–2, the owner repeated the question 3×);
+  session `terms` empty. Hint facts cite wrong articles/codes (seen in turns 6, 9, 10) — hint-model facts, separate task.
+
 ## Next
-Owner retest of the glue scenarios (3 questions ~3 s apart; lead-in + tail), then audit; or accept and decide push/PR. No push.
+Fix F-1 (auto-answer must not be vetoed by «—») and F-2 (stale tail of an answered chain mixed into the next question) on this branch: red tests first, then code, `swift test --no-parallel`, turn evals; then owner retest. No push.
