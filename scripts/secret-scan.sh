@@ -20,6 +20,9 @@ KEY_PATTERNS=(
   'gsk_[A-Za-z0-9]{20,}'               # Groq
   'csk-[A-Za-z0-9]{20,}'               # Cerebras
 )
+# COPILOT-37: синтетическое значение из ProviderErrorTests (с f8b1d15, есть в истории): не ключ, проверка маскирования.
+# Разрешён только этот литерал целиком; любой другой gsk_… по-прежнему находка.
+KEY_ALLOW='gsk_ABCDEFGHIJKLMNOPQRST'
 # Личные данные: email и телефоны. Разрешены вне проверки: profile.example/, evals/ (синтетика) и этот скрипт.
 EMAIL_PATTERN='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 PHONE_PATTERN='(\+[0-9]{1,3}[ -]?\(?[0-9]{2,3}\)?[ -]?[0-9]{3}[ -]?[0-9]{2}[ -]?[0-9]{2})|(\(?[0-9]{3}\)?[ -][0-9]{3}[ -][0-9]{2}[ -][0-9]{2})'
@@ -61,7 +64,7 @@ scan_tree() { # $1 — режим
   local mode="$1"
   GREP_EXTRA=()
   for p in "${KEY_PATTERNS[@]}"; do
-    report "key:$mode" < <(ggrep "$mode" "$p" . ':(exclude)scripts/secret-scan.sh')
+    report "key:$mode" < <(ggrep "$mode" "$p" . ':(exclude)scripts/secret-scan.sh' | grep -v -F "$KEY_ALLOW" || true)
   done
   GREP_EXTRA=(-o)
   report "email:$mode" < <(ggrep "$mode" "$EMAIL_PATTERN" . "${PII_EXCLUDE[@]}" | grep -v -E "$EMAIL_ALLOW" || true)
