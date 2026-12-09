@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **H-01 approved; plan.md next**
+Status: **H-01 approved; plan.md written; P-01 in progress**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -45,6 +45,6 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 
 ## Next
 1. ~~H-01~~ done (2026-12-09).
-2. `plan.md` (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
+2. ~~`plan.md`~~ written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +
    l10n; P-06 evals `--level` + live scenarios; P-07 full checks, review, Desktop build; H-02 owner call).
