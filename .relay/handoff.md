@@ -1,3 +1,4 @@
+- Newest: COPILOT-34 P-04 done: full checks PASS (988→989 tests, evals, secret-scan, l10n, build), review approve with fixes (late-verdict race fixed `c8fe276`; short-imperative and capitalised-continuation risks kept, watch at H-02), Desktop copy + codesign PASS. H-02 checklist in COPILOT-34 handoff. Next: owner call, then audit by numbers. No push.
 # Handoff pointer
 
 - Newest: COPILOT-34 P-01b + P-02 done: separate complete questions no longer glue (`TurnDetector` R-01/R-02/R-05, flag `separateQuestions` default on, `turn_unglued` / `turn_glued reason` logs), auto-answer once per chain and not under 4 words (`QuestionGate`), `copilot-eval latency` counts glue lines. `swift test --no-parallel` 988 PASS, evals turn/turn-glue/turn-manual PASS, l10n PASS; full pipeline NOT RUN. Old tests/evals changed only where they contradicted the spec (list in COPILOT-34 handoff). Next: P-04 full checks + review + Desktop copy. No push.

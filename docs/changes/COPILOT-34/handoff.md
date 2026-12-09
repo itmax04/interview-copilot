@@ -75,5 +75,50 @@ Code: `TurnDetector` (R-01 `isNewCompleteQuestion`, R-02 tail rule, R-05 `traili
 - `scripts/check-localization.sh`: PASS (0 missing, 0 format mismatches).
 - Full pipeline, secret-scan, build-app, independent review, Desktop copy: NOT RUN (P-04).
 
+## P-04 — full checks, independent review, Desktop (2026-12-09)
+- Full pipeline on `65ce837`: `swift test --no-parallel` 988 tests / 153 suites EXIT=0; `scripts/run-evals.sh` EXIT=0 (turn 36 cases,
+  turn-glue 49, turn-manual 21: premature 0, missed 0; bank, filter-text, exam-followup, memory, materials PASS); `secret-scan.sh`
+  EXIT=0 (0 findings); `check-localization.sh` EXIT=0; `build-app.sh` EXIT=0. Groq question-check eval: NOT RUN (no `GROQ_API_KEY`).
+- Independent review (relay-review): standard tier (no named strong reason; flag-gated, rule-based change), one fresh subagent on
+  Sonnet medium, 6 tool calls, diff `9086213..HEAD`, static read only. Verdict **approve with fixes**, 0 critical. Flag off == old
+  behaviour confirmed by reading; Clear/pause/reset, once-per-chain and log privacy: no problem found. Findings:
+  1. 3-word `incomplete` question («Объясни ACID» without «?») is no longer auto-answered (min 4 words, R-04b). **Kept — approved
+     spec default (H-01); watch at H-02.** If it bites, lower `autoAnswerMinWords` to 3.
+  2. A real continuation that is capitalised/long and ends with «?» after a previous text with no terminal punctuation is a new
+     turn (R-01 heuristic: lowercase opener only; `looksUnfinished` = comma/continuation word). **Kept — spec heuristic;
+     main thing to watch at H-02** (two hints instead of one; flag `separateQuestions` off restores old behaviour).
+  3. Evals do not exercise R-02 «answered» (no gate verdict in `TurnEval`); covered by unit test
+     `gateVerdictDecidesWhetherALongerTailGlues`. Not changed.
+  4. Late `question` verdict of an earlier turn could mark the new glue turn answered. **Fixed:** `c8fe276`
+     (`markAnswered(_:turnID:)`, `App` passes `turn.id`; test `lateVerdictOfAnEarlierTurnDoesNotMarkTheNewTurn`, compile-red first).
+  5. R-05 fragment cap also splits a chopped unfinished question after 3 fragments (rare, per spec). Not changed.
+  6. `glueReason` log value approximate (log accuracy only). Not changed.
+  - Changed old tests/evals (`GlueRebuildTests.draftTurnID…`, two `QuestionCheckTests`, `preamble-pause-*` evals): reviewer agrees
+    they follow R-01/R-04b; the capitalisation heuristic is the fragile part (finding 2).
+- After the fix (`c8fe276`): `swift test --no-parallel` 989 tests PASS, evals turn/turn-glue/turn-manual PASS, secret-scan 0,
+  l10n 0 missing, `build-app.sh` EXIT=0 (full evals not re-run: only `TurnDetector.markAnswered` signature changed).
+- Desktop: app not running → `~/Desktop/InterviewCopilot.app` replaced from `dist/` of `c8fe276` via `ditto --noextattr --noqtn`;
+  `codesign --verify --deep --strict` PASS; `cmp` of the binary PASS.
+
+## H-02 — owner call (prepared 2026-12-09)
+Run on the Desktop build (`separateQuestions` is on by default; nothing to switch). A normal practice call, ≥ 10 questions, with
+these three moments (tell the executor the approximate start/end time):
+1. **Three separate questions ~3 s apart** (each a full question, ≥ 4 words, with a question tone) — expect three separate hints,
+   one per question, no merged hint.
+2. **A lead-in with a tail:** begin a question, stop in the middle for ~2 s («Расскажите про … который …»), then finish it —
+   expect ONE hint for the whole question (nothing lost).
+3. **Several short fragments** («Ну… / Да… / Хорошо… / Продолжим»), pauses ~1.5 s — expect no repeated auto answers and no
+   pile of hints.
+Also say one short imperative once («Объясни ACID», 3 words, no question mark) — finding 1: note whether a hint appears.
+Look for: separate hints per question; ≤ 1 auto answer per chain; no real continuation split into two hints or lost.
+Executor audit by numbers (transcript text is not read):
+```bash
+/usr/bin/log show --info --predicate 'subsystem == "com.itmax04.interviewcopilot"' --start "<YYYY-MM-DD HH:MM:SS>" --end "<YYYY-MM-DD HH:MM:SS>" > evals/results/latency-pid<PID>.log
+.build/debug/copilot-eval latency --log evals/results/latency-pid<PID>.log
+```
+(`evals/results/` is git-ignored; `swift build` first if the binary is missing.) Check in the report: `glue: glued=N [tail/unfinished/window]
+unglued=N [new_question/answered/fragments]`, `auto_after_wait` count per chain, any `turn_glued` with `gap_ms` > 2000 on complete
+questions (must be 0, AC-05), total p50/p90 against COPILOT-33 baseline.
+
 ## Next
-P-04 (standard, new session): full checks, independent review (relay-review), Desktop copy + codesign; then H-02 owner call. No push.
+H-02 owner call, then audit by numbers (standard, new session). No push.
