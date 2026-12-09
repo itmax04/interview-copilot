@@ -48,3 +48,15 @@
 {"id":"polite-uk-3","language":"uk","kind":"polite","text":"Добре тоді наступне питання поясніть різницю між класом і структурою","expect":"question"}
 {"id":"polite-en-1","language":"en","kind":"polite","text":"I would like to hear how you approach debugging a memory leak","expect":"question"}
 {"id":"polite-en-2","language":"en","kind":"polite","text":"So walk me through your experience with continuous integration","expect":"question"}
+{"id":"vague-uk-1","language":"uk","kind":"vague","text":"Мені цікавить ваш досвід.","expect":"not_answer"}
+{"id":"vague-uk-2","language":"uk","kind":"vague","text":"Мене цікавить ваш досвід","expect":"not_answer"}
+{"id":"vague-ru-1","language":"ru","kind":"vague","text":"Мне интересен ваш опыт.","expect":"not_answer"}
+{"id":"vague-en-1","language":"en","kind":"vague","text":"I'm interested in your experience.","expect":"not_answer"}
+{"id":"vague-ctl-uk","language":"uk","kind":"polite","text":"Розкажіть про ваш досвід.","expect":"question"}
+{"id":"vague-ctl-uk-2","language":"uk","kind":"polite","text":"Мені цікавить ваш досвід з чергами повідомлень.","expect":"question","must_contain":["черг"]}
+{"id":"tail-uk-1","language":"uk","kind":"continuation","pending":"Мені цікавить ваш досвід.","text":"З розгортанням сервісів, особливо як ви налаштовували масштабування і стеження за їх роботою","expect":"question","must_contain":["розгортанн","масштабуванн"]}
+{"id":"tail-uk-2","language":"uk","kind":"continuation","answered":"Мені цікавить ваш досвід.","text":"з розгортанням сервісів, особливо як ви налаштовували масштабування і стеження за їх роботою","expect":"question","must_contain":["розгортанн","масштабуванн"]}
+{"id":"tail-uk-3","language":"uk","kind":"continuation","text":"З розгортанням сервісів, особливо як ви налаштовували масштабування і стеження за їх роботою","expect":"question","must_contain":["розгортанн"]}
+{"id":"mis-uk-2","language":"uk","kind":"misheard","text":"Чим відрізняється процес відпотоку","expect":"question","must_contain":["від поток"]}
+{"id":"mis-uk-3","language":"uk","kind":"misheard","text":"Ще таки, індексу бази даних і новіші потреби","expect":"question","must_contain":["індекс","навіщо"]}
+{"id":"mis-uk-4","language":"uk","kind":"misheard","text":"Чим відрізняється процес відпотоку","terms":["потік","процес"],"expect":"question","must_contain":["від поток"]}

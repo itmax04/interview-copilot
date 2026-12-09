@@ -649,3 +649,7 @@ public struct PrecheckTrigger: Sendable {
 
     public mutating func reset() { last = nil }
 }
+
+public extension Turn {
+    var closesGlue: Bool { true }
+}

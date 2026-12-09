@@ -168,6 +168,8 @@ public enum PromptBuilder {
 
     static let examTopicRule = topicQuestionRule
 
+    static let titleSourceRule = "TODO"
+
     /// COPILOT-28 R-06: агрессивная фонетическая и предметная реконструкция невнятной речи без выдумывания несуществующих терминов и без заглушек «не расслышал».
     static let phoneticReconstructionRule = """
         Phonetic & domain ASR reconstruction: <question> comes from live speech recognition of fast or slurred speech and may \
