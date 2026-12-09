@@ -626,27 +626,31 @@ case "exit-check":
     exit(0)
 case "materials":
     // Eval `materials` (COPILOT-08 AC-05): нужный фрагмент синтетических конспектов (uk/ru/en) — в топ-4 при пороге;
-    // вопросы не по материалам — без фрагментов. copilot-eval materials [--threshold 0.xx] [--sweep] [--verbose]
+    // вопросы не по материалам — без фрагментов. copilot-eval materials [--set it|law|tech] [--threshold 0.xx] [--sweep] [--verbose]
+    // COPILOT-35 R-06: --set law|tech — юридические / технические конспекты (report-only); дополнительно — порог подсказки 0.52 и number_kept.
     args.removeFirst()
+    let setName = option("--set") ?? "it"
+    guard ["it", "law", "tech"].contains(setName) else { fail("Unknown --set \(setName) (it|law|tech)", code: 1) }
+    let setDir = setName == "it" ? "evals/materials" : "evals/materials-\(setName)"
     let threshold = option("--threshold").flatMap(Double.init) ?? MaterialIndex.minScore
     let sweep = flag("--sweep")
     let verbose = flag("--verbose")
     let spec = EmbeddingModels.spec(for: AppSettings.defaultEmbeddingModel)
     do {
         let embedder = try LlamaEmbedder(modelPath: AppPaths.model(spec.file).path, prefix: spec.prefix)
-        let docs = URL(fileURLWithPath: "evals/materials/docs")
+        let docs = URL(fileURLWithPath: "\(setDir)/docs")
         let files = try FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "md" }.sorted { $0.path < $1.path }
             .map { (source: $0.lastPathComponent, text: try DocumentText.extract(from: $0)) }
         let t0 = Date()
         let index = try MaterialIndexBuilder(embedder: embedder, cacheURL: nil).build(files)
         let buildMs = Date().timeIntervalSince(t0) * 1000
-        let lines = try String(contentsOf: URL(fileURLWithPath: "evals/materials/cases.jsonl"), encoding: .utf8)
+        let lines = try String(contentsOf: URL(fileURLWithPath: "\(setDir)/cases.jsonl"), encoding: .utf8)
             .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        var cases: [(q: String, expect: String?, vector: [Float])] = []
+        var cases: [(q: String, expect: String?, number: String?, stt: Bool, vector: [Float])] = []
         for line in lines {
             guard let obj = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let q = obj["q"] as? String else { fail("Invalid materials case", code: 1) }
-            cases.append((q, obj["expect"] as? String, try embedder.embed([q])[0]))
+            cases.append((q, obj["expect"] as? String, obj["number"] as? String, obj["stt"] as? Bool ?? false, try embedder.embed([q])[0]))
         }
         func score(_ t: Double) -> (hits: Int, related: Int, extra: Int, unrelated: Int) {
             var hits = 0, related = 0, extra = 0, unrelated = 0
@@ -673,9 +677,47 @@ case "materials":
             }
         }
         let r = score(threshold)
-        let pass = r.related > 0 && r.unrelated > 0 && Double(r.hits) >= 0.9 * Double(r.related) && r.extra * 8 <= r.unrelated * 3
+        // COPILOT-35 R-06: срез по порогу поиска (0.47) и порогу подсказки (0.52, PromptBuilder compactBudget): clean / garbled,
+        // unrelated_with_fragments и number_kept — ожидаемый номер в тексте фрагмента после обрезки до 280 символов (matCharLimit).
+        // Копия PromptBuilder.clipped (internal): eval не меняет production-код; при правке clipped — править и здесь.
+        func clip280(_ text: String, maxChars: Int = 280) -> String {
+            guard text.count > maxChars else { return text }
+            let head = String(text.prefix(maxChars - 1))
+            if let space = head.lastIndex(where: { $0.isWhitespace }), head.distance(from: head.startIndex, to: space) >= (maxChars * 3) / 4 {
+                return String(head[..<space]) + "…"
+            }
+            return head + "…"
+        }
+        func gateLine(_ t: Double) -> String {
+            var clean = (hit: 0, n: 0), garbled = (hit: 0, n: 0), extra = 0, unrelated = 0
+            var numberCases = 0, numberInChunk = 0, numberKept = 0
+            for c in cases {
+                let found = index.search(c.vector, minScore: t)
+                if let e = c.expect {
+                    let chunk = found.first(where: { $0.text.contains(e) })
+                    if c.stt { garbled.n += 1; if chunk != nil { garbled.hit += 1 } } else { clean.n += 1; if chunk != nil { clean.hit += 1 } }
+                    if let num = c.number {
+                        numberCases += 1
+                        if let chunk, chunk.text.contains(num) {
+                            numberInChunk += 1
+                            if clip280(chunk.text).contains(num) { numberKept += 1 }
+                            else if verbose { print("  CLIPPED \(num) in «\(e.prefix(40))»") }
+                        }
+                    }
+                } else {
+                    unrelated += 1
+                    if !found.isEmpty { extra += 1 }
+                }
+            }
+            return String(format: "materials-gate set=%@ threshold=%.2f clean=%d/%d garbled=%d/%d found_in_top4=%d/%d unrelated_with_fragments=%d/%d number_kept=%d/%d (found with number: %d/%d)",
+                          setName, t, clean.hit, clean.n, garbled.hit, garbled.n, clean.hit + garbled.hit, clean.n + garbled.n, extra, unrelated,
+                          numberKept, numberInChunk, numberInChunk, numberCases)
+        }
+        print(gateLine(threshold))
+        print(gateLine(0.52))
+        let pass = setName != "it" ? true : r.related > 0 && r.unrelated > 0 && Double(r.hits) >= 0.9 * Double(r.related) && r.extra * 8 <= r.unrelated * 3
         print(String(format: "materials: chunks=%d threshold=%.2f AC-05 found_in_top4=%d/%d (≥90%%) unrelated_with_fragments=%d/%d (≤3/8) index_ms=%.0f %@",
-                     index.entries.count, threshold, r.hits, r.related, r.extra, r.unrelated, buildMs, pass ? "PASS" : "FAIL"))
+                     index.entries.count, threshold, r.hits, r.related, r.extra, r.unrelated, buildMs, setName != "it" ? "REPORT-ONLY" : (pass ? "PASS" : "FAIL")))
         finish(pass ? 0 : 1)
     } catch { fail("\(error)", code: 1) }
 case "bank":
