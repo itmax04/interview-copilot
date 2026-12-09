@@ -145,8 +145,8 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
   End — FIXED in the next commit (`deleteAll` always calls `onStopAudioSaving`, test `deleteAllAfterEndStopsAudioSaving`);
   (3) uncertain: an explicit «Микрофон» chosen in Settings/wizard mid-call (not panel/menu) is reverted at End by
   `MicrophoneFallback` — accepted (rare; any other source is kept), documented; (4) nit trailing blank line — fixed.
-- Full `swift test` in a clean clone of `1dc3a8c` (scratch `INTERVIEWCOPILOT_HOME`, installed models): see Verified
-  when it finishes (started in this session; result recorded by the next step if missing).
+- Full `swift test` in a clean clone of `1dc3a8c` (scratch `INTERVIEWCOPILOT_HOME`, installed models): **PASS**,
+  1137 tests in 172 suites, exit 0. `fa07a8c` (delete-all gate) checked by targeted suites only (13 tests PASS).
 
 ## R-23 baseline (P-05, not started beyond measurement)
 `copilot-eval latency` on the owner's real metrics lines of 2026-12-09 (numbers only, `log show` category `metrics`,
@@ -157,7 +157,7 @@ forced 8, glued 5; precheck reused 39 %. Model first token is not the problem: c
 (auto vs auto_after_wait turns), then reduce the check wait / raise precheck reuse.
 
 ## Next
-Remaining order: (1) record the clean-clone `swift test` result; (2) R-23 (P-05) from the baseline above;
+Remaining order: (1) R-23 (P-05) from the baseline above;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
