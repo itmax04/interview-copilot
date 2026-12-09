@@ -29,3 +29,24 @@ public enum QuickStartPlan {
         return c
     }
 }
+
+/// COPILOT-37 F5: «Слушать микрофон» в окне «Нет доступа к звуку звонка» — только на этот звонок. Настройка источника
+/// возвращается после End (или если сессия не началась); явная смена источника владельцем во время звонка — важнее.
+public struct MicrophoneFallback: Equatable, Sendable {
+    private var previous: AudioSourceSetting?
+    public init() {}
+    public var isActive: Bool { previous != nil }
+    /// Владелец выбрал микрофон вместо звонка; `current` — настройка до этого.
+    public mutating func begin(replacing current: AudioSourceSetting) {
+        if previous == nil { previous = current }
+    }
+    /// Владелец сам сменил источник — его выбор остаётся.
+    public mutating func ownerChangedSource() { previous = nil }
+    /// Конец сессии: что вернуть в настройку (nil — ничего не менять).
+    public mutating func end(current: AudioSourceSetting) -> AudioSourceSetting? {
+        defer { previous = nil }
+        guard let previous, current == .microphone else { return nil }
+        return previous
+    }
+}
+

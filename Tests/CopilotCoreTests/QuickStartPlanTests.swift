@@ -32,4 +32,25 @@ struct QuickStartPlanTests {
         on.saveTranscript = true
         #expect(QuickStartPlan.config(base: on, type: .interview, profileID: nil, subject: "", language: .uk).saveTranscript)
     }
+
+    /// COPILOT-37 F5: «Слушать микрофон» — только на этот звонок; после End источник возвращается.
+    @Test func microphoneFallbackIsForOneCall() {
+        var fallback = MicrophoneFallback()
+        fallback.begin(replacing: .auto)
+        #expect(fallback.isActive)
+        #expect(fallback.end(current: .microphone) == .auto)
+        #expect(!fallback.isActive)
+        #expect(fallback.end(current: .microphone) == nil)   // второй End ничего не меняет
+    }
+
+    /// Владелец сам сменил источник во время звонка — его выбор остаётся.
+    @Test func ownerSourceChangeWinsOverFallback() {
+        var fallback = MicrophoneFallback()
+        fallback.begin(replacing: .auto)
+        fallback.ownerChangedSource()
+        #expect(fallback.end(current: .microphone) == nil)
+        fallback.begin(replacing: .auto)
+        #expect(fallback.end(current: .auto) == nil)   // источник уже не микрофон — не трогаем
+    }
 }
+

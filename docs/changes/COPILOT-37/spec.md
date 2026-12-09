@@ -16,7 +16,7 @@ Status: approved (owner request 2026-12-09). R-NN = review finding № NN. Evide
 | R-10 | Deleting one session deletes its audio; dialog says so | `deletingOneSessionRemovesOnlyItsAudio` |
 | R-11 | Retention applied at launch and when history opens | `retentionAppliesWhenHistoryOpens` |
 | R-12 | Migrated folders 0700, files 0600 | `legacyNestedFoldersStayTraversable` |
-| R-13 | «Без профиля» during a call is stored per session and honoured by late review / carry-over | `ReviewProfileDecisionTests` |
+| R-13 | «Без профиля» during a call is stored per session and honoured by late review / carry-over | `ReviewProfileDecisionTests.recordDecisionOutranksCurrentMenu`, `.turningProfileOffOnceSticks` (suite in `Tests/CopilotCoreTests/HistoryCleanupTests.swift`) |
 | R-14 | Only the topic that reaches the prompt counts as a ⚠ source | `StrictTopicWarningTests` |
 | R-15 | Secret scan: Groq `gsk_`, Cerebras `csk-`; values (keys, emails, phones) masked | `scripts/check-secret-scan.sh` PASS |
 | R-16 | Strict deep codesign check on the copied path | `build-app.sh` checks `dist/` strictly; `scripts/install-app.sh` for other destinations |

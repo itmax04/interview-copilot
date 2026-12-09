@@ -156,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         testCall.stopServer()
         interviewer.stopServer()
         sessions.finish()
+        restoreSourceAfterMicFallback()   // COPILOT-37 F5: выход посреди звонка
         bank.shutdown()
         listening.shutdown()
     }
@@ -174,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.sourceMenuData = { [weak self] in
             (self?.model.settings.audioSource ?? .auto, ListeningController.runningApps())
         }
-        menuBar.onSelectSource = { [weak self] value in self?.model.settings.audioSource = value }
+        menuBar.onSelectSource = { [weak self] value in self?.micFallback.ownerChangedSource(); self?.model.settings.audioSource = value }
         menuBar.onSelectMode = { [weak self] mode in self?.model.settings.mode = mode }
         menuBar.onSelectLanguage = { [weak self] lang in self?.model.settings.language = lang }
         menuBar.onSelectUseProfile = { [weak self] use in self?.model.settings.useProfile = use }
@@ -832,6 +833,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .needsMicrophoneConsent:
             switch askMicrophoneInsteadOfCall() {
             case .useMicrophone:
+                micFallback.begin(replacing: model.settings.audioSource)   // COPILOT-37 F5: только на этот звонок
                 model.settings.audioSource = .microphone
                 panelModel.quickAudioMode = .microphone
             case .openSettings:
@@ -849,7 +851,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.quickSessionType = type
         if let id = config.profileID { panelModel.quickProfileID = id }
         startSession(config)
+        if !liveSession.isActive { restoreSourceAfterMicFallback() }
         panel.show()
+    }
+
+    /// COPILOT-37 F5: выбор «Слушать микрофон» действует до End; настройка источника не остаётся «Микрофоном».
+    private var micFallback = MicrophoneFallback()
+    private func restoreSourceAfterMicFallback() {
+        guard let previous = micFallback.end(current: model.settings.audioSource) else { return }
+        model.settings.audioSource = previous
+        panelModel.quickAudioMode = QuickAudioMode.from(previous)
+        Log.app.info("quick_start mic_fallback restored")
     }
 
     private enum MicrophoneFallbackChoice { case useMicrophone, openSettings, cancel }
@@ -858,7 +870,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func askMicrophoneInsteadOfCall() -> MicrophoneFallbackChoice {
         let alert = NSAlert()
         alert.messageText = L("Нет доступа к звуку звонка")
-        alert.informativeText = L("Без разрешения «Запись экрана и системного звука» приложение не слышит звонок. Можно слушать микрофон Mac вместо звука звонка: тогда ваш голос и всё, что слышно в комнате, станет каналом вопросов и при включённом облачном распознавании может уйти провайдеру распознавания.")
+        alert.informativeText = L("Без разрешения «Запись экрана и системного звука» приложение не слышит звонок. Можно слушать микрофон Mac вместо звука звонка: тогда ваш голос и всё, что слышно в комнате, станет каналом вопросов и при включённом облачном распознавании может уйти провайдеру распознавания. Микрофон — только на этот звонок: после End источник звука вернётся прежний.")
         alert.addButton(withTitle: L("Отмена"))
         alert.addButton(withTitle: L("Слушать микрофон"))
         alert.addButton(withTitle: L("Открыть настройки"))
@@ -956,6 +968,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetVoiceClarify()
         listening.resetOwnerMic()      // после standby: канал владельца не включается на миг; отрезок закрывается до finish()
         let record = sessions.finish()
+        restoreSourceAfterMicFallback()   // COPILOT-37 F5
         refreshUI()
         // Разбор (R-13, Q15): сразу после End в фоне; окно открывается на этой сессии — расшифровка видна сразу.
         if c.reviewAfterEnd, c.saveTranscript, let record, record.canBeReviewed, sessions.store.load(record.id) != nil {
@@ -1163,6 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onSelectLanguage = { [weak self] lang in self?.model.settings.language = lang }
         panelModel.onSelectAudioMode = { [weak self] mode in
             guard let self else { return }
+            self.micFallback.ownerChangedSource()
             self.model.settings.audioSource = mode.setting(preserving: self.model.settings.audioSource)
         }
         panelModel.onZoom = { [weak self] step in

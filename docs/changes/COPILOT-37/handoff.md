@@ -54,6 +54,20 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
 - R-10: audio file names may be 1 s earlier than the record start → both seconds match; new sessions use the record start.
 - R-13: «Без профиля» once during a call sticks for the session (conservative); records before 37 follow the current menu.
 - R-16: Desktop copies go through `scripts/install-app.sh`; if iCloud re-adds FinderInfo later, strict check reports it.
+- F1: session audio is deleted before the record; if the JSON is unreadable the start time comes from the file name
+  (`SessionStore.startDate(fromFileName:)`, now public); an audio delete error keeps the record and is shown.
+- N2: `QuestionAudioGate` per session in `ListeningController`; deleting the current session or «Удалить всё» during a
+  call closes it (`SessionController.onStopAudioSaving` → `stopSavingAudio()`, which waits for in-flight writes) before
+  any file is deleted; queued writes check the gate when they run. The next session gets a new gate.
+- F2: legacy profile is assembled in hidden `profiles/.migrating-<uuid>` and renamed to its id in one step; a failure
+  moves files back and removes the staging folder; a staging folder left by a crash is moved back into `profile/` at the
+  next launch (a same-name file in `profile/` wins, the staged copy then stays hidden, never deleted). `list()` skips
+  dot folders.
+- F5 (owner-visible): «Слушать микрофон» in the no-Screen-Capture alert is for this call only — `MicrophoneFallback`
+  restores the previous source at End, at quit mid-call, or if the session did not start; an explicit source change by
+  the owner during the call (panel picker, menu bar) keeps the owner's choice. Alert text says so (ru + en).
+- F3 accepted: audio delete also matches start−1 s (R-10); two sessions started in the same or adjacent second share
+  audio name prefixes — practically impossible (a session lasts ≥ seconds), not fixed.
 - R-20: `CFBundleVersion` stays numeric (`37.<commit count>`), SHA in custom key `ICGitCommit`.
 
 ## Open
@@ -118,8 +132,14 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
     and `turningProfileOffOnceSticks`. N4 P3 pre-existing: ⌃⌥S hotkey active outside a session — owner decision, not fixed.
   - After fixes: rerun full `swift test` (clean clone), l10n, then re-review ONLY the fix diff (standard tier is enough).
 
+## Review fixes (pass 2)
+- `82c65f0` F1, N2, F2 + tests `SessionDeletionOrderTests` (6), `ProfileLibraryTests.legacyMidwayFailureRollsBack`,
+  `.legacyStaleStagingIsRestored` — PASS (targeted).
+- Next commit: F5 (`MicrophoneFallback` + `QuickStartPlanTests` 2 tests, alert string ru+en), N3 (spec R-13 AC names the
+  real tests). `check-localization.sh` PASS (1055 keys, 0 missing, 0 mismatches).
+
 ## Next
-Remaining order: (1) fix F1, N2, F2, F5, N3 (see review above) with tests, full `swift test`, l10n, re-review of the fix diff; (2) R-23 (P-05);
+Remaining order: (1) full `swift test` in a clean copy, re-review of the fix diff (standard); (2) R-23 (P-05);
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
