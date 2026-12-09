@@ -311,7 +311,7 @@ struct ProviderChainTests {
 
     @Test func factoryAddsGroqAndGeminiBackups() {
         let chain = ChainFactory.chain(settings: AppSettings(), secrets: InMemorySecretStore([.gemini: "g"]), providers: ChainFactory.providers())
-        #expect(chain.steps.map(\.model) == ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "gpt-oss-120b",
+        #expect(chain.steps.map(\.model) == ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "gpt-oss-120b",
                                              "gemini-3.8-flash", "gemini-flash-lite-latest",
                                              "deepseek-flash", "claude-sonnet-5-5"])
         #expect(chain.hedgeAfter == 1.2)

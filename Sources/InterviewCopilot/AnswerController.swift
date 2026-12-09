@@ -47,6 +47,8 @@ final class AnswerController {
     var onGlueRestored: ((Turn, String) -> Void)?
     /// COPILOT-22 R-13: действие владельца (уточнение, «Повторить», сильная модель, скриншот, голос) заканчивает склейку.
     var onEndGlue: (() -> Void)?
+    /// COPILOT-34 R-06: why the last continuation glued (`tail|unfinished|window`), for the log.
+    var glueReason: (() -> String)?
     /// COPILOT-28 R-07: чисто восстановленный заголовок темы из первой жирной строки ответа: (сырой вопрос STT, чистый заголовок).
     var onTopicReconstructed: ((String, String) -> Void)?
     /// Настройки текущей сессии из мастера (COPILOT-09): тип звонка, вакансия, указания, первая модель.
@@ -197,7 +199,7 @@ final class AnswerController {
                 activeTopic?.rootQuestion = turn.text
                 activeTopic?.rootTitle = AnswerHistory.title(for: turn.text)
             }
-            Log.metrics.notice("turn_glued turn=\(turn.id) gap_ms=\(Int(turn.glueGapMs)) words_prev=\(TurnDetectorWords.count(turn.previousText)) words_added=\(TurnDetectorWords.count(turn.newPartText)) rebuild=\(rebuild.code, privacy: .public)")
+            Log.metrics.notice("turn_glued turn=\(turn.id) reason=\(self.glueReason?() ?? "window", privacy: .public) gap_ms=\(Int(turn.glueGapMs)) words_prev=\(TurnDetectorWords.count(turn.previousText)) words_added=\(TurnDetectorWords.count(turn.newPartText)) rebuild=\(rebuild.code, privacy: .public)")
         }
 
         let slot: Slot
@@ -231,7 +233,8 @@ final class AnswerController {
         // COPILOT-04 R-01: опережающий запрос забираем только на обычном (не follow-up) вопросе.
         // COPILOT-22 R-04: черновик начат без ручной просьбы и может ответить «—» — ручной ход его не забирает.
         // R-08: черновик продолжения построен по тому же склеенному тексту, поэтому текст совпадает и ход его забирает.
-        if !isFollowUp, !turn.forced, let d = draft, draftMatches, !d.declined {
+        // H-02 audit 2 F-1: a turn the question gate decided to answer (`mustAnswer`) does not take an unforced draft either.
+        if !isFollowUp, !turn.answerRequired, let d = draft, draftMatches, !d.declined {
             adopt(d, turn: turn, slot: slot, genID: genID)
             return
         }
@@ -433,7 +436,7 @@ final class AnswerController {
                 }.value
                 let (memory, chain) = await (memoryTask, chainTask)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
-                                               materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
+                                               materials: materials, isFollowUp: isFollowUp, forced: turn.answerRequired)
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
                               label: label, genID: genID, expectedLanguage: expectedLang) { [weak self] answer in
@@ -522,6 +525,7 @@ final class AnswerController {
             onReject = nil
         }
         let consume = makeConsumer(turn: turn, purpose: request.purpose, fallbackTop: fallbackTop, slot: slot, label: label,
+                                   requestedAt: Self.now(),
                                    genID: effectiveGenID, sanityGuard: guardCfg.map { OutputSanityGuard(config: $0) },
                                    onReject: onReject, refine: refine, onComplete: onComplete)
         generation = Task { [weak self] in
@@ -573,7 +577,7 @@ final class AnswerController {
     /// Вывод ответа в его версию истории (S-03, S-04, R-10; COPILOT-09 R-08). `speculative` — ответ начат опережающим
     /// запросом (метрика COPILOT-04). `genID` изолирует поток от старых генераций; `sanityGuard` отсекает мусор и смесь языков.
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
-                              speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
+                              requestedAt: Double, speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
                               refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
         var text = ""
@@ -602,6 +606,12 @@ final class AnswerController {
                 firstMs = ms
                 // AC-03: turn_end → first_token.
                 Log.metrics.notice("first_token turn=\(turn.id) kind=\(purpose.rawValue, privacy: .public) provider=\(provider?.rawValue ?? "?", privacy: .public) at_ms=\(Int(Self.now())) ms_from_speech_end=\(Int(ms)) ms_from_turn_end=\(Int(Self.now() - turn.firedAt)) speculative=\(speculative ? 1 : 0)")
+                // COPILOT-33 R-01: stage split of the same interval, numbers only.
+                if HintTiming.logs(purpose: purpose) {
+                    let timing = HintTiming(turn: turn, requestSentAt: requestedAt, firstTokenAt: Self.now(),
+                                            provider: provider?.rawValue ?? "?", model: actualModel ?? "?", speculative: speculative)
+                    Log.metrics.notice("\(timing.logLine, privacy: .public)")
+                }
             case .text(let t):
                 text += t
                 // «—» — не вопрос: ничего не показываем, пока не станет ясно (R-11).
@@ -660,6 +670,13 @@ final class AnswerController {
                             let restored = UnderstoodLine.answer(previous)
                             if !restored.isEmpty { self.onGlueRestored?(turn, restored) }
                         }
+                        return
+                    }
+                    if turn.mustAnswer {
+                        // H-02 audit 2 F-1: the gate decided to answer; a «—» despite the forced prompt never removes the
+                        // question silently — it stays with «Повторить».
+                        Log.metrics.notice("no_answer_kept turn=\(turn.id)")
+                        self.panel.history.update(entry: slot.entry, version: slot.version) { $0.status = .failed(L("Модель не дала ответа")) }
                         return
                     }
                     if versionCount == 1 { self.panel.history.remove(entry: slot.entry) }
@@ -848,7 +865,7 @@ final class AnswerController {
             }
         }
         d.attach(makeConsumer(turn: turn, purpose: .hint, fallbackTop: d.fallbackTop, slot: slot, label: "generated",
-                              speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
+                              requestedAt: d.startedAt, speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
     }
 
     /// Подпись вида ответа рядом с моделью — на языке интерфейса (COPILOT-12: раньше «generated» было по-английски

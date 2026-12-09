@@ -762,6 +762,18 @@ case "question-check":
                  s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
+case "latency":
+    // COPILOT-33 R-02: per-stage hint latency from a unified-log export (numbers-only lines; `hint_timing`, or older
+    // `turn_end` / `redecode` / `question_check` / `first_token`). Usage: copilot-eval latency [--log <file>]
+    // (default evals/latency/fixture.log). Export a call with the WHOLE subsystem (provider 429 lines are not in the
+    // `metrics` category): /usr/bin/log show --info --predicate 'subsystem == "com.itmax04.interviewcopilot"'
+    // --start '…' --end '…' > evals/results/<name>.log (git-ignored).
+    args.removeFirst()
+    let path = option("--log") ?? "evals/latency/fixture.log"
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail("latency: cannot read \(path)", code: 1) }
+    let report = LatencyReport.parse(text)
+    print(report.render())
+    finish(report.source == .empty ? 1 : 0)
 case "noise-bench":
     // Eval `noise-bench` (COPILOT-32 R-13, AC-05, AC-10): noise → text and lost/damaged questions together.
     // Usage: copilot-eval noise-bench [--policy current|terms|none] [--classifier off|on] [--agreement off|on] [--only <substring>] [--verbose]

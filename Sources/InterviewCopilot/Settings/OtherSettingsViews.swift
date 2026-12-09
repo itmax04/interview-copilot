@@ -196,6 +196,12 @@ struct AudioSettingsView: View {
             Toggle("Начинать ответ заранее, не дожидаясь паузы", isOn: $model.settings.speculativeAnswers)
             Text("Модель получает вопрос, как только готов его текст. Если собеседник продолжил, запрос отменяется и уходит заново — запросов к модели становится немного больше.")
                 .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Проверять вопрос по черновому тексту, не дожидаясь итога распознавания", isOn: $model.settings.checkOnPartial)
+            Text("Проверка «вопрос или нет» стартует по строке «Слышу», пока облачное распознавание ещё доделывает фразу. Ответ строится по итоговому тексту: если он отличается, проверка повторяется.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Не склеивать отдельные вопросы в один", isOn: $model.settings.separateQuestions)
+            Text("Законченный вопрос со знаком «?» начинает новый ход, а не дописывается к прошлому. Выключите, если вопрос часто разрывается паузой посередине.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }

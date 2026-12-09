@@ -203,7 +203,8 @@ struct GlueRebuildTests {
         d.setDeliveredText(first.text, forTurn: first.id)
         #expect(d.draftTurnID == first.id + 1)
         d.interviewerStartedSpeaking(at: t + 1500); d.interviewerStoppedSpeaking(at: t + 3500)
-        d.phraseFinal("И как вы обеспечиваете порядок сообщений?", speechEnd: t + 3500, utterance: 2)
+        // COPILOT-34: a capitalised complete question is a new turn; a lowercase conjunction opener stays a continuation.
+        d.phraseFinal("и как вы обеспечиваете порядок сообщений?", speechEnd: t + 3500, utterance: 2)
         #expect(d.draftTurnID == first.id)
         var second: Turn?
         var u = t + 3500

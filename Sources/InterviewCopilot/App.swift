@@ -243,6 +243,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.onPressWaiting = { [weak self] waiting in self?.panelModel.answerWaiting = waiting }   // R-09
         turns.onDraft = { [weak self] text, turnID in self?.draftReady(text, turnID: turnID) }
         turns.onDraftCancel = { [weak self] in self?.answers.cancelDraft() }
+        turns.onPrecheck = { [weak self] text in
+            guard let self else { return }
+            self.questionGate.checker = self.questionChecker()
+            self.questionGate.precheck(partial: text)
+        }
+        turns.onPrecheckCancel = { [weak self] in self?.questionGate.cancelPrecheck() }
         // COPILOT-15: вопрос хода — повторное распознавание звука целиком; текст фраз только предварительный.
         turns.redecode = { [weak self] utterances, turn, provisional in
             await self?.listening.redecodeQuestion(utterances: utterances, turn: turn, provisional: provisional)
@@ -358,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // COPILOT-22 R-13: действия владельца заканчивают склейку; R-09: «—» на новой версии возвращает прежнюю подсказку в память.
         answers.onEndGlue = { [weak self] in self?.turns.endGlue() }
+        answers.glueReason = { [weak self] in self?.turns.glueReason ?? "window" }
         answers.onGlueRestored = { [weak self] turn, hint in
             guard let self else { return }
             self.memory.setHint(hint, forTurn: turn.id)
@@ -519,6 +526,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             turns.setThreshold(s.pauseThresholdMs, questionMs: s.questionPauseMs)
         }
         turns.draftsEnabled = s.speculativeAnswers
+        turns.precheckEnabled = s.checkOnPartial
+        questionGate.checkOnPartial = s.checkOnPartial
+        turns.setSeparateQuestions(s.separateQuestions)
+        questionGate.separateQuestions = s.separateQuestions
+        if !s.checkOnPartial { questionGate.cancelPrecheck() }
         CustomEndpoint.shared.update(from: s)   // адрес своего API для «Проверить» (COPILOT-04 R-06)
         if !s.speculativeAnswers { answers.cancelDraft() }
         if !force && s.embeddingModel != old.embeddingModel { bank.embeddingModelChanged(s.embeddingModel) }
@@ -769,9 +781,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gate = QuestionGate(checker: nil, context: { [weak self] in
             self?.questionCheckContext() ?? QuestionCheckContext(subject: "", terms: [])
         })
-        gate.onAnswer = { [weak self] turn in self?.answerTurn(turn) }
+        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true, turnID: turn.id); self?.answerTurn(turn) }
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
-        gate.onNoAnswer = { [weak self] in self?.answers.cancelDraft() }   // R-02: черновик не забирается
+        gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
         return gate
     }()
     private var cachedQuestionChecker: QuestionChecker?

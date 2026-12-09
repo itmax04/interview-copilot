@@ -39,6 +39,11 @@ final class TurnController {
     /// R5: текущий промежуточный текст фразы собеседника (только для строки «Слышу»; в ход не попадает).
     private var heardPartial = ""
     private var heardPartialUtterance = 0
+    /// COPILOT-33 R-10: streaming partial of a closing phrase → question check before the cloud final (flag off by default).
+    var precheckEnabled = false
+    var onPrecheck: ((String) -> Void)?
+    var onPrecheckCancel: (() -> Void)?
+    private var precheckTrigger = PrecheckTrigger()
     /// COPILOT-26 R-09: нажатие ждёт конца фразы (кнопка «Жду конца фразы…»). Только при изменении.
     /// COPILOT-26 R-04 (F2): ожидание закончилось пустым ходом — App показывает notice вместо хода.
     var onNotice: ((String) -> Void)?
@@ -125,6 +130,19 @@ final class TurnController {
         detector.config.shortTurnsToCheck = on
     }
 
+    /// COPILOT-34 R-07: separate complete questions are not glued (flag `separateQuestions`).
+    func setSeparateQuestions(_ on: Bool) {
+        detector.config.separateQuestions = on
+    }
+
+    /// COPILOT-34 R-02: the gate answered (`true`) or held back (`false`) the last turn.
+    func markAnswered(_ answered: Bool, turnID: Int? = nil) {
+        detector.markAnswered(answered, turnID: turnID)
+    }
+
+    /// COPILOT-34 R-06: why the continuation glued (`tail|unfinished|window`) — for the `turn_glued` log line.
+    var glueReason: String { detector.glueReason }
+
     func start() {
         guard timer == nil else { return }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
@@ -194,6 +212,8 @@ final class TurnController {
         case .speechStarted:
             gate?.cancel()
             detector.interviewerStartedSpeaking(at: Self.now())
+            precheckTrigger.reset()
+            onPrecheckCancel?()
         case .speechEnded(_, let at):
             detector.interviewerStoppedSpeaking(at: Double(at) / 1e6)
         case .discarded(let u, let phraseEnd):
@@ -212,6 +232,9 @@ final class TurnController {
             finalsSinceTurn += 1
             lastFinalAt = Self.now()
             detector.phraseFinal(text, speechEnd: Double(phraseEnd) / 1e6, utterance: utterance > 0 ? utterance : nil)
+            if let u = detector.takeUnglue() {
+                Log.metrics.notice("turn_unglued reason=\(u.reason, privacy: .public) gap_ms=\(u.gapMs) words=\(u.words)")
+            }
             if let turn = detector.takeRequestedForce(at: Self.now()) { emit(turn) }
         }
     }
@@ -312,6 +335,12 @@ final class TurnController {
             emit(turn)
             return
         }
+        if precheckEnabled,
+           let text = precheckTrigger.next(pending: detector.pendingText, partial: heardPartial, silenceMs: detector.silence(at: now)) {
+            let silenceMs = Int(detector.silence(at: now) ?? 0)
+            Log.metrics.notice("precheck_start words=\(TurnDetectorWords.count(text)) silence_ms=\(silenceMs)")
+            onPrecheck?(text)
+        }
         // Опережающий запрос — только если ход ещё не наступил: итог, пришедший после паузы, сразу даёт ход.
         if draftsEnabled {
             if let snap = detector.draftSnapshot(at: now) {
@@ -362,6 +391,7 @@ final class TurnController {
     private func emit(_ turn: Turn) {
         gate?.turnFired()
         lastDraft = nil
+        precheckTrigger.reset()
         finalsSinceTurn = 0
         Log.metrics.notice("turn_end turn=\(turn.id) speech_end_ms=\(Int(turn.speechEndedAt)) fired_ms=\(Int(turn.firedAt)) forced=\(turn.forced) words=\(TurnDetectorWords.count(turn.text)) glued=\(turn.isContinuation ? 1 : 0)")
         emitSeq += 1
@@ -387,6 +417,7 @@ final class TurnController {
                 guard gen == self.generation else { return }
                 // Не вышло (R-05) — остаётся текст фраз; строки расшифровки всё равно сливаются в одну и перестают быть черновыми.
                 part = text ?? provisional
+                final.redecodedAt = Self.now()   // COPILOT-33 R-01
             }
             if turn.isContinuation {
                 // Предыдущий ход той же цепочки уже доставлен (очередь): склейка с его итоговым текстом, а не с черновым (R-06).

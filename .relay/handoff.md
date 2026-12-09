@@ -1,4 +1,39 @@
+- Newest: COPILOT-34 P-04 done: full checks PASS (988→989 tests, evals, secret-scan, l10n, build), review approve with fixes (late-verdict race fixed `c8fe276`; short-imperative and capitalised-continuation risks kept, watch at H-02), Desktop copy + codesign PASS. H-02 checklist in COPILOT-34 handoff. Next: owner call, then audit by numbers. No push.
 # Handoff pointer
+
+- Newest: COPILOT-34 F-1 check call PID 85541 audited: 5 turns all `question` at once, 0 auto_after_wait / not_a_question / no_answer_kept — F-1 still not exercised live (unit tests only). Next: owner decides push + PR or another live try. No push.
+- Newest: COPILOT-34 retest PID 84744 audited (handoff «Retest audit»): F-2 PASS live (`pending_dropped` once, no topic mixing), 0 vanished entries, total p50 2058 ms; F-1 not exercised (only auto-answer candidate cancelled by a session restart). Next: owner short F-1 check (a statement-like question + 4 s silence, no session restart), then push/PR decision. No push.
+- Newest: COPILOT-34 audit-2 fixes done (`c6b9651` red tests, `8b6dc68` fix): F-1 `auto_after_wait`/check-failure `fail_open` turns use the forced hint prompt (no «—»), a «—» keeps the entry as failed+Retry; F-2 tails of an answered chain dropped when a new question starts (`pending_dropped`). 997 tests, turn evals, l10n, secret-scan, build PASS; Desktop copy + codesign PASS. Next: owner retest (checklist in COPILOT-34 handoff «Next»). No push.
+- Newest: COPILOT-34 call PID 77697 audited (handoff «H-02 audit 2»): glue fix works (3× `turn_unglued new_question`); two new bugs — F-1 `auto_after_wait` hint vetoed by the LLM «—» (turns 11–12 vanished), F-2 stale glued tail in `QuestionGate.pending` mixes the old topic into the next question (turn 10). Next: fix F-1 + F-2 (standard, new session). No push.
+- Newest: COPILOT-34 H-02 call PID 76961 audited (handoff «H-02 audit»): 12 turns, total p50 2645 ms, 0 glue events (turn gaps ≥ 9 s — glue scenarios not exercised), `auto_after_wait` once per chain ×2. Next: owner short retest of the 3-questions-3-s and lead-in+tail scenarios, or push/PR decision. No push.
+- Newest: COPILOT-34 P-01b + P-02 done: separate complete questions no longer glue (`TurnDetector` R-01/R-02/R-05, flag `separateQuestions` default on, `turn_unglued` / `turn_glued reason` logs), auto-answer once per chain and not under 4 words (`QuestionGate`), `copilot-eval latency` counts glue lines. `swift test --no-parallel` 988 PASS, evals turn/turn-glue/turn-manual PASS, l10n PASS; full pipeline NOT RUN. Old tests/evals changed only where they contradicted the spec (list in COPILOT-34 handoff). Next: P-04 full checks + review + Desktop copy. No push.
+- Newest: COPILOT-34 P-01a done (red tests): `SeparateQuestionsTests` + `QuestionGateChainTests`, 7 synthetic cases in `evals/turn/glue.jsonl`, compile-only Config/QuestionGate stubs. 6 new tests + 5 new eval cases red as intended; all others PASS (985 tests). Next: P-01b (TurnDetector rules; Config default `separateQuestions` must become true). No push.
+
+- Newest: COPILOT-34 (branch `feat/copilot-34-question-glue` from `feat/copilot-33-hint-latency` `9086213`) started 2026-12-09: `docs/changes/COPILOT-34/` intent + spec + plan + handoff written (glue decided in `TurnDetector.phraseFinal` before any check; new-question/tail rule + auto-answer limits). H-01 approved by the owner (all defaults, 2026-12-09). Next: P-01a red tests. No code yet. No push.
+
+- Newest: owner chose (2026-12-09) to fix gluing of separate questions first → COPILOT-34 from `feat/copilot-33-hint-latency` (evidence in COPILOT-33 handoff «Owner run PID 62089»). Next: intent + spec in a new session. No push.
+
+- Newest: COPILOT-33 owner run PID 62089 audited (handoff «Owner run PID 62089»): total p50 3369 ms (worse than baseline), R-10 precheck reused 0/6 → recommend `checkOnPartial` off; confusion came from gluing of separate questions, STT errors on legal terms, hint-model facts, screenshot prompt — not COPILOT-33 code. Two small report fixes open. Owner decides next. No push.
+
+- Newest: COPILOT-33 owner report «не распознаёт / нет ответа» (2026-12-09 07:4x) diagnosed: network outage via iPhone hotspot from 07:39:31 (all Groq/Gemini calls timed out), not branch code — details in COPILOT-33 handoff «Owner report». Open: `precheck_start` logged for <3 words (inflates report `starts`), fix offered to owner. Next: owner retest on stable network / H-03 call. No push.
+
+- Newest: COPILOT-33 P-06 done: full checks PASS on `b7084d7` (970 tests, evals, secret-scan, l10n, build); review (Sonnet, approve with fixes) — unused partial check now cancelled; `LatencyReport` counts `precheck` lines; Desktop copy + codesign PASS. Next: owner H-03 call with `speculativeAnswers` + `checkOnPartial` on, then audit by numbers. No push.
+
+- Newest: COPILOT-33 P-04 (retired Groq backup model replaced by `openai/gpt-oss-20b`, `5b65363`) and P-05 (R-10 `checkOnPartial` wired: gate, trigger, App, Settings toggle, 967 tests PASS) done; flags `speculativeAnswers` / `checkOnPartial` off by default. Next: P-06 full checks + review, then H-03 owner call with both flags on. No push.
+
+- Newest: COPILOT-33 P-03 closed as «no new code» (owner 2026-12-09): R-04/R-05 already exist as the `speculativeAnswers` draft, measured at H-03. Next: P-04 (R-07 backup model + 429 in report), P-05 (R-10), P-06, H-03. No push.
+
+- Newest: COPILOT-33 H-02 decided 2026-12-09 (R-04+R-05, R-07, new R-10 partial check; R-06 dropped; all behind off-by-default flags). Spec/plan/handoff updated; tests fixed in `7da66d5`. Next: P-03 red tests for R-04/R-05 (standard, new session). No push.
+
+- Newest: COPILOT-33 P-01 closed. Crash root cause: async closure in a default argument (`QuestionGate.init sleep:`) emitted per client module with mismatched async context size (0x40 vs 0x30) → task-allocator overrun; `Turn` change only moved link layout. Fix P-01c (default `nil`, closure built in init). `swift test` 953 PASS (parallel and `--no-parallel`), l10n PASS. Next: owner H-02 (baseline 2.6–2.9 s, `6d31b69`). No push.
+
+- Newest: COPILOT-33 crash bisected: adding any field to `Turn` (even one class reference) crashes full `swift test` (signal 6, task-allocator), main sources pass in the same build dir. Fix path: keep `Turn` unchanged, carry timing stamps alongside it (handoff «Next» 1). H-02 waits for the owner. No push.
+
+- Newest: COPILOT-33 P-02 baseline in handoff (speech end → first token p50 2.6–2.9 s: pause 1.0 + cloud STT ~0.4 + check 0.5 + LLM ~0.6; redecode only once per call → R-06 not worth it). H-02 is the owner's. P-01b crash: clean `main` passes 939 tests, branch crashes 3/3 → bisect P-01b (handoff «Next»). No push.
+
+- Newest: COPILOT-33 H-01 approved (all defaults). P-01a `3986055` red tests; P-01b `hint_timing` + `copilot-eval latency` committed, new tests 14/14 PASS, but full `swift test --no-parallel` crashes (signal 6, «freed pointer was not the last allocation», random test, also with new suites skipped). Run on clean `main` in scratch worktree pending — see COPILOT-33 handoff «P-01» / «Next». No push.
+
+- Newest: COPILOT-33 started 2026-12-08 — owner picked hint latency. Branch `feat/copilot-33-hint-latency` from `main` `7bfe82d`; `docs/changes/COPILOT-33/intent.md` + `handoff.md` written, spec + plan drafted. Next: owner H-01, then P-01a timing tests (standard). No push.
 
 - Newest: COPILOT-32 merged into `main` by the owner's request — PR itmax04/interview-copilot#13, merge commit `e61a337` (2026-12-08). Branch `feat/copilot-32-non-speech-filter` kept (project rule: no branch deletion without the owner). Unmerged leftover: `claude/copilot-32-local-gate-bench-cc1b57` (option 2, not adopted). Open: AC-02 live eval. Next task would be COPILOT-33 from `main`.
 

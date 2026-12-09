@@ -338,6 +338,42 @@ public final class QuestionGate {
     public var onStatus: (QuestionCheckStatus?) -> Void = { _ in }
     /// Вердикт «не отвечать»: начатый черновик отменяется (R-02, R-06).
     public var onNoAnswer: () -> Void = {}
+    /// COPILOT-33 R-10: start the check on the streaming partial before the cloud final (flag `checkOnPartial`, default off).
+    /// The verdict is reused only when the final has exactly the same words (so the heading is always the final text's);
+    /// anything else is checked again on the final.
+    public var checkOnPartial = false
+    private struct Precheck {
+        let words: [String]
+        let pending: String
+        let task: Task<QuestionCheckOutcome, Never>
+    }
+    private var precheckState: Precheck?
+
+    static func normalizedWords(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    /// The partial text of a closing phrase: ≥ 3 words, same text twice is one check, no-op when off or without a checker.
+    public func precheck(partial: String) {
+        guard checkOnPartial, let checker else { return }
+        let words = Self.normalizedWords(partial)
+        guard words.count >= 3, precheckState?.words != words else { return }
+        precheckState?.task.cancel()
+        let ctx = context()
+        let pendingText = pending.text(at: now())
+        let input = QuestionCheckInput(pending: pendingText, turnText: partial, answeredContext: nil,
+                                       subject: ctx.subject, terms: ctx.terms)
+        precheckState = Precheck(words: words, pending: pendingText, task: Task { await checker.check(input) })
+    }
+
+    /// New speech or a pause reset: an unused partial check is dropped.
+    public func cancelPrecheck() {
+        precheckState?.task.cancel()
+        precheckState = nil
+    }
+
+    /// COPILOT-33 R-01: monotonic ms clock for `Turn.checkedAt` (same clock as `TurnController.now()`).
+    public var stamp: () -> Double = { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
 
     public var checker: QuestionChecking?
     private let context: () -> QuestionCheckContext
@@ -348,17 +384,31 @@ public final class QuestionGate {
     private var token = 0
     /// Текст хода, чья проверка ещё идёт: если придёт следующий ход, он станет частью ожидающего текста.
     private var inFlight: String?
+    /// H-02 audit 2 F-2: the in-flight text is a tail glued to this answered turn id (nil — not a tail of an answered question).
+    private var inFlightChain: Int?
+    /// H-02 audit 2 F-2: `pending` holds tails of this answered turn id; a turn that does not continue it drops them.
+    private var tailChain: Int?
     private let sleep: @Sendable (TimeInterval) async -> Void
     /// P-07: ожидание после `incomplete`; ответ — только если за это время ничего не изменилось (тот же `waitToken`).
     public private(set) var autoAnswerWait: Task<Void, Never>?
     private var waitToken = 0
+    /// COPILOT-34 R-04/R-07: limit auto-answers per chain and on fragments (off == the COPILOT-32 behaviour).
+    public var separateQuestions = true
+    /// COPILOT-34 R-04: no auto-answer when the pending text has fewer words in total.
+    public var autoAnswerMinWords = 4
+    /// COPILOT-34 R-04: turn ids (chains) that already got an `auto_after_wait` answer.
+    private var autoAnsweredChains: Set<Int> = []
 
     public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
-                sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+                sleep: (@Sendable (TimeInterval) async -> Void)? = nil) {
         self.checker = checker
         self.context = context
         self.now = now
-        self.sleep = sleep
+        // COPILOT-33: the real sleep is built here, not in a default argument. A closure in a default argument (a literal
+        // or an implicit thunk) is emitted into every client module as a weak copy; the copies disagreed on their async
+        // context size (0x40 in CopilotCore, 0x30 in clients), the linker paired one copy's code with another's size, and
+        // the 16-byte overrun corrupted the task allocator (`freed pointer was not the last allocation`).
+        self.sleep = sleep ?? { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     }
 
     static func words(_ text: String) -> Int { text.split(whereSeparator: { $0.isWhitespace }).count }
@@ -372,10 +422,14 @@ public final class QuestionGate {
     /// Clear, пауза, новая сессия (сдвиг `generation`): ожидающий текст и незавершённая проверка забываются.
     public func reset() {
         cancelAutoAnswer()
+        cancelPrecheck()
         token += 1
         inFlight = nil
+        inFlightChain = nil
+        tailChain = nil
         pending.clear()
         answered.removeAll()
+        autoAnsweredChains.removeAll()
     }
 
     public func submit(_ turn: Turn) async {
@@ -383,15 +437,30 @@ public final class QuestionGate {
         cancelAutoAnswer()
         // R-09: ручной ход — владелец попросил ответ.
         if turn.manual || turn.forced {
-            deliver(turn, clean: nil)
+            deliver(turn, clean: nil, outcome: nil)
             return
         }
         guard let checker else {
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
-            deliver(turn, clean: nil)
+            // No gate at all (no key): the hint model's «—» stays the only filter, so no `mustAnswer`.
+            deliver(turn, clean: nil, outcome: "fail_open")
             return
         }
-        if let previous = inFlight { pending.append(previous, at: now()) }
+        // H-02 audit 2 F-2: tails glued to an already answered question belong to that chain only. A turn that does not
+        // continue that chain drops them (and a superseded tail check), so a new topic is checked without the old one.
+        let continuesTailChain = turn.isContinuation && turn.id == tailChain
+        if let chain = tailChain, !continuesTailChain {
+            let dropped = QuestionGate.words(pending.text(at: now()))
+            Log.metrics.notice("pending_dropped turn=\(turn.id) chain=\(chain) words=\(dropped)")
+            pending.clear()
+            tailChain = nil
+        }
+        if let previous = inFlight, inFlightChain == nil || inFlightChain == turn.id && turn.isContinuation {
+            pending.append(previous, at: now())
+            if let c = inFlightChain { tailChain = c }
+        }
+        inFlight = nil
+        inFlightChain = nil
         token += 1
         let mine = token
 
@@ -401,10 +470,23 @@ public final class QuestionGate {
         let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
                                        subject: ctx.subject, terms: ctx.terms)
         inFlight = newText
+        inFlightChain = answeredContext == nil ? nil : turn.id
         onStatus(.checking)
-        let outcome = await checker.check(input)
+        let reusable = precheckState.flatMap { p in
+            checkOnPartial && answeredContext == nil && p.words == Self.normalizedWords(newText) && p.pending == input.pending ? p : nil
+        }
+        if let p = precheckState {
+            // COPILOT-33 R-10: numbers only — how often the partial check could be reused (AC-08 evidence).
+            Log.metrics.notice("precheck turn=\(turn.id) reused=\(reusable != nil ? 1 : 0) partial_words=\(p.words.count) final_words=\(Self.normalizedWords(newText).count)")
+        }
+        // Review P-06: a partial check the final cannot reuse is cancelled, not left to spend a Groq call.
+        if reusable == nil { precheckState?.task.cancel() }
+        precheckState = nil
+        let outcome: QuestionCheckOutcome
+        if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }
         guard mine == token else { return }   // пришёл следующий ход или Clear
         inFlight = nil
+        inFlightChain = nil
 
         let pendingWords = QuestionGate.words(input.pending + " " + newText)
         switch outcome.result {
@@ -414,15 +496,17 @@ public final class QuestionGate {
             // Review P-06: the pending lead-in (or a turn whose check was superseded) is answered with the new text,
             // never dropped. A continuation of an answered question keeps its glue heading.
             let merged = answeredContext == nil && !input.pending.isEmpty ? input.pending + " " + newText : nil
-            deliver(asAnswered(turn, context: answeredContext), clean: merged)
+            deliver(asAnswered(turn, context: answeredContext), clean: merged, outcome: "fail_open", mustAnswer: true)
         case .verdict(let r):
             Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
             switch r.verdict {
             case .question:
                 onStatus(.question)
-                deliver(asAnswered(turn, context: answeredContext), clean: r.clean)
+                deliver(asAnswered(turn, context: answeredContext), clean: r.clean, outcome: "question")
             case .incomplete, .notQuestion:
                 pending.append(newText, at: now())
+                // F-2: a tail of an answered question waits only for its own chain's continuation.
+                if answeredContext != nil { tailChain = turn.id }
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
                 // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 4 s safety net.
@@ -443,6 +527,10 @@ public final class QuestionGate {
     /// на начало фразы, чем потерять вопрос). Продолжение уже отвеченного вопроса сохраняет склеенный заголовок, как fail-open.
     private func armAutoAnswer(_ turn: Turn, answeredContext: String?) {
         cancelAutoAnswer()
+        if separateQuestions {
+            // R-04: once per chain (a continuation keeps the turn id) and never on a fragment pile under N words in total.
+            guard !autoAnsweredChains.contains(turn.id), Self.words(pending.text(at: now())) >= autoAnswerMinWords else { return }
+        }
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
         let sleep = sleep
@@ -451,11 +539,13 @@ public final class QuestionGate {
             guard let self, mine == self.waitToken, !Task.isCancelled else { return }
             self.autoAnswerWait = nil
             self.waitToken += 1   // один раз
+            self.autoAnsweredChains.insert(turn.id)
             let text = self.pending.text(at: self.now())
             guard !text.isEmpty else { return }
             Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
             self.onStatus(.question)
-            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil)
+            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil, outcome: "auto_after_wait",
+                         mustAnswer: true)
         }
     }
 
@@ -468,11 +558,37 @@ public final class QuestionGate {
         return t
     }
 
-    private func deliver(_ turn: Turn, clean: String?) {
+    /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
+    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false) {
         var t = turn
         t.cleanQuestion = clean
+        t.mustAnswer = mustAnswer
+        // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
+        t.checkOutcome = outcome
+        t.checkedAt = outcome == nil ? nil : stamp()
         pending.clear()
+        tailChain = nil
         answered[t.id] = t.question
         onAnswer(t)
     }
+}
+
+/// COPILOT-33 R-10: decides when the streaming partial of a closing phrase is handed to `QuestionGate.precheck`.
+/// Text = finals already pending + the partial; offered once per distinct text, only after `minSilenceMs` of silence.
+public struct PrecheckTrigger: Sendable {
+    public var minSilenceMs: Double
+    private var last: String?
+
+    public init(minSilenceMs: Double = 600) { self.minSilenceMs = minSilenceMs }
+
+    public mutating func next(pending: String, partial: String, silenceMs: Double?) -> String? {
+        let partial = partial.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !partial.isEmpty, let silenceMs, silenceMs >= minSilenceMs else { return nil }
+        let text = [pending.trimmingCharacters(in: .whitespacesAndNewlines), partial].filter { !$0.isEmpty }.joined(separator: " ")
+        guard text != last else { return nil }
+        last = text
+        return text
+    }
+
+    public mutating func reset() { last = nil }
 }
