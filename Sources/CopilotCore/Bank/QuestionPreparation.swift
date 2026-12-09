@@ -55,7 +55,7 @@ public enum QuestionPreparation {
 
     /// Системная часть — та же, что у подсказок на интервью (профиль, правила, инструкции владельца): черновик звучит так же.
     public static func draftsRequest(_ items: [(card: BankCard, materials: [MaterialHit])], profile: Profile?, generalInstructions: String,
-                                     redactPII: Bool) -> LLMRequest {
+                                     redactPII: Bool, strictCitations: Bool = true) -> LLMRequest {
         func clean(_ s: String) -> String { redactPII ? PIIFilter.redact(s) : s }
         var parts = ["""
         Before the interview, prepare the candidate's answers to these expected questions. For each question write the \
@@ -72,7 +72,8 @@ public enum QuestionPreparation {
             parts.append(block)
         }
         let instructed = !(generalInstructions + (profile?.instructions ?? "")).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return LLMRequest(system: PromptBuilder.system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions),
+        return LLMRequest(system: PromptBuilder.system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions,
+                                                              strictCitations: strictCitations),
                           messages: [LLMMessage(role: .user, text: parts.joined(separator: "\n\n"))],
                           maxTokens: (instructed ? 800 : 500) * items.count + 500, purpose: .strong)
     }

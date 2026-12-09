@@ -105,6 +105,16 @@ struct QuestionPreparationTests {
         #expect(QuestionPreparation.batches(Array(1...9), size: 4).map(\.count) == [4, 4, 1])
     }
 
+    /// COPILOT-35 review: card drafts follow the `strictCitations` setting like hint prompts.
+    @Test func draftRequestFollowsStrictCitations() {
+        let card = BankCard(id: "q-1", questions: ["Що таке позовна давність?"], answer: "")
+        let on = QuestionPreparation.draftsRequest([(card, [])], profile: nil, generalInstructions: "", redactPII: false)
+        let off = QuestionPreparation.draftsRequest([(card, [])], profile: nil, generalInstructions: "", redactPII: false,
+                                                    strictCitations: false)
+        #expect(on.system.contains(PromptBuilder.citationRule))
+        #expect(!off.system.contains(PromptBuilder.citationRule))
+    }
+
     @Test func chainTextCollectsOrExplains() async {
         let ok = ProviderChain(steps: [ProviderChain.Step(provider: MockProvider(id: .groq, behavior: .reply(["[", "]"])), model: "m", key: "k")])
         #expect(await ChainText.collect(ok, QuestionImport.llmRequest("x")) == .success("[]"))

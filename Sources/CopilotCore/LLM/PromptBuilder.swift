@@ -250,11 +250,14 @@ public enum PromptBuilder {
         for ref in Citation.references(in: text).prefix(3) {
             guard let r = text.range(of: ref.text, range: from..<text.endIndex) ?? text.range(of: ref.text) else { continue }
             positions.append(text.distance(from: text.startIndex, to: r.lowerBound))
-            from = text.startIndex
+            // References come in text order: search the next one after this match starts, so «ст. 25» is not found
+            // inside an earlier «ст. 257» (overlaps like «section 4.2 of RFC 9110» / «RFC 9110» still match).
+            from = text.index(after: r.lowerBound)
         }
         guard !positions.isEmpty, positions.contains(where: { $0 >= maxChars - 1 - 12 }) else { return head }
         positions.sort()
         let share = (maxChars - 2 * positions.count) / positions.count
+        guard share > 0 else { return head }
         var windows: [(Int, Int)] = []
         for pos in positions {
             var lo = max(0, pos - share * 2 / 3)
