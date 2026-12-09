@@ -123,8 +123,19 @@ P-01 (R-01, R-02; AC-01, AC-02) is **closed**: P-01a red tests, P-01b timing + r
 - Each cut behind its own settings flag, **off by default** (AC-07, AC-09); on only with evidence in the handoff.
 - Crash: tests fixed on the branch in `7da66d5` (see git log); P-01 closed by that.
 
+## P-03 finding (2026-12-09, read before coding)
+R-04/R-05 already exist as the **draft** («опережающий запрос», COPILOT-04 R-01): `AppSettings.speculativeAnswers`
+(default `false`, kept off for the free-tier Groq TPM), `TurnController.startDraft` → `AnswerController` draft; since
+COPILOT-32 a draft is adopted only after a `question` verdict (`QuestionCheck.draftAdoptable`, `AnswerController.handle`).
+It starts the hint request *during the pause*, i.e. earlier than the proposed «hint on `question` verdict» — so no new
+code is needed for R-05, and R-04 (check in parallel with the redecode) has nothing to overlap (redecode runs once per
+call). My P-01b `hint_timing` already logs the draft path (`path=draft`, `requestedAt = d.startedAt`).
+**Proposed re-scope (owner to confirm):** P-03 = no new code; measure the existing flag on the owner's next call
+(`speculativeAnswers = true`, report via `copilot-eval latency`: total p50/p90, 429 count, discarded drafts) and decide
+by numbers whether TPM allows it; real new work = R-10 (P-05) and R-07 (P-04). AC-07/AC-09 hold: the flag stays off
+by default until the owner switches it on.
+
 ## Next
-P-03 (standard, new session): R-04 + R-05 red tests first (provisional = final reuse, provisional ≠ final re-check,
-cancel/restart on re-check, fail-open and COPILOT-32 auto-answer unchanged, flag off == today), then implementation
-behind flag `parallelQuestionCheck`; keep `Turn` layout unchanged (see `7da66d5` and the bisect notes in git history of
-this file). Then P-04 (R-07), P-05 (R-10), P-06 checks + review, H-03 owner call. No push.
+Owner confirms the re-scope above. Then P-04 (R-07: verify Groq backup model, 429 lines into the report, backup status
+log) and P-05 (R-10 partial check, flag `checkOnPartial`, off by default), P-06 checks + review, H-03 owner call with
+`speculativeAnswers` on for the measurement. No push.
