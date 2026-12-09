@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **P-06 done offline (AC-03 PASS; AC-04 scenarios written, live run NOT RUN — Keychain prompt); next P-07 full checks, review, Desktop build**
+Status: **P-01…P-07 done (full checks PASS on `b47fda0`, review approve after fixes, Desktop copy + codesign); waiting for H-02 (owner call on «Строго»); AC-04 live NOT RUN**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -198,13 +198,45 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
   while a guard retry is waiting (cosmetic, chip drawn only with text); L3 wizard keeps `adherence` after switching to mock (no
   hints in mock); L4 no-profile «strong candidate» line vs materialsOnly; L5 segmented label width (snapshot looked fine in P-05);
   L6 old `strictCitations=false` now gets the citation rule (intended, R-07).
-- After fixes: `swift test --no-parallel` 1102 PASS. Re-review of `a02307f..b47fda0` and full checks on `b47fda0`: running at
-  handoff time (results → this section). Then Desktop copy + codesign, AC table, H-02 checklist.
+- **Re-review** (same reviewer, diff `a02307f..b47fda0`, 2 tool calls): H1, M1, M2, M3 closed, no new finding — **approve**.
+- **Full checks on `b47fda0`** (final code): `swift test --no-parallel` PASS (1102 tests, 164 suites); `scripts/run-evals.sh` EXIT=0,
+  every line equal to the baseline (turn 36/49/21 0 premature 0 missed, bank top1 94.9 % top3 100 % false 0/12, filter-text 236/236,
+  exam-followup 58/58, memory 8/8 · 0/2, materials it 23/24 · 2/8, gate 0.52 21/24 · 2/8); `scripts/run-evals.sh materials-law
+  materials-tech materials-{law,tech}-{strict,materialsOnly}` EXIT=0 (law 25/25 · 0/8 · 18/18 on every level; tech 22/23 · 0/8,
+  number_kept 12/13 standard → **13/13** strict and materialsOnly); `scripts/secret-scan.sh` PASS (0 findings);
+  `scripts/check-localization.sh` PASS (1035 keys, 0 missing, 0 format mismatches); `scripts/build-app.sh` PASS.
+- **Desktop:** app not running → `~/Desktop/InterviewCopilot.app` replaced from `dist/` of `b47fda0` via `ditto --noextattr --noqtn`;
+  `codesign --verify --deep --strict` OK (`com.itmax04.interviewcopilot`).
+- **AC-04 live:** no owner run found (no smoke output, no «уровни» lines in the unified log) → NOT RUN.
+
+### Acceptance criteria (spec.md)
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 red tests, `.standard` golden, rules, repeat, temperature, budgets, Codable | PASS | P-01 red run (17 red by design), all green since P-05; `.standard` sha256 golden ×50 == `6e89788`; rules once per prompt since `b47fda0` (review M1); 1102 tests PASS on `b47fda0`. |
+| AC-02 marker stripped at any chunk boundary, flag, code case, none on free/standard / without sources | PASS (unit) | `NoMaterialsMarkerTests` (P-03) + `gatesReachedPrompt` (P-07). Draft path fixed in `b47fda0` (review H1, app target: build + review only). Not stripped: marker glued to the answer on one line (L1, deferred). |
+| AC-03 offline evals | PASS | Baseline lines equal; strict / materialsOnly: tech number_kept 13/13, law 18/18, unrelated 0/8 at 0.52 (`b47fda0`). |
+| AC-04 live level scenarios | **NOT RUN** | 53 scenarios + `AdherenceScenarioTests` (P-06). Live `--smoke-memory 3` blocked by the Keychain dialog (owner's); owner command below. |
+| AC-05 UI picker, wizard override, persistence, caption, chip | PASS (snapshots + unit) | Codable tests; snapshots `settings-models`, `dark-wizard-2`, `panel-answer-not-from-materials` inspected (P-03/P-05); l10n PASS. Not checked: wizard row light, English UI, VoiceOver, live persistence click-through — H-02. |
+| AC-06 full checks, review, Desktop + codesign | PASS | Full checks on `b47fda0` (above); review request changes → fixed → re-review approve; Desktop copy + codesign OK. |
+| AC-07 owner call on «Строго» | **Pending (H-02)** | Checklist below. |
+
+Unverified: AC-04 live, AC-07, H1 fix in a live speculative-draft run, review lows L1–L6 (deferred above).
+
+### H-02 checklist (owner)
+1. Optional, before the call (AC-04): allow the Keychain dialog, then
+   `INTERVIEWCOPILOT_SMOKE_ONLY=уровни dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3` (~159 calls,
+   10–15 min) and send the output summary.
+2. Launch `~/Desktop/InterviewCopilot.app`. Profile with materials (notes) and instructions (e.g. «ровно 3 пункта»).
+3. Settings → «Модели и ответы» → «Насколько строго…» = **Строго** (optionally a second session with the wizard row «Строгость» =
+   «Только по материалам»; check that «Как в настройках (…)» shows the Settings level).
+4. During the call ask: 3–4 questions answered by the materials, 2–3 outside them, a couple of small-talk lines.
+5. What to look at: hints follow the instructions; ⚠ «не из материалов» only on the off-material answers; no `⟦no-materials⟧`
+   text ever visible (also with «Опережающие ответы» on).
+6. After the call, for the audit: `copilot-eval latency --log <unified log export>` — `levels:` line (hints and ⚠ per level),
+   `hint_level level= no_materials= marker=` lines (code vs model), `hint_timing` per level within +300 ms of «По умолчанию».
 
 ## Next
-- Finish **P-07**: record re-review verdict + full checks on `b47fda0`, Desktop copy (`ditto --noextattr --noqtn dist/… ~/Desktop/`,
-  only if the app is not running) + `codesign --verify --deep --strict`, AC table AC-01…AC-07, H-02 checklist. AC-04 live run stays
-  NOT RUN unless the owner runs `INTERVIEWCOPILOT_SMOKE_ONLY=уровни dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`.
+- **H-02** (owner): the call above; then audit by numbers (standard, new session). Push / PR only after the owner's decision.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +
