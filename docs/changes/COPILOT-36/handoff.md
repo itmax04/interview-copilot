@@ -246,3 +246,24 @@ Unverified: AC-04 live, AC-07, H1 fix in a live speculative-draft run, review lo
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +
    l10n; P-06 evals `--level` + live scenarios; P-07 full checks, review, Desktop build; H-02 owner call).
+
+## AC-04 owner run (terminal output, 2026-12-09) and owner report «мусор»
+- `--smoke-memory 3` «уровни»: 112/159. Network outage (offline / timeouts) hit ~33 cases (instruction «без латиницы» strict +
+  materialsOnly, «вопрос в конце» all levels, 2 material cases) — not counted.
+- a) instructions: «ровно 3 пункта» 12/12; «Коротко:» standard 3/3, free / strict / materialsOnly 2/3 each (misses all
+  `gpt-oss-120b`) — strict ≥ standard **not met**; «без латиницы» free 0/2, standard 0/2 answered (check vs real Latin to
+  verify), strict / materialsOnly no data (outage).
+- b) material facts: every answered case PASS on all levels (Журавель, Северный ветер, Quartzline, Тополь).
+- c) ⚠ on off-material questions: **0/18 FAIL** (strict and materialsOnly, uk/ru/en) — the model does not emit
+  `⟦no-materials⟧` for general questions. Seen instead: the Kafka resume-trap answers on strict levels show
+  `⟦no-materials⟧` as the parsed heading (5 of 12) — check that the stream split strips a marker placed in / as the bold
+  title line (possible visible marker text).
+- d) reliability: small talk «—» 27/27 PASS; resume trap PASS on all levels.
+- Owner report «модель выводит мусор» (live exam session 17:57, «Строго»): the hints themselves are on-topic
+  (`hint_level level=strict`, `hint_citation unsupported=0`). The junk is **STT**: session language «auto», cloud Whisper
+  hallucinates short en / ja / ur words on noise (10 of 19 utterances; earlier `uk` sessions 0–1); one such word reached
+  a forced hint. COPILOT-36 changed no STT / turn code (`git diff 6e89788..HEAD -- Sources` touches only the `HintTiming`
+  log line); language «auto» was used since 14:52, before COPILOT-36. Workaround: session language «Українська».
+- Next: fix AC-04 c (marker rule / deterministic case for general questions) + marker-in-title strip check + rerun the
+  outage cases on a stable network (standard, new session). Separate task: drop non-session-language one-word Whisper
+  hallucinations in «auto».
