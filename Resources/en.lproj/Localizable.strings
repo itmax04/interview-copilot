@@ -261,11 +261,11 @@
 "Сводка не в формате — повторите" = "The summary is not in the expected format — try again";
 
 /* InterviewCopilot/History/SessionHistoryWindow.swift */
-"Удалить всю историю сессий вместе с разбором?" = "Delete the whole session history together with reviews?";
+"Удалить всю историю сессий вместе с разбором, сохранённым аудио вопросов и записями сравнения распознавания?" = "Delete the whole session history together with reviews, saved question audio and speech recognition comparison records?";
 "Удалить всё" = "Delete all";
 "Найти по компании или вопросу…" = "Search by company or question…";
 "Удалить" = "Delete";
-"Удалить сессию вместе с разбором?" = "Delete the session together with its review?";
+"Удалить сессию вместе с разбором и сохранённым аудио её вопросов?" = "Delete the session together with its review and its saved question audio?";
 "К списку сессий" = "Back to sessions";
 "Удалить сессию" = "Delete session";
 "Сделать разбор" = "Review";
@@ -951,7 +951,7 @@
 "Сохранять аудио вопросов на этом Mac" = "Save question audio on this Mac";
 "Сохранять и отброшенный шум (для настройки фильтра)" = "Also save discarded noise (to tune the filter)";
 "Кашель, шмыганье и фразы, которые фильтр отбросил. Рядом с каждым файлом — только числа: причина, длительность и громкость, без текста." = "Coughs, sniffs and phrases the filter discarded. Next to each file there are only numbers: reason, duration and loudness, no text.";
-"Хранится только звук собеседника из звонка, это чужие голоса. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок." = "Only the other party's call audio is stored — these are other people's voices. Files stay in the app folder, are excluded from backups and are deleted automatically after the chosen period.";
+"Хранится только звук собеседника из звонка, это чужие голоса. В режиме «Микрофон» аудио не сохраняется: в нём ваш голос. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок." = "Only the other party's call audio is stored — these are other people's voices. In Microphone mode no audio is saved: it contains your voice. Files stay in the app folder, are excluded from backups and are deleted automatically after the chosen period.";
 "Хранить аудио вопросов: %lld дн." = "Keep question audio: %lld days";
 "Сохранено: %lld шт., %@" = "Saved: %lld files, %@";
 "Удалить сохранённое аудио" = "Delete saved audio";
@@ -1158,3 +1158,25 @@
 "Материалы как ориентир плюс знания модели — как сейчас" = "Materials as a guide plus the model's knowledge — as it is now";
 "Опора на материалы и карточки, инструкции повторяются; без опоры — пометка ⚠" = "Relies on materials and cards, instructions are repeated; without support — a ⚠ mark";
 "Только факты из материалов, карточек и резюме; остальное — с пометкой ⚠" = "Only facts from materials, cards and the résumé; anything else — with a ⚠ mark";
+"Нет доступа к звуку звонка" = "No access to call audio";
+"Без разрешения «Запись экрана и системного звука» приложение не слышит звонок. Можно слушать микрофон Mac вместо звука звонка: тогда ваш голос и всё, что слышно в комнате, станет каналом вопросов и при включённом облачном распознавании может уйти провайдеру распознавания." = "Without the “Screen & System Audio Recording” permission the app cannot hear the call. You can listen to the Mac microphone instead of call audio: then your voice and everything audible in the room becomes the question channel and, with cloud recognition on, may be sent to the speech recognition provider.";
+"Слушать микрофон" = "Listen to microphone";
+"Речь собеседника распознаётся в облаке (Deepgram, Speechmatics или Groq), ваша речь — на этом Mac. В модели уходит текст вопроса и нужный контекст. Облако выключается в настройках «Звук»." = "The other side's speech is recognized in the cloud (Deepgram, Speechmatics or Groq), your speech on this Mac. The question text and the needed context go to the models. Cloud recognition can be turned off in Settings → Audio.";
+"Распознавание речи — на этом Mac: облачное распознавание выключено или для него нет ключа. В модели уходит текст вопроса и нужный контекст." = "Speech recognition runs on this Mac: cloud recognition is off or has no key. The question text and the needed context go to the models.";
+"Ваша речь на созвоне распознаётся на этом Mac. Речь собеседника — в облаке (Deepgram, Speechmatics или Groq), если облачное распознавание включено и есть ключ; без облака — тоже на Mac." = "On a call your speech is recognized on this Mac. The other side's speech is recognized in the cloud (Deepgram, Speechmatics or Groq) when cloud recognition is on and a key is set; without the cloud, also on this Mac.";
+"Нужен, чтобы понять, что вы говорите сами (тогда подсказка не мешает). Если включено «Учитывать мои ответы в подсказках» (по умолчанию), ваша речь расшифровывается на этом Mac, текст уходит модели как контекст и сохраняется в истории сессии, когда включено «Сохранять расшифровку». В режиме «Микрофон» он становится каналом вопросов и может распознаваться в облаке." = "Needed to tell when you are speaking (so the hint doesn't get in the way). If “Use my answers in hints” is on (the default), your speech is transcribed on this Mac, the text goes to the model as context and is saved in session history when “Save the transcript” is on. In Microphone mode it becomes the question channel and may be recognized in the cloud.";
+"Микрофон — канал вопросов: звук комнаты, включая ваш голос, распознаётся в облаке." = "Microphone is the question channel: room audio, including your voice, is recognized in the cloud.";
+"Микрофон — канал вопросов: звук комнаты, включая ваш голос, распознаётся на этом Mac." = "Microphone is the question channel: room audio, including your voice, is recognized on this Mac.";
+"Звук собеседника распознаётся в облаке (Deepgram, Speechmatics или Groq)." = "The other side's audio is recognized in the cloud (Deepgram, Speechmatics or Groq).";
+"Звук собеседника распознаётся на этом Mac." = "The other side's audio is recognized on this Mac.";
+"Ваша речь распознаётся на этом Mac и уходит модели как контекст." = "Your speech is recognized on this Mac and goes to the model as context.";
+"Ваша речь не расшифровывается: микрофон только определяет, что вы говорите." = "Your speech is not transcribed: the microphone only detects that you are speaking.";
+"Расшифровка сохраняется в истории сессий на этом Mac." = "The transcript is saved in session history on this Mac.";
+"Расшифровка не сохраняется." = "The transcript is not saved.";
+"Аудио вопросов сохраняется на этом Mac." = "Question audio is saved on this Mac.";
+"Куда идут данные" = "Where the data goes";
+"аудио вопросов" = "question audio";
+"записи сравнения распознавания" = "speech recognition comparison records";
+"файлы сессий" = "session files";
+"Не всё удалено. На диске остались: %@." = "Not everything was deleted. Still on disk: %@.";
+"Не удалось удалить аудио: %@" = "Could not delete the audio: %@";

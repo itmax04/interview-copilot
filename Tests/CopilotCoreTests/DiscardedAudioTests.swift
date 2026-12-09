@@ -20,7 +20,7 @@ import Testing
         #expect(json["kind"] as? String == "discarded" && json["reason"] as? String == "vad")
         // Та же папка: счётчик, срок хранения и удаление общие с аудио вопросов.
         #expect(store.stats().count == 1)
-        store.deleteAll()
+        try store.deleteAll()
         #expect(!FileManager.default.fileExists(atPath: dir.path))
     }
 

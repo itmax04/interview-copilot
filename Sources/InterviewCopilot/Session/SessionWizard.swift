@@ -685,7 +685,25 @@ struct SessionWizardView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(IC.line))
                 .accessibilityElement(children: .combine)
             }
+            dataRoute
         }
+    }
+
+    /// COPILOT-37 R-02, R-03: до старта видно, какие каналы распознаются локально, какие могут уйти в облако и что сохраняется.
+    private var dataRoute: some View {
+        let s = state.model.settings
+        let lines = SpeechPrivacyNotice.sessionLines(source: QuickAudioMode.from(s.audioSource), cloudPossible: state.model.speechCloudPossible,
+                                                     ownerSpeechContext: s.ownerSpeechContext, saveTranscript: state.config.saveTranscript,
+                                                     saveQuestionAudio: s.saveQuestionAudio)
+        return VStack(alignment: .leading, spacing: 4) {
+            Label("Куда идут данные", systemImage: "lock.shield").font(.system(size: 13, weight: .semibold))
+            ForEach(lines, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(IC.secondary) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IC.card, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(IC.line))
+        .accessibilityElement(children: .combine)
     }
 
     private func icon(_ id: String) -> String {

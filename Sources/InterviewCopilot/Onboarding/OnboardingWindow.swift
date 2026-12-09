@@ -202,7 +202,7 @@ struct OnboardingView: View {
 
     private var subheading: String {
         switch state.step {
-        case .permissions: "Звук звонка и микрофон распознаются на этом Mac."
+        case .permissions: SpeechPrivacyNotice.onboardingLine
         case .key: "Groq отвечает примерно за 1 с и бесплатен."
         case .models: "Речь и поиск по вашим ответам работают локально."
         }

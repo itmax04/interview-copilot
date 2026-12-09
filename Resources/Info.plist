@@ -36,7 +36,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Interview Copilot uses the microphone only to detect when you are speaking, so it does not interrupt you. Your voice is not transcribed, sent or saved.</string>
+	<string>Interview Copilot uses the microphone to detect when you are speaking. If “Use my answers in hints” is on (the default), your speech is transcribed on this Mac, sent to the AI model as context and saved in session history when transcript saving is on. In Microphone source mode the microphone is the question channel and may use cloud speech recognition.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

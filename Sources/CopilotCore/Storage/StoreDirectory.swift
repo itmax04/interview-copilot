@@ -22,7 +22,8 @@ public enum StoreDirectory {
     }
 
     /// Удаляет папку целиком, включая нечитаемые файлы и вложенные папки.
-    public static func deleteAll(_ directory: URL) {
+    /// COPILOT-37 R-09: если папка осталась на диске — ошибка, «Удалить всё» сообщает о частичном отказе.
+    public static func deleteAll(_ directory: URL) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: directory.path) else { return }
         // Нечитаемую вложенную папку нельзя обойти, пока у неё нет прав: возвращаем 700 перед удалением.
@@ -31,7 +32,18 @@ public enum StoreDirectory {
                 try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
             }
         }
-        try? fm.removeItem(at: directory)
+        do { try fm.removeItem(at: directory) } catch {
+            // Пустая папка без данных, которую нельзя убрать из родителя, — не остаток; файлы внутри — остаток.
+            if hasContents(directory) { throw error }
+        }
+        if hasContents(directory) { throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: directory.path]) }
+    }
+
+    /// В папке есть хоть один файл (в том числе нечитаемый) — для «Удалить всё» при пустом списке сессий.
+    public static func hasContents(_ directory: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return false }
+        guard let items = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return true }
+        return items.contains { $0 != ".DS_Store" }
     }
 
     private static func excludeFromBackup(_ url: URL) {

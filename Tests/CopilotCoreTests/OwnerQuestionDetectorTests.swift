@@ -111,4 +111,13 @@ struct OwnerQuestionDetectorTests {
         """
         #expect(guardUk.check(ruAnswer, isFinal: true) == .languageMix)
     }
+
+    /// COPILOT-37 R-06: имя события в журнале не содержит текста реплики ни для одного варианта решения.
+    @Test func logNameCarriesNoSpeech() {
+        let phrase = "синтетичне питання про податки"
+        let cases: [OwnerQuestionDetector.Decision] = [.none, .newQuestion(phrase), .replaceLastQuestion(phrase),
+                                                        .clarifyLastQuestion(correction: phrase)]
+        #expect(cases.map(\.logName) == ["none", "new_question", "replace_last", "clarify_last"])
+        for d in cases { #expect(!d.logName.contains("синтет") && !d.logName.contains("(")) }
+    }
 }

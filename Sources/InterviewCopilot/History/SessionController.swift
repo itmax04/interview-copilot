@@ -20,17 +20,57 @@ final class SessionController {
         self.sttBakeoff = sttBakeoff
     }
 
+    /// COPILOT-37 R-10: сессия удаляется вместе с её аудио вопросов и отброшенным шумом (если они сохранялись).
     func delete(_ id: String) throws {
+        let startedAt = store.load(id)?.startedAt ?? (current?.id == id ? current?.startedAt : nil)
         try store.delete(id)
         if current?.id == id { persist = false }
+        if let startedAt {
+            let removed = try questionAudio.delete(sessionStart: startedAt)
+            if removed > 0 { Log.app.info("session audio deleted files=\(removed)") }
+        }
     }
 
+    /// COPILOT-37 R-09: удаляется всё, что получится; если что-то осталось на диске — ошибка с перечнем остатков,
+    /// а не тихий успех.
     func deleteAll() throws {
         persist = false
-        questionAudio.deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
-        StoreDirectory.deleteAll(sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
-        try store.deleteAll()
+        var left: [String] = []
+        do { try questionAudio.deleteAll() } catch { left.append(L("аудио вопросов")) }      // COPILOT-17 R-10
+        do { try StoreDirectory.deleteAll(sttBakeoff) } catch { left.append(L("записи сравнения распознавания")) }   // COPILOT-19 R-02
+        do { try store.deleteAll() } catch { left.append(L("файлы сессий")) }
+        if !left.isEmpty {
+            Log.app.error("history delete partial left=\(left.count)")
+            throw PartialDeletion(left: left)
+        }
     }
+
+    struct PartialDeletion: LocalizedError {
+        var left: [String]
+        var errorDescription: String? { L("Не всё удалено. На диске остались: %@.", left.joined(separator: ", ")) }
+    }
+
+    /// Есть ли что удалять кнопкой «Удалить всё», даже если читаемых сессий нет (повреждённые JSON, аудио, сравнение STT).
+    var hasStoredData: Bool {
+        store.hasFiles || questionAudio.hasContents || StoreDirectory.hasContents(sttBakeoff)
+    }
+
+    /// Срок хранения истории (дни) — из настроек; применяется и без нового звонка (COPILOT-37 R-11).
+    var retentionDays = AppSettings().historyRetentionDays
+
+    /// Список истории после очистки по сроку: просроченные записи не показываются и не остаются на диске,
+    /// даже если владелец давно не начинал звонок.
+    func listApplyingRetention() -> [SessionRecord] {
+        applyRetention()
+        return store.list()
+    }
+
+    func applyRetention() {
+        let keep = current?.id
+        let removed = store.purge(olderThan: retentionDays, keeping: keep)
+        if removed > 0 { Log.app.info("sessions purged: \(removed)") }
+    }
+
     private(set) var current: SessionRecord?
     private var saveTask: Task<Void, Never>?
     /// Текущий источник звука (имя приложения) — для сессии, начатой при запуске, когда источник ещё не выбран.
@@ -41,8 +81,9 @@ final class SessionController {
 
     func start(source: String?, retentionDays: Int, config: SessionConfig? = nil) {
         store.restrictPermissions()
-        let removed = store.purge(olderThan: retentionDays)
-        if removed > 0 { Log.app.info("sessions purged: \(removed)") }
+        self.retentionDays = retentionDays
+        current = nil
+        applyRetention()
         current = store.newSession(source: source)
         current?.config = config
         persist = config?.saveTranscript ?? true

@@ -50,6 +50,7 @@ struct SessionHistoryView: View {
     @State private var search = ""
     @State private var confirmDeleteAll = false
     @State private var deletionError: String?
+    @State private var hasStoredData = false
 
     var body: some View {
         Group {
@@ -65,19 +66,21 @@ struct SessionHistoryView: View {
         .foregroundStyle(IC.ink)
         .tint(IC.accent)
                 .onAppear {
-            sessions = controller.store.list()
+            sessions = controller.listApplyingRetention()   // COPILOT-37 R-11: срок хранения — и без нового звонка
+            hasStoredData = controller.hasStoredData
             if let initialSelection, sessions.contains(where: { $0.id == initialSelection }) { selection = initialSelection }
         }
         .onChange(of: reviews?.version) { sessions = controller.store.list() }
         .onChange(of: carryover?.version) { sessions = controller.store.list() }
         .onChange(of: selection) { _, new in onSelect?(new) }
-        .confirmationDialog("Удалить всю историю сессий вместе с разбором?", isPresented: $confirmDeleteAll) {
+        .confirmationDialog("Удалить всю историю сессий вместе с разбором, сохранённым аудио вопросов и записями сравнения распознавания?", isPresented: $confirmDeleteAll) {
             Button("Удалить всё", role: .destructive) {
                 do {
                     try controller.deleteAll()
                     selection = nil
                 } catch { deletionError = error.localizedDescription }
                 sessions = controller.store.list()
+                hasStoredData = controller.hasStoredData
             }
         }
         .alert("Не удалось удалить сессию", isPresented: Binding(get: { deletionError != nil }, set: { if !$0 { deletionError = nil } })) {
@@ -100,7 +103,7 @@ struct SessionHistoryView: View {
                 ICPageHeader(title: "Сессии", subtitle: "Звонки, ваши ответы, подсказки и разбор. История хранится только на этом Mac.")
                 Button("Удалить всё", role: .destructive) { confirmDeleteAll = true }
                     .buttonStyle(ICButtonStyle())
-                    .disabled(sessions.isEmpty)
+                    .disabled(sessions.isEmpty && !hasStoredData)   // R-09: остатки на диске тоже можно удалить
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(IC.secondary)
@@ -133,6 +136,7 @@ struct SessionHistoryView: View {
             if selection == id { selection = nil }
         } catch { deletionError = error.localizedDescription }
         sessions = controller.store.list()
+        hasStoredData = controller.hasStoredData
     }
 }
 
@@ -255,7 +259,7 @@ struct SessionDetail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(IC.background)
         .foregroundStyle(IC.ink)
-                .confirmationDialog("Удалить сессию вместе с разбором?", isPresented: $confirmDelete) {
+                .confirmationDialog("Удалить сессию вместе с разбором и сохранённым аудио её вопросов?", isPresented: $confirmDelete) {
             Button("Удалить", role: .destructive, action: onDelete)
         }
     }

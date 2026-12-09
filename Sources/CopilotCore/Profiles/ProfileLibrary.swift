@@ -221,9 +221,13 @@ public final class ProfileLibrary: @unchecked Sendable {
 
     /// Старая папка: совпадает с примером (все файлы примера на месте и не изменены, лишних нет) — удаляется;
     /// иначе переносится в новый профиль. После этого старой папки нет.
+    /// COPILOT-37 R-07: ошибка чтения старой папки прерывает миграцию и оставляет её на месте (повтор при следующем запуске);
+    /// папка удаляется только когда в ней не осталось ничего, кроме `.DS_Store`.
     public func migrateLegacy(_ legacy: URL, example: URL?) throws -> LegacyProfileMigration {
         guard fm.fileExists(atPath: legacy.path) else { return .none }
-        if let example, Self.isUnchangedExample(legacy, example: example) {
+        let files = try fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent != ".DS_Store" }
+        if let example, try Self.isUnchangedExample(legacy, example: example) {
             try fm.removeItem(at: legacy)
             return .removedExample
         }
@@ -231,22 +235,35 @@ public final class ProfileLibrary: @unchecked Sendable {
         let info = try create(name: name == "Profile" ? Self.defaultName : name)
         try lock.withLock {
             let dir = directory(info.id)
-            let files = (try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent != ".DS_Store" {
+            for file in files {
                 let target = dir.appendingPathComponent(file.lastPathComponent)
                 if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
                 try fm.moveItem(at: file, to: target)
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+                Self.secureTree(at: target, fm: fm)
             }
+            let left = try fm.contentsOfDirectory(atPath: legacy.path).filter { $0 != ".DS_Store" }
+            guard left.isEmpty else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: legacy.path]) }
             try fm.removeItem(at: legacy)
         }
         return .moved(info)
     }
 
-    static func isUnchangedExample(_ dir: URL, example: URL) -> Bool {
+    /// COPILOT-37 R-12: папки — 0700 (нужен бит прохода), файлы — 0600; рекурсивно для перенесённых каталогов (`sources/`, `materials/`).
+    static func secureTree(at url: URL, fm: FileManager) {
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
+        try? fm.setAttributes([.posixPermissions: isDir.boolValue ? 0o700 : 0o600], ofItemAtPath: url.path)
+        guard isDir.boolValue else { return }
+        for child in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] {
+            secureTree(at: child, fm: fm)
+        }
+    }
+
+    /// Ошибка чтения любой из папок — исключение (COPILOT-37 R-07): пустой список при сбое не должен выглядеть как «пример».
+    static func isUnchangedExample(_ dir: URL, example: URL) throws -> Bool {
         let fm = FileManager.default
         let ignored: Set<String> = [".DS_Store"]
-        let mine = Set(((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { !ignored.contains($0) })
+        let mine = Set(try fm.contentsOfDirectory(atPath: dir.path).filter { !ignored.contains($0) })
         let theirs = Set(((try? fm.contentsOfDirectory(atPath: example.path)) ?? []).filter { !ignored.contains($0) })
         guard !theirs.isEmpty, mine.isSubset(of: theirs) else { return false }
         return mine.allSatisfy { f in

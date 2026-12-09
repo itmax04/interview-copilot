@@ -124,7 +124,7 @@ final class ListeningController {
     /// COPILOT-22 R-12: у склеенного хода несколько частей с одним номером хода — вторая и следующие пишутся в другой файл.
     private var questionAudioParts = QuestionAudioParts()
     private func saveQuestionAudio(_ audio: QuestionAudio, turn: Int, decodeMs: Int, language: String) {
-        guard model.settings.saveQuestionAudio, testSource == nil else { return }
+        guard QuestionAudioPolicy.mayStore(enabled: model.settings.saveQuestionAudio, source: source, synthetic: testSource != nil) else { return }
         let part = audio.utterances.first.map { questionAudioParts.part(turn: turn, firstUtterance: $0) } ?? 0
         let store = questionAudioStore, start = sessionStartedAt
         let lang = language.isEmpty ? model.settings.language.rawValue : language
@@ -139,7 +139,7 @@ final class ListeningController {
     }
     /// COPILOT-32 R-12: отброшенный сегмент (шум, мусорный итог) — в ту же папку, sidecar только с числами.
     private func saveDiscardedAudio(_ item: DiscardedAudio) {
-        guard model.settings.saveDiscardedAudio, testSource == nil else { return }
+        guard QuestionAudioPolicy.mayStore(enabled: model.settings.saveDiscardedAudio, source: source, synthetic: testSource != nil) else { return }
         let store = questionAudioStore, start = sessionStartedAt
         let gate = speechGate
         questionAudioQueue.async {

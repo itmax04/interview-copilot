@@ -199,6 +199,15 @@ public final class SessionStore: @unchecked Sendable {
         }
     }
 
+    /// Есть ли на диске файлы сессий, в том числе нечитаемые (COPILOT-37 R-09: «Удалить всё» доступно и при пустом списке).
+    public var hasFiles: Bool {
+        lock.withLock {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return false }
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return true }
+            return files.contains { $0.hasSuffix(".json") }
+        }
+    }
+
     /// Вся история: удаляются все файлы сессий, в том числе те, что не читаются (поврежденные или старого формата) —
     /// «Удалить всю историю» не должно оставлять расшифровки на диске (COPILOT-12).
     public func deleteAll() throws {
@@ -224,13 +233,13 @@ public final class SessionStore: @unchecked Sendable {
     /// на главном потоке JSON всей истории. Файл, который не читается (повреждён, старый формат), удаляется по времени
     /// изменения: раньше он переживал срок хранения навсегда, а в нём расшифровка (R-19).
     @discardableResult
-    public func purge(olderThan days: Int, now: Date = Date()) -> Int {
+    public func purge(olderThan days: Int, now: Date = Date(), keeping keep: String? = nil) -> Int {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         return lock.withLock {
             let files = (try? FileManager.default.contentsOfDirectory(at: directory,
                                                                       includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             var removed = 0
-            for file in files where file.pathExtension == "json" {
+            for file in files where file.pathExtension == "json" && file.deletingPathExtension().lastPathComponent != keep {
                 let named = Self.startDate(fromFileName: file.deletingPathExtension().lastPathComponent)
                 if let named, named >= cutoff.addingTimeInterval(Self.nameDateMargin) { continue }
                 let last: Date

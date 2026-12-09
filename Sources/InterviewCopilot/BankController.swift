@@ -118,9 +118,15 @@ final class BankController {
             case .removedExample: Log.app.info("legacy example profile removed")
             case .moved: Log.app.info("legacy profile moved to profiles/")
             }
+        } catch {
+            // COPILOT-37 R-07: старая папка осталась на месте — миграция повторится при следующем запуске.
+            Log.app.error("legacy profile migration failed; source kept")
+            failure = L("Профиль: %@", "\(error.localizedDescription)")
+        }
+        do {
             if library.list().isEmpty { try library.create(name: ProfileLibrary.defaultName) }
         } catch {
-            failure = L("Профиль: %@", "\(error.localizedDescription)")
+            failure = failure ?? L("Профиль: %@", "\(error.localizedDescription)")
         }
         generalInstructions = ProfileLibrary.readGeneralInstructions()
         profiles = library.list()

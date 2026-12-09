@@ -37,9 +37,9 @@ import Testing
         try StoreDirectory.write(Data([1]), to: f1); try StoreDirectory.write(Data([2]), to: f2)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: f1.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sub.path)
-        StoreDirectory.deleteAll(dir)
+        try StoreDirectory.deleteAll(dir)
         #expect(!FileManager.default.fileExists(atPath: dir.path))
-        StoreDirectory.deleteAll(dir)   // повторный вызов без папки безопасен
+        try StoreDirectory.deleteAll(dir)   // повторный вызов без папки безопасен
     }
 
     @Test func questionAudioPurgeDoesNotTouchBakeoffFolder() throws {
@@ -55,7 +55,7 @@ import Testing
                    sidecar: .init(durationSeconds: 1, language: "uk", decodeMs: 1))
         #expect(store.purge(olderThanDays: 1) == 2)
         #expect(FileManager.default.fileExists(atPath: keep.path))
-        store.deleteAll()
+        try store.deleteAll()
         #expect(FileManager.default.fileExists(atPath: keep.path))
     }
 }
