@@ -1,8 +1,8 @@
 # COPILOT-37: Handoff
 
 ID: COPILOT-37-handoff · Branch: `feat/copilot-37-review-fixes` (from `main` `1a707df`, COPILOT-36 merged) ·
-Status: **P-01…P-03 done (R-01…R-17, R-19…R-21 implemented with tests); P-04 (R-18), P-05 (R-23), H-01 (R-22),
-P-06 full checks + review + PR open.** Not pushed.
+Status: **P-01…P-04 done (R-01…R-21 except R-22/R-23); full checks PASS on `19bf5ab`; review pass 1 done, pass 2 (strong)
+running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not pushed.
 
 ## Identity
 - Base `main` `1a707df`. Commits: `f0ebfae` (P-01), `cb1ed03` (P-02), `e68ab13` + `dccf2e8` (P-03), then this docs commit.
@@ -57,13 +57,53 @@ P-06 full checks + review + PR open.** Not pushed.
 - R-20: `CFBundleVersion` stays numeric (`37.<commit count>`), SHA in custom key `ICGitCommit`.
 
 ## Open
-- R-18 filter 8/16 foreign fragments (needs ≥ 90 %) — not started.
 - R-23 first-token latency (p95 11 s) — not started; start from question-check and end-of-phrase wait stages.
 - R-22 two files `evals/results/p08-owner-clips.jsonl` / `p08-owner-clips-stt.txt` contain owner speech: NOT read, NOT
   deleted — owner decision needed (H-01): delete, or keep with a retention rule.
 - Risk: `build-app.sh` now fails if the `dist/` copy does not pass strict verification (intended, R-16).
 
+## P-06 checks on `19bf5ab` (clean clone, 2026-12-09)
+- `swift test` in a clean `git clone` (`INTERVIEWCOPILOT_HOME` scratch dir + installed models dir): Swift Testing 1127 tests
+  in 170 suites PASS, 0 failures.
+- `scripts/run-evals.sh` (default set): turn 36/36 (premature 0 %, missed 0 %), turn-glue 49/49, turn-manual 21/21,
+  bank top1 94.9 % / top3 100 % / false 0/12, filter-text 236/236, exam-followup 58/58, memory 8/8 + 0/2,
+  materials found 23/24, unrelated 2/8 — all PASS = baseline.
+- `scripts/check-localization.sh` PASS (1055 keys, 0 missing, 0 mismatches). `scripts/check-secret-scan.sh` PASS.
+- `scripts/build-app.sh` EXIT 0: `CFBundleVersion` = `37.580` (580 = `git rev-list --count HEAD`), `ICGitCommit` = `19bf5abb6e45`,
+  0 `.DS_Store`, `codesign --verify --deep --strict` «valid on disk / satisfies its Designated Requirement».
+- `scripts/secret-scan.sh` (full history) on `19bf5ab`: **1012 findings, all one false positive**: the synthetic literal
+  `gsk_ABCDEFGHIJKLMNOPQRST` in `ProviderErrorTests` (since `f8b1d15`) now matches the R-15 pattern in every commit of
+  history. History cannot be rewritten → `KEY_ALLOW` in `scripts/secret-scan.sh` allows that exact literal (lines containing
+  it are not reported; any other `gsk_…` still is). `--no-history` after the change: 0 findings. Full-history re-run after
+  the change: result in the next entry (if absent — NOT RUN).
+
+## P-04 R-18 (commit `6499254`)
+- Reproduced: `copilot-eval filter` 8/16 foreign. The 8 passes were `...` transcripts; the 8 fails were Parakeet «numeric
+  noise» for German/French TV speech under the uk/ru hint (`80%, 60-1.`, `Der 20-80-20.`, `200, 12, 12, 4.`, `1-2-20--`):
+  no words → `LanguageGate` returned `.keep` («language not obvious»).
+- Fix: `LanguageGate.isNumericNoise` — no Cyrillic word, ≥ 3 number runs, fewer letter words than number runs, letter words
+  not all dictionary terms → `.drop(language: "?")`. Speech/noise thresholds unchanged.
+- Result: `copilot-eval filter` AC-01 **16/16 (100 %)**, wanted lost 0/20, terms kept 8/8, noise 0/20 PASS;
+  `filter-text` 254/254 (18 new `numeric-noise` cases incl. keeps: `Python 3.11 and Java 17`, Cyrillic phrases with numbers);
+  `NumericNoiseTests` + `LanguageGateTests` + `SessionLanguageLockTests` PASS. Fixtures: `scripts/make-filter-fixtures.py`
+  (audio not in Git). Full `swift test` after this change: NOT RUN.
+- Decision: drop language label `?` (existing convention for undetermined), not a new code, so no new UI string.
+
+## Independent review of `1a707df..HEAD` (relay-review, strong: privacy / data loss / concurrency)
+- Pass 1 (Sonnet medium, fresh): approve-with-notes, no high findings. Notes: **F1 medium** `SessionController.delete(_:)`
+  deletes the record first; if `store.load(id)` is nil (corrupt JSON) audio is never deleted but success is reported, and if
+  the audio delete throws after the record is gone the audio is orphaned; **F2** (uncertain) `ProfileLibrary.migrateLegacy`
+  creates the profile first, then moves files one by one — a mid-way failure could leave a half-filled profile and a second
+  one on next launch; F3 low `QuestionAudioStore.delete(sessionStart:)` also matches start−1 s; F4 (uncertain) `useProfile`
+  written before `sessions.start` may mark the previous record `profileDisabled`; F5 (design) «Слушать микрофон» choice sticks
+  in `quickAudioMode`; F6 cosmetic `ScreenshotRunner.isRunning`; F7 `fixture.log` exclusion scope.
+- Pass 2 (Opus high, fresh, risky hunks + F1…F7): started; verdict NOT YET RECEIVED. Then: fix, rerun checks, re-review only the
+  fix diff.
+
 ## Next
+Remaining order: (1) collect pass 2 verdict, fix F1 (+F2/F4/F5 if confirmed), tests, full `swift test`; (2) R-23 (P-05);
+(3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
+Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
 `scripts/secret-scan.sh`, `scripts/check-localization.sh`, `scripts/build-app.sh` (verify the new Info.plist keys and no
 `.DS_Store`), then an independent review of `1a707df..HEAD` (relay-review, strong: privacy/data-loss/concurrency).
