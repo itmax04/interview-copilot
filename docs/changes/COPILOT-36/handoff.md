@@ -220,6 +220,11 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 | AC-06 full checks, review, Desktop + codesign | PASS | Full checks on `b47fda0` (above); review request changes → fixed → re-review approve; Desktop copy + codesign OK. |
 | AC-07 owner call on «Строго» | **Pending (H-02)** | Checklist below. |
 
+AC-04 owner run 2026-12-09 17:12–17:51 (PID 81423, unified log only; PASS/FAIL lines go to stdout and were not available):
+calls disturbed — 326 «The Internet connection appears to be offline» (17:21, 17:38, 17:45–17:46), 27 timeouts, 4 other network
+errors, 99 × 429 Groq TPM (8000/min, ~2400 tokens per request; 17:46–17:51). Scenario results not scored; a rerun on a stable
+network with stdout saved (`… --smoke-memory 3 2>&1 | tee /tmp/smoke-levels.txt`) is needed for AC-04.
+
 Unverified: AC-04 live, AC-07, H1 fix in a live speculative-draft run, review lows L1–L6 (deferred above).
 
 ### H-02 checklist (owner)
