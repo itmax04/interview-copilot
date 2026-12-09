@@ -238,6 +238,40 @@ public enum PromptBuilder {
         return head + "…"
     }
 
+    /// COPILOT-35 R-07: clip of a material excerpt that keeps the document numbers (a head clip dropped «RFC 9457», «A.8.28»
+    /// that sit deep in a chunk). Up to 3 windows of equal share around the first numbers, merged when they touch;
+    /// no numbers, or all of them inside the head clip — the plain head clip.
+    public static func excerpt(_ text: String, maxChars: Int) -> String {
+        guard text.count > maxChars, maxChars > 1 else { return text }
+        let head = clipped(text, maxChars: maxChars)
+        let chars = Array(text)
+        var positions: [Int] = []
+        var from = text.startIndex
+        for ref in Citation.references(in: text).prefix(3) {
+            guard let r = text.range(of: ref.text, range: from..<text.endIndex) ?? text.range(of: ref.text) else { continue }
+            positions.append(text.distance(from: text.startIndex, to: r.lowerBound))
+            from = text.startIndex
+        }
+        guard !positions.isEmpty, positions.contains(where: { $0 >= maxChars - 1 - 12 }) else { return head }
+        positions.sort()
+        let share = (maxChars - 2 * positions.count) / positions.count
+        var windows: [(Int, Int)] = []
+        for pos in positions {
+            var lo = max(0, pos - share * 2 / 3)
+            var hi = min(chars.count, lo + share)
+            if lo > 0, let i = (lo..<hi).first(where: { chars[$0].isWhitespace }) { lo = i + 1 }
+            if hi < chars.count, let i = (lo..<hi).last(where: { chars[$0].isWhitespace }), i > pos { hi = i }
+            if let last = windows.last, lo <= last.1 { windows[windows.count - 1].1 = max(last.1, hi) } else { windows.append((lo, hi)) }
+        }
+        var out = ""
+        for (i, w) in windows.enumerated() {
+            if i == 0 ? w.0 > 0 : true { out += "…" }
+            out += String(chars[w.0..<w.1])
+        }
+        if windows.last!.1 < chars.count { out += "…" }
+        return out.count <= maxChars ? out : head
+    }
+
     /// COPILOT-35 R-01: one narrow rule for every hint prompt. Numbers of documents and of their provisions only from the
     /// given data; versions, status codes, ports and sizes are not citations and stay free (D1, COPILOT-24).
     public static let citationRule = """
@@ -477,7 +511,7 @@ public enum PromptBuilder {
         let topMaterials = Array(gatedMaterials.prefix(maxMatCount))
         if !topMaterials.isEmpty {
             parts.append("<materials>\n" + topMaterials.map {
-                "<excerpt source=\"\(clean($0.source, limit: 80).replacingOccurrences(of: "\"", with: "'"))\">\n\(clean($0.text, limit: matCharLimit))\n</excerpt>"
+                "<excerpt source=\"\(clean($0.source, limit: 80).replacingOccurrences(of: "\"", with: "'"))\">\n\(excerpt(redactPII ? PIIFilter.redact($0.text) : $0.text, maxChars: matCharLimit))\n</excerpt>"
             }.joined(separator: "\n") + "\n</materials>")
         }
         let isRootCompact = compactBudget && !followUp.isFollowUp && !memory.backReference

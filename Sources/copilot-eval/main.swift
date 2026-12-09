@@ -679,15 +679,7 @@ case "materials":
         let r = score(threshold)
         // COPILOT-35 R-06: срез по порогу поиска (0.47) и порогу подсказки (0.52, PromptBuilder compactBudget): clean / garbled,
         // unrelated_with_fragments и number_kept — ожидаемый номер в тексте фрагмента после обрезки до 280 символов (matCharLimit).
-        // Копия PromptBuilder.clipped (internal): eval не меняет production-код; при правке clipped — править и здесь.
-        func clip280(_ text: String, maxChars: Int = 280) -> String {
-            guard text.count > maxChars else { return text }
-            let head = String(text.prefix(maxChars - 1))
-            if let space = head.lastIndex(where: { $0.isWhitespace }), head.distance(from: head.startIndex, to: space) >= (maxChars * 3) / 4 {
-                return String(head[..<space]) + "…"
-            }
-            return head + "…"
-        }
+        // number_kept считается тем же PromptBuilder.excerpt, что идёт в промпт (COPILOT-35 R-07).
         func gateLine(_ t: Double) -> String {
             var clean = (hit: 0, n: 0), garbled = (hit: 0, n: 0), extra = 0, unrelated = 0
             var numberCases = 0, numberInChunk = 0, numberKept = 0
@@ -700,7 +692,7 @@ case "materials":
                         numberCases += 1
                         if let chunk, chunk.text.contains(num) {
                             numberInChunk += 1
-                            if clip280(chunk.text).contains(num) { numberKept += 1 }
+                            if PromptBuilder.excerpt(chunk.text, maxChars: 280).contains(num) { numberKept += 1 }
                             else if verbose { print("  CLIPPED \(num) in «\(e.prefix(40))»") }
                         }
                     }

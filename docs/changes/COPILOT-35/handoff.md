@@ -40,6 +40,22 @@ COPILOT-24 D1 (material is a guide) kept.
   would cost `it` found 21/24 → fewer; evidence for the gate defect is the `it` set only — weak, decide in P-05. (3) Garbled
   questions: no misses on either set (14/14) — no defect, so no «corrected-question query» fix. Caveat: small invented sets.
 
+## P-05 result
+- **P-05 (2026-12-09)** — R-07 clip fix only; the gate is NOT changed (evidence is the `it` set only: a raise would cost found 23→21/24;
+  invented sets give 0/8 at 0.52) and no query fix (garbled 14/14). `PromptBuilder.excerpt(_:maxChars:)` (public) replaces the head
+  clip for `<materials>` excerpts: up to 3 windows around the first document numbers (`Citation.references`), merged, `…` marks, ≤ limit;
+  no numbers or all inside the head → the old head clip. The eval's `clip280` copy is removed — it calls `PromptBuilder.excerpt`.
+  Tests `MaterialExcerptTests` (2).
+  | Set (0.47 / 0.52) | before | after |
+  |---|---|---|
+  | tech number_kept | 11/14 / 10/13 | 13/14 / 12/13 |
+  | law number_kept | 18/18 | 18/18 |
+  | it found / unrelated | 23/24, 2/8 | 23/24, 2/8 (unchanged) |
+  Still clipped: `DP-POL-04` (internal policy ID, not a kind `Citation` detects — out of R-02 scope; known).
+  Checks: `scripts/run-evals.sh materials materials-law materials-tech` PASS exit 0; `swift test --no-parallel` PASS (1066 tests, 158 suites);
+  secret-scan / l10n / build-app NOT RUN (no UI strings, no secrets touched).
+  Executor decision: window split is equal-share per number (max 3), because production does not know which number the answer needs.
+
 ## P-02 result
 - **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
   `Sources/CopilotCore/LLM/Citation.swift`: pure code (NSRegularExpression), no network, **not wired** into prompts or logs (P-03).
@@ -130,5 +146,4 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-05: retrieval fix from the P-01 numbers (clip around the sentence with the number; gate only if evidence). Tier standard, new session.
-- P-05 will take only the clip fix (and maybe the gate) from the P-01 numbers above.
+- P-05 done (clip fix). Next: see plan.md after P-05.
