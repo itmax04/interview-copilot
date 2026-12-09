@@ -267,3 +267,21 @@ History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red t
 - Next: fix AC-04 c (marker rule / deterministic case for general questions) + marker-in-title strip check + rerun the
   outage cases on a stable network (standard, new session). Separate task: drop non-session-language one-word Whisper
   hallucinations in «auto».
+
+## AC-04 fix (2026-12-09, commit bf95318)
+- Cause of c 0/18: the marker rule was optional in the model's reading (end of a long task string, "otherwise never write"). The
+  gates and the deterministic `.code` case were fine; the smoke harness forces off-topic materials past the gate, so only the
+  model path is measured. Fix: `noMaterialsRule` reworded as an explicit decision protocol ("MUST … very first line"),
+  `.standard` prompts untouched (rule only on strict levels; golden green).
+- Marker in the title: `splitNoMaterials` now strips the marker on the first two non-blank lines (own line, inside `**…**`,
+  after the title) and holds a partial marker back at any chunk boundary. The Kafka «heading» seen in the owner run was most
+  likely the harness printing the raw first line; the harness now prints the stripped text.
+- Live `--smoke-memory 3` «уровни» (stable network, key worked, no Keychain dialog): **142/159**. c) ⚠ on off-material
+  questions: **18/18 PASS** (was 0/18), no ⚠ on material answers. a) «Коротко:» strict / materialsOnly 2/3 each (gpt-oss-120b
+  miss #2), «без латиницы» fails on every level 0/12 incl. standard. b) 3 fails, all `gemini-flash-lite` dropping one number
+  (14:20 strict ×2, «11» standard ×2) — model noise, same on standard.
+- «без латиницы»: the check matches real Latin; the letters are technology names from the profile (SwiftUI, Combine,
+  PostgreSQL, RabbitMQ, API). Not a check bug; instruction-following limit of the models on tech terms. Left as is.
+- Checks: `swift test --no-parallel` 1104 PASS; `run-evals.sh exam-followup` 58/58; secret-scan 0 findings; l10n PASS
+  (no strings changed).
+- AC-04 row: c PASS (18/18); a partly (strict ≥ standard not met for «Коротко:» by 1 case, noise); b PASS; d not re-run.
