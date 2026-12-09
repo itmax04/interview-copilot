@@ -51,6 +51,8 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var plannedMinutes = 0
     /// Настройки ответа только на эту сессию (R-12, «Сохранить»); nil — по умолчанию из настроек («По умолчанию»).
     public var style: AnswerStyle?
+    /// COPILOT-36 R-01: adherence level only for this session; nil = from Settings. P-01 stub: not persisted yet (red test).
+    public var adherence: AdherenceLevel?
 
     public init() {}
 

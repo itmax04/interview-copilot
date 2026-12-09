@@ -30,6 +30,9 @@ public struct LLMRequest: Sendable, Equatable {
     public var messages: [LLMMessage]
     public var maxTokens: Int
     public var purpose: LLMPurpose
+    /// COPILOT-36 R-06: sampling temperature; nil = the provider default (0.4 for hints, as before).
+    /// P-01 stub: never set and not sent yet.
+    public var temperature: Double? = nil
 
     public init(system: String, messages: [LLMMessage], maxTokens: Int, purpose: LLMPurpose) {
         self.system = system

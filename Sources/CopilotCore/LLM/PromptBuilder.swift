@@ -291,7 +291,7 @@ public enum PromptBuilder {
 
     public static func system(profile: Profile?, redactPII: Bool, generalInstructions: String = "",
                               session: SessionPrompt? = nil, understoodLine: Bool = false,
-                              strictCitations: Bool = true) -> String {
+                              strictCitations: Bool = true, adherence: AdherenceLevel = .standard) -> String {
         func clean(_ s: String, limit: Int? = nil) -> String {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
             let redacted = redactPII ? PIIFilter.redact(t) : t
@@ -482,7 +482,8 @@ public enum PromptBuilder {
                             materials: [MaterialHit] = [], regularCall: Bool = false,
                             examMode: Bool = false, understoodLine: Bool = false,
                             followUp: FollowUpContext = FollowUpContext(), forced: Bool = false,
-                            compactBudget: Bool = false, strictCitations: Bool = false) -> String {
+                            compactBudget: Bool = false, strictCitations: Bool = false,
+                            adherence: AdherenceLevel = .standard) -> String {
         // Карточки — тоже часть профиля (R-21): фильтр R-12 применяется и к ним; длины и пороги релевантности ограничены под кириллический бюджет Groq TPM (~1900–2200 токенов, COPILOT-28 R-08).
         func clean(_ s: String, limit: Int? = nil) -> String {
             let redacted = redactPII ? PIIFilter.redact(s) : s
@@ -631,7 +632,7 @@ public enum PromptBuilder {
                                    memory: MemoryContext = MemoryContext(), generalInstructions: String = "",
                                    materials: [MaterialHit] = [], session: SessionPrompt? = nil,
                                    followUp: FollowUpContext = FollowUpContext(), forced: Bool = false,
-                                   strictCitations: Bool = true) -> LLMRequest {
+                                   strictCitations: Bool = true, adherence: AdherenceLevel = .standard) -> LLMRequest {
         let instructed = hasInstructions(profile: profile, general: generalInstructions + (session?.instructions ?? ""))
         // Инструкция «отвечай развёрнуто», «Подробный» и ответ про задачу с кодом не должны обрываться на 400 токенах.
         let tokens = instructed || followUp.activeTask != nil ? 800 : (session?.style ?? .standard).maxTokens
@@ -650,7 +651,8 @@ public enum PromptBuilder {
                                      profile: Profile?, redactPII: Bool, answerLanguage: String? = nil,
                                      memory: MemoryContext = MemoryContext(), generalInstructions: String = "",
                                      materials: [MaterialHit] = [], session: SessionPrompt? = nil,
-                                     followUp: FollowUpContext = FollowUpContext(), strictCitations: Bool = true) -> LLMRequest {
+                                     followUp: FollowUpContext = FollowUpContext(), strictCitations: Bool = true,
+                                     adherence: AdherenceLevel = .standard) -> LLMRequest {
         LLMRequest(system: system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions, session: session,
                                   strictCitations: strictCitations),
                    messages: [LLMMessage(role: .user, text: user(question: question, transcript: transcript, cards: cards, baseCard: baseCard, redactPII: redactPII, answerLanguage: answerLanguage, memory: memory, ownerInstructions: hasInstructions(profile: profile, general: generalInstructions + (session?.instructions ?? "")), materials: materials, regularCall: session?.type == .regular, followUp: followUp, strictCitations: strictCitations))],
@@ -682,7 +684,7 @@ public enum PromptBuilder {
     }
 
     public static func refine(_ request: LLMRequest, previousAnswer: String, instruction: String,
-                              strictCitations: Bool = true) -> LLMRequest {
+                              strictCitations: Bool = true, adherence: AdherenceLevel = .standard) -> LLMRequest {
         var r = request
         guard !r.messages.isEmpty else { return r }
         r.messages[0].text += """

@@ -174,6 +174,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// COPILOT-35 R-01/R-08: one narrow citation rule in every hint prompt (document and provision numbers only from the
     /// given data). On by default (the old prompts are the defect); off restores the `52a2012` prompts exactly.
     public var strictCitations = true
+    /// COPILOT-36 R-01: Settings default adherence level («По умолчанию» = today). P-01 stub: not decoded yet (red test).
+    public var adherenceLevel = AdherenceLevel.standard
     /// COPILOT-35 R-05/R-08: session terms from the materials / job description when the wizard field is empty (default on; off = only typed terms).
     public var autoSessionTerms = true
     /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.

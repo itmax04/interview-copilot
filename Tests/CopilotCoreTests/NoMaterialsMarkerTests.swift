@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+@testable import CopilotCore
+
+/// COPILOT-36 AC-02 (R-05): the ⟦no-materials⟧ line is stripped from the stream at any chunk boundary; the flag comes from
+/// the model line or, deterministically, from code; never on «Свободно» / «По умолчанию» or without any materials and cards.
+@Suite("COPILOT-36 — no-material marker (AC-02)")
+struct NoMaterialsMarkerTests {
+    private let m = PromptBuilder.noMaterialsMarker
+
+    @Test("marker line stripped, flag set; plain answers untouched")
+    func split() {
+        #expect(PromptBuilder.splitNoMaterials("\(m)\n**Ізоляція**\n- пункт") == (true, "**Ізоляція**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("  \(m)\n\n**Ізоляція**") == (true, "**Ізоляція**"))
+        #expect(PromptBuilder.splitNoMaterials("**\(m)**\n**Ізоляція**") == (true, "**Ізоляція**"))
+        #expect(PromptBuilder.splitNoMaterials("**Ізоляція**\n- пункт") == (false, "**Ізоляція**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials(PromptBuilder.noAnswerMarker) == (false, PromptBuilder.noAnswerMarker))
+    }
+
+    @Test("streamed answer split at any chunk boundary never shows a piece of the marker")
+    func streaming() {
+        for full in ["\(m)\n**Ізоляція**\n- Read Committed", "**Ізоляція**\n- Read Committed", "\(m)\n—"] {
+            let final = PromptBuilder.splitNoMaterials(full)
+            let chars = Array(full)
+            for i in 0...chars.count {
+                let partial = PromptBuilder.splitNoMaterials(String(chars[0..<i])).rest
+                #expect(final.rest.hasPrefix(partial), "prefix \(i) of \(full.debugDescription) shows \(partial.debugDescription)")
+            }
+        }
+        #expect(PromptBuilder.splitNoMaterials("\(m)\n**Ізоляція**\n- Read Committed").marked)
+    }
+
+    @Test("verdict: model marker or code case only on strict levels with sources")
+    func verdict() {
+        for level in [AdherenceLevel.strict, .materialsOnly] {
+            #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: true, anyPassedGate: false, modelMarked: false) == .code)
+            #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: true, anyPassedGate: false, modelMarked: true) == .code)
+            #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: true, anyPassedGate: true, modelMarked: true) == .model)
+            #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: true, anyPassedGate: true, modelMarked: false) == .none)
+            #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: false, anyPassedGate: false, modelMarked: true) == .none,
+                    "nothing to be grounded on → never ⚠")
+        }
+        for level in [AdherenceLevel.free, .standard] {
+            for passed in [true, false] {
+                for marked in [true, false] {
+                    #expect(PromptBuilder.noMaterialsVerdict(level: level, sourcesExist: true, anyPassedGate: passed, modelMarked: marked) == .none)
+                }
+            }
+        }
+        #expect(NoMaterialsVerdict.code.flagged && NoMaterialsVerdict.model.flagged && !NoMaterialsVerdict.none.flagged)
+    }
+
+    private let profile = Profile(name: "p", resume: "r", job: "j", stories: "s")
+    private func prompt(_ level: AdherenceLevel, materials: [MaterialHit] = [], cards: [CardScore] = [],
+                        topic: ActiveTopic? = nil) -> String {
+        let r = PromptBuilder.hintRequest(question: "А чому?", transcript: [], cards: cards, baseCard: nil, profile: profile,
+                                          redactPII: false, materials: materials,
+                                          followUp: FollowUpContext(isFollowUp: topic != nil, activeTopic: topic), adherence: level)
+        return r.system + "\n" + r.messages[0].text
+    }
+
+    @Test("marker rule asked only on strict levels when the prompt carries materials, cards or an active topic")
+    func markerRuleInPrompt() {
+        let mat = [MaterialHit(source: "n.md", text: "Repeat Read бачить знімок.", score: 0.7)]
+        let card = [CardScore(card: BankCard(id: "c", questions: ["Q?"], answer: "A."), score: 0.8)]
+        let topic = ActiveTopic(rootQuestion: "Ізоляція транзакцій")
+        for level in AdherenceLevel.allCases {
+            let strict = level == .strict || level == .materialsOnly
+            #expect(prompt(level, materials: mat).contains(m) == strict, "\(level) materials")
+            #expect(prompt(level, cards: card).contains(m) == strict, "\(level) cards")
+            #expect(prompt(level, topic: topic).contains(m) == strict, "\(level) topic")
+            #expect(!prompt(level).contains(m), "\(level) nothing given → no marker rule")
+        }
+    }
+}
