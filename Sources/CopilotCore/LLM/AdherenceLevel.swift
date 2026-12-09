@@ -8,6 +8,15 @@ import Foundation
 public enum AdherenceLevel: String, Codable, CaseIterable, Sendable {
     case free, standard, strict, materialsOnly
 
+    /// COPILOT-36 R-06: hint sampling temperature; nil = the provider default (0.4), so `.free` / `.standard` requests are unchanged.
+    public var hintTemperature: Double? {
+        switch self {
+        case .free, .standard: nil
+        case .strict: 0.2
+        case .materialsOnly: 0.1
+        }
+    }
+
     /// Effective level: the session override, else the Settings default (R-01).
     public static func effective(session: AdherenceLevel?, settings: AdherenceLevel) -> AdherenceLevel {
         settings // P-01 stub: the session override is ignored (red test).

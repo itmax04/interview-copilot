@@ -31,7 +31,7 @@ public struct LLMRequest: Sendable, Equatable {
     public var maxTokens: Int
     public var purpose: LLMPurpose
     /// COPILOT-36 R-06: sampling temperature; nil = the provider default (0.4 for hints, as before).
-    /// P-01 stub: never set and not sent yet.
+    /// Set by `PromptBuilder.hintRequest` on strict levels only; providers send it where they send 0.4 today.
     public var temperature: Double? = nil
 
     public init(system: String, messages: [LLMMessage], maxTokens: Int, purpose: LLMPurpose) {

@@ -34,7 +34,7 @@ public struct GeminiProvider: LLMProvider {
         } else if let level = hintThinkingLevel {
             generation["thinkingConfig"] = ["thinkingLevel": level]
         }
-        if request.purpose == .hint { generation["temperature"] = 0.4 }
+        if request.purpose == .hint { generation["temperature"] = request.temperature ?? 0.4 }
         let body: [String: Any] = [
             "systemInstruction": ["parts": [["text": request.system]]],
             "contents": contents,
@@ -378,7 +378,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
             let isOpenAI = ProviderEndpoints.openAIBase(id).host?.hasSuffix("openai.com") == true
             body[isOpenAI ? "max_completion_tokens" : "max_tokens"] = request.maxTokens + (Self.isReasoning(model) ? 1024 : 0)
             if Self.isReasoning(model) { body["reasoning_effort"] = request.purpose == .screenshot ? "medium" : "low" }
-            if request.purpose == .hint, !isOpenAI { body["temperature"] = 0.4 }
+            if request.purpose == .hint, !isOpenAI { body["temperature"] = request.temperature ?? 0.4 }
             r.httpBody = try JSONSerialization.data(withJSONObject: body)
             return r
         }
@@ -392,7 +392,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
             if model.lowercased().contains("qwen") { body["reasoning_effort"] = "none" }
             body["max_completion_tokens"] = request.maxTokens
         }
-        if request.purpose == .hint { body["temperature"] = 0.4 }
+        if request.purpose == .hint { body["temperature"] = request.temperature ?? 0.4 }
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
         return r
     }

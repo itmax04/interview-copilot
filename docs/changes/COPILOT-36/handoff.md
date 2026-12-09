@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **P-03 done (⚠ marker, chip, log); next P-04 mechanics + temperature**
+Status: **P-04 done (budgets, temperature, strictCitations merge); next P-05 Settings / wizard + effective + Codable**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -111,8 +111,20 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 - `scripts/check-localization.sh` PASS (1025 keys, 0 missing). `scripts/secret-scan.sh` PASS (0 findings). `scripts/run-evals.sh exam-followup` 58/58 PASS.
 - UI snapshot `panel-answer-not-from-materials` (`--ui-snapshots`, 165/165 PNG) inspected: chip renders above the answer. Light-theme / narrow variants of the chip: NOT RUN. Live model behaviour of the marker: NOT RUN (P-06). `build-app`: NOT RUN (P-07).
 
+## P-04 (commit see `git log`, 2026-12-09)
+- `PromptBuilder.user` (compactBudget only): card answer limit 260 → 400 strict / 600 materialsOnly (≤ 2 cards, gate 0.62); excerpt limit 280 → 450 / 600 and count = today's rule (3 if top score ≥ 0.64 else 2) + 1 on strict levels (so «up to 4»), gate 0.52 unchanged on every level. `.free` / `.standard` = today.
+- `AdherenceLevel.hintTemperature` (nil / nil / 0.2 / 0.1) set only in `hintRequest` (`strongRequest` stays nil; `refine` copies the request, so it keeps it). Providers (Gemini `generationConfig`, OpenAI-compatible, custom non-OpenAI) send `request.temperature ?? 0.4` exactly where 0.4 was sent; OpenAI reasoning / `api.openai.com` still omit it.
+- R-07: `AppSettings.strictCitations` removed (stored key ignored by the decoder, not re-encoded). `AnswerController` no longer passes it (citation rule on ⇔ level ≠ `.free`, already in `PromptBuilder`); `QuestionPreparer` passes `settings.adherenceLevel != .free` (global level, citation only); `AnswerStyleEditor` preview uses `AdherenceLevel.effective(session: context.sessionAdherence, settings:)`, the wizard passes `config.adherence`.
+- Old test `CitationRulePromptTests.settings` (flag default / round trip) replaced by «stored key is ignored» — it tested the removed setting; the `strictCitations:` prompt parameter and its tests stay.
+- Executor decisions: «up to 4 excerpts» = today's count rule + 1, not always 4; the preview context gets `sessionAdherence` (nil until P-05 makes `effective` real).
+
+## Checks (P-04)
+- `swift build` PASS. `swift test --no-parallel`: 1095 tests, EXIT=1 — budgets, temperature, provider bodies, `.standard` golden and all old tests GREEN; red by design (3 tests, 9 issues, P-05): `effective`, `AppSettings` Codable, `SessionConfig` Codable.
+- `scripts/run-evals.sh materials materials-law materials-tech exam-followup`: EXIT=0, every line equal to the baseline (it 23/24 · 2/8; law 25/25, 0/8 at 0.52, number_kept 18/18; tech 22/23, 0/8, 12/13; exam-followup 58/58). Budgets affect only the prompt, not retrieval, so number_kept at the hint gate is unchanged (eval `--level` is P-06).
+- `scripts/secret-scan.sh` PASS (0 findings). l10n, build-app: NOT RUN (no new strings; due in P-05/P-07). Live temperature effect: NOT RUN (P-06).
+
 ## Next
-- **P-04** (standard, new session): mechanics — level budgets in `user(compactBudget:)` (gate 0.52 / 0.62 unchanged), `LLMRequest.temperature` per level (strict 0.2, materialsOnly 0.1) sent by providers, `strictCitations` merge (R-07). Turns green: budgets, temperature, provider bodies. Then P-05 (Settings / wizard + `effective` + Codable), P-06, P-07.
+- **P-05** (standard, new session): Settings picker + wizard override + `AdherenceLevel.effective` real + Codable of `AppSettings.adherenceLevel` / `SessionConfig.adherence` + l10n; turns green the last 3 tests.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +

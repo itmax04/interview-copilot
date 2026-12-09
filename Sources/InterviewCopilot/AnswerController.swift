@@ -429,7 +429,7 @@ final class AnswerController {
                                   materials: (settings.useProfile || isRegularCall || isExamCall) ? materials : [],
                                   session: sessionPrompt,
                                   followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced,
-                                  strictCitations: settings.strictCitations, adherence: adherenceLevel(settings))
+                                  adherence: adherenceLevel(settings))
     }
 
     private func route(_ turn: Turn, match: BankMatch, settings: AppSettings, materials: [MaterialHit] = [],
@@ -987,7 +987,7 @@ final class AnswerController {
                                                   memory: memory, generalInstructions: bank.generalInstructions,
                                                   materials: settings.useProfile || isRegularCall ? lastMaterials : [],
                                                   session: sessionPrompt, followUp: followUpContext(for: turn.text),
-                                                  strictCitations: settings.strictCitations, adherence: adherenceLevel(settings))
+                                                  adherence: adherenceLevel(settings))
         // Задержка для сильной модели считаем от нажатия.
         let manual = Turn(id: turn.id, text: turn.text, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
         guard let slot = entry(for: turn, kind: .strong) else { return }
@@ -1081,7 +1081,7 @@ final class AnswerController {
             let request = PromptBuilder.refine(self.hintRequest(question: entry.question, base: nil, top: [], settings: settings,
                                                                 memory: memory, materials: self.lastMaterials, forced: turn.forced),
                                                previousAnswer: previous, instruction: instruction,
-                                               strictCitations: settings.strictCitations, adherence: self.adherenceLevel(settings))
+                                               adherence: self.adherenceLevel(settings))
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
             self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind,

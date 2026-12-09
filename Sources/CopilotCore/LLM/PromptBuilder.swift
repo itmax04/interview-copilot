@@ -511,7 +511,8 @@ public enum PromptBuilder {
             return limit.map { clipped(redacted, maxChars: $0) } ?? redacted
         }
         let filteredCards = compactBudget ? cards.filter { $0.score >= 0.62 } : cards
-        let cardAnswerLimit = compactBudget ? 260 : 360
+        // COPILOT-36 R-06: strict levels read more of each card / excerpt (gates 0.62 / 0.52 stay); free / standard = today.
+        let cardAnswerLimit = compactBudget ? (adherence == .strict ? 400 : adherence == .materialsOnly ? 600 : 260) : 360
         let cards = filteredCards.map {
             CardScore(card: BankCard(id: $0.card.id, questions: $0.card.questions.map { clean($0, limit: 120) },
                                      answer: clean($0.card.answer, limit: cardAnswerLimit), tags: $0.card.tags), score: $0.score)
@@ -535,8 +536,9 @@ public enum PromptBuilder {
         }
         // COPILOT-08 R-06 / COPILOT-28 R-08: гейтинг нерелевантных кусков конспекта (score >= 0.52 в compactBudget).
         let gatedMaterials = compactBudget ? materials.filter { $0.score >= 0.52 } : materials
-        let maxMatCount = compactBudget ? ((gatedMaterials.first?.score ?? 0) >= 0.64 ? 3 : 2) : 3
-        let matCharLimit = compactBudget ? 280 : 360
+        let strictLevel = adherence == .strict || adherence == .materialsOnly
+        let maxMatCount = compactBudget ? ((gatedMaterials.first?.score ?? 0) >= 0.64 ? 3 : 2) + (strictLevel ? 1 : 0) : 3
+        let matCharLimit = compactBudget ? (adherence == .strict ? 450 : adherence == .materialsOnly ? 600 : 280) : 360
         let topMaterials = Array(gatedMaterials.prefix(maxMatCount))
         if !topMaterials.isEmpty {
             parts.append("<materials>\n" + topMaterials.map {
@@ -670,10 +672,12 @@ public enum PromptBuilder {
         let instructionsText = mergedInstructions(general: generalInstructions, profile: profile?.instructions ?? "", session: session?.instructions ?? "")
         // Инструкция «отвечай развёрнуто», «Подробный» и ответ про задачу с кодом не должны обрываться на 400 токенах.
         let tokens = instructed || followUp.activeTask != nil ? 800 : (session?.style ?? .standard).maxTokens
-        return LLMRequest(system: system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions, session: session, understoodLine: false,
-                                         strictCitations: strictCitations, adherence: adherence),
-                          messages: [LLMMessage(role: .user, text: user(question: question, transcript: transcript, cards: cards, baseCard: baseCard, redactPII: redactPII, answerLanguage: answerLanguage, memory: memory, ownerInstructions: instructed, materials: materials, regularCall: session?.type == .regular, examMode: session?.type == .exam, understoodLine: false, followUp: followUp, forced: forced, compactBudget: true, strictCitations: strictCitations, adherence: adherence, ownerInstructionsText: instructionsText))],
-                          maxTokens: tokens, purpose: .hint)
+        var request = LLMRequest(system: system(profile: profile, redactPII: redactPII, generalInstructions: generalInstructions, session: session, understoodLine: false,
+                                                strictCitations: strictCitations, adherence: adherence),
+                                 messages: [LLMMessage(role: .user, text: user(question: question, transcript: transcript, cards: cards, baseCard: baseCard, redactPII: redactPII, answerLanguage: answerLanguage, memory: memory, ownerInstructions: instructed, materials: materials, regularCall: session?.type == .regular, examMode: session?.type == .exam, understoodLine: false, followUp: followUp, forced: forced, compactBudget: true, strictCitations: strictCitations, adherence: adherence, ownerInstructionsText: instructionsText))],
+                                 maxTokens: tokens, purpose: .hint)
+        request.temperature = adherence.hintTemperature
+        return request
     }
 
     /// COPILOT-36 R-04: the merged owner instructions for the repeat block, session > profile > general.

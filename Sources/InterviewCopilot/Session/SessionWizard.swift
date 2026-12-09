@@ -151,7 +151,7 @@ final class SessionWizardModel {
         let previewType: SessionType = config.type == .regular ? .regular : (config.type == .exam ? .exam : .interview)
         let context = StylePreview.Context(settings: settings, secrets: model.secrets, profile: profile,
                                            generalInstructions: bank.generalInstructions, sessionType: previewType,
-                                           sessionInstructions: config.instructions, language: config.language.whisperCode ?? "uk")
+                                           sessionInstructions: config.instructions, sessionAdherence: config.adherence, language: config.language.whisperCode ?? "uk")
         stylePreview = StylePreview(style: effectiveStyle, context: context)
     }
 
