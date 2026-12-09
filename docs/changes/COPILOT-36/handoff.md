@@ -177,9 +177,34 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 - `scripts/secret-scan.sh` PASS (0 findings). `scripts/check-localization.sh` PASS (1035 keys, 0 missing; no new strings).
   `scripts/build-app.sh` PASS (dist build for the attempted live run).
 
+## P-07 (in progress, 2026-12-09)
+- **Full checks on `a02307f`** (before review fixes): `swift test --no-parallel` PASS (1101 tests, 164 suites); `scripts/run-evals.sh`
+  EXIT=0 (materials it 23/24 · 2/8, gate 0.52 21/24 · 2/8 = baseline); `scripts/secret-scan.sh` PASS (0 findings);
+  `scripts/check-localization.sh` PASS (1035 keys, 0 missing, 0 format mismatches); `scripts/build-app.sh` PASS.
+- **Independent review** (relay-review): standard tier (no security / data-loss / concurrency reason for strong), fresh subagent
+  Sonnet 5.5 medium, 12 tool calls, `git diff 6e89788..HEAD -- Sources Tests`. Verdict: **request changes** (1 high, 3 medium, 6 low).
+  Fixed in `b47fda0` (red tests first for M1 / M2: `levelRulesPresent` «rule once» — 12 issues red; `gatesReachedPrompt` red):
+  1. H1 CONFIRMED — speculative draft adopted before its request was built captured `noMaterials = nil`: marker line shown and
+     stored, no ⚠. Fix: `makeConsumer(lateNoMaterials:)`, adopt reads `d.noMaterials` at use time. App target, no unit harness for
+     `AnswerController` → verified by build + reading only.
+  2. M1 CONFIRMED — level rules appended twice in the interview + profile system prompt. Fix: second `+ rules` removed (`.standard`
+     unaffected, rules empty; golden green).
+  3. M2 CONFIRMED — code ⚠ verdict counted materials 0.47–0.51 that the hint prompt drops at 0.52. Fix:
+     `PromptBuilder.anySourceReachedPrompt(…, compactBudget:)` (hint: material ≥ 0.52, card ≥ 0.62; strong: everything given,
+     because `strongRequest` uses no compact budget).
+  4. M3 PLAUSIBLE — refine (prompt without cards) gave code ⚠ to a card-grounded answer. Fix: a previous version without ⚠ counts
+     as grounded.
+  Deferred (low): L1 marker glued to the answer on the same line is not stripped (spec says a separate first line); L2 stale ⚠ flag
+  while a guard retry is waiting (cosmetic, chip drawn only with text); L3 wizard keeps `adherence` after switching to mock (no
+  hints in mock); L4 no-profile «strong candidate» line vs materialsOnly; L5 segmented label width (snapshot looked fine in P-05);
+  L6 old `strictCitations=false` now gets the citation rule (intended, R-07).
+- After fixes: `swift test --no-parallel` 1102 PASS. Re-review of `a02307f..b47fda0` and full checks on `b47fda0`: running at
+  handoff time (results → this section). Then Desktop copy + codesign, AC table, H-02 checklist.
+
 ## Next
-- **P-07** (standard, new session): full checks, independent review, Desktop build + codesign; ask the owner to run the
-  AC-04 live command above (or allow the Keychain dialog) — results go into this handoff before H-02.
+- Finish **P-07**: record re-review verdict + full checks on `b47fda0`, Desktop copy (`ditto --noextattr --noqtn dist/… ~/Desktop/`,
+  only if the app is not running) + `codesign --verify --deep --strict`, AC table AC-01…AC-07, H-02 checklist. AC-04 live run stays
+  NOT RUN unless the owner runs `INTERVIEWCOPILOT_SMOKE_ONLY=уровни dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +
