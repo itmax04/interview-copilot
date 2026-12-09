@@ -197,7 +197,8 @@ Tests: `QuestionGateLatencyTests` (12, synthetic) + targeted `QuestionGate|Quest
 - `scripts/run-evals.sh`, `scripts/build-app.sh`: NOT RUN in this session.
 
 ## Next
-Remaining order: (1) R-23 (P-05) — done, see above; (2) full checks in a clean clone; review of the R-23 diff;
+Remaining order: (1) R-23 (P-05) — done; (2) clean-clone checks and R-23 review — done (above);
+(3) full-history `secret-scan.sh` — started, result NOT RECORDED, rerun; then push + PR listing R-01…R-23 and H-01;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
