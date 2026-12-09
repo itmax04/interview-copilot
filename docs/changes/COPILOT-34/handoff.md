@@ -120,5 +120,18 @@ Executor audit by numbers (transcript text is not read):
 unglued=N [new_question/answered/fragments]`, `auto_after_wait` count per chain, any `turn_glued` with `gap_ms` > 2000 on complete
 questions (must be 0, AC-05), total p50/p90 against COPILOT-33 baseline.
 
+## H-02 audit — owner call PID 76961 (2026-12-09 08:36–08:39, `separateQuestions` on)
+Numbers only (log in git-ignored `evals/results/latency-pid76961.log`; transcript not read). 12 turns, 10 hints, 0 rate limits.
+- `copilot-eval latency`: total p50 **2645** / p90 6749 ms (COPILOT-33 baseline 2.6–2.9 s; PID 62089 was 3369); check p50 491;
+  first token p50 486; paths auto=7, auto_after_wait=2, forced=1. `precheck` reused 1/10 (flag `checkOnPartial` still off-worthy).
+- Glue: **0 `turn_glued`, 0 `turn_unglued`**, all 12 turns `glued=0`. Gaps between `turn_end` were 9–28 s, so the glue window
+  (4 s) was never entered: **the owner scenarios «three questions ~3 s apart» and «lead-in + tail» were NOT exercised** →
+  AC-01/AC-03 stay proven by tests/evals only; AC-05 glue part NOT RUN live.
+- Auto-answer: `auto_after_wait` once on turn 9 and once on turn 12, each a single chain, ≈ 4.1 s after the check (R-04 OK, once per
+  chain). Verdicts: question 7, not_question 3, incomplete 1, auto_after_wait 2. Short turns 8 and 10 (3–4 words, `not_question`)
+  gave no hint and no repeated auto-answer; turn 11 was a forced press (3 words).
+- Verdict: no regression seen, but the fix itself is unproven live. A second short call is needed for the glue scenarios
+  (say three full questions with ~3 s pauses, then a lead-in with a 2 s mid-pause).
+
 ## Next
-H-02 owner call, then audit by numbers (standard, new session). No push.
+Owner retest of the glue scenarios (3 questions ~3 s apart; lead-in + tail), then audit; or accept and decide push/PR. No push.
