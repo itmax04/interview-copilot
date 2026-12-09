@@ -224,7 +224,31 @@ call (≥ 10 questions); tell the executor the approximate start/end time. Then 
 - Found: `precheck_start` is logged for 1-word text although the gate starts a check only from 3 words → inflates
   `starts` in the report. Fix proposed to the owner (trigger requires ≥ 3 words).
 
+## Owner run PID 62089 (2026-12-09 07:46–07:48, both flags on) — «модель запуталась»
+Correction: the earlier report (PID 60272) was the owner's own network mistake. This run, network fine. Session text
+read locally on the owner's request; not copied here (Ukrainian law practice questions).
+- `copilot-eval latency --log evals/results/pid62089.log` (git-ignored): 9 hints, total p50 **3369** / p90 7574 ms
+  (baseline p50 2.6–2.9 s — worse, driven by glued/auto_after_wait turns: check p90 4818); pause p50 1485; check p50 623;
+  first token p50 682; 2× 429 on `gpt-oss-120b` (hint model); no `draft` path.
+- **R-10 hit rate 0/6** (`precheck: starts=10 finals=6 reused=0`), even where partial and final word counts match
+  (4/4, 11/11, 5/5) → words differ between streaming partial and Groq final. As built, `checkOnPartial` adds Groq check
+  calls and saves nothing. Recommendation for H-03: keep it **off** (AC-07/AC-08 not met).
+- Where the model got confused (none of it from COPILOT-33 code):
+  1. Gluing: three separate questions 3.5 s apart were glued into one turn (hint rebuilt 3×, final hint answered only
+     the last one). Same for turn 3: 4 short fragments glued, check `incomplete` twice → auto-answer twice.
+  2. STT errors on legal terms (Ukrainian «право» heard as «правило», misspelled verbs/«Кодекс …») → turns 3–5
+     asked about a wrong word; session `terms` empty.
+  3. Hint model facts: wrong code cited for labour law; turn 3–4 drifted to an unrelated topic (source of that topic
+     unverified: materials/bank retrieval or previous answer).
+  4. Screenshot of a non-task screen: Gemini said so, then invented a task anyway (prompt issue).
+- Report bug found: in `timing` mode `LatencyReport` still adds `first_token` providers to `models` (`groq=9` next to
+  model IDs). Small fix in `parse` (count providers only in legacy mode).
+- Also open: `precheck_start` counted for < 3 words (see above).
+
 ## Next
+Owner decides from «Owner run PID 62089»: (a) `checkOnPartial` stays off / is reworked; (b) which confusion to fix
+first (gluing of separate questions, STT terms, hint facts, screenshot prompt) — likely a new task. Small fixes on this
+branch: `models` count in timing mode, `precheck_start` < 3 words. Previous plan:
 H-03 (owner): call on the Desktop build with both flags on (checklist in «H-03» above). After it — audit by numbers
 (standard), decision per flag, then the owner decides on push/PR. Optional before the call: Groq question-check eval
 if the owner gives `GROQ_API_KEY`. No push.

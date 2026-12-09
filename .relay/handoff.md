@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 owner run PID 62089 audited (handoff «Owner run PID 62089»): total p50 3369 ms (worse than baseline), R-10 precheck reused 0/6 → recommend `checkOnPartial` off; confusion came from gluing of separate questions, STT errors on legal terms, hint-model facts, screenshot prompt — not COPILOT-33 code. Two small report fixes open. Owner decides next. No push.
+
 - Newest: COPILOT-33 owner report «не распознаёт / нет ответа» (2026-12-09 07:4x) diagnosed: network outage via iPhone hotspot from 07:39:31 (all Groq/Gemini calls timed out), not branch code — details in COPILOT-33 handoff «Owner report». Open: `precheck_start` logged for <3 words (inflates report `starts`), fix offered to owner. Next: owner retest on stable network / H-03 call. No push.
 
 - Newest: COPILOT-33 P-06 done: full checks PASS on `b7084d7` (970 tests, evals, secret-scan, l10n, build); review (Sonnet, approve with fixes) — unused partial check now cancelled; `LatencyReport` counts `precheck` lines; Desktop copy + codesign PASS. Next: owner H-03 call with `speculativeAnswers` + `checkOnPartial` on, then audit by numbers. No push.
