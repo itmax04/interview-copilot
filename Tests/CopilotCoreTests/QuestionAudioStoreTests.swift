@@ -62,7 +62,7 @@ import Testing
         try Data([1]).write(to: dir.appendingPathComponent("broken.bin"))
         let st = store.stats()
         #expect(st.count == 1 && st.bytes > 244)
-        store.deleteAll()
+        try store.deleteAll()
         #expect(!FileManager.default.fileExists(atPath: dir.path))
         #expect(store.stats() == (0, 0))
     }

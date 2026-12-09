@@ -234,18 +234,21 @@ struct ProviderChainTests {
     }
 
     @Test func firstTokenTimeoutSwitches() async {
+        // COPILOT-37 R-19: `.hang` never answers, so finishing at all proves the timeout fired; the event order checks the
+        // switch — no wall-clock bound (it failed under parallel load at ~7 s).
         let chain = ProviderChain(steps: [step(.gemini, .hang), step(.deepseek, .reply(["ok"]))], firstTokenTimeout: 0.3)
-        let started = Date()
         let events = await run(chain)
-        #expect(events.contains(.providerFailed(.gemini, .firstTokenTimeout)))
+        let timedOut = events.firstIndex(of: .providerFailed(.gemini, .firstTokenTimeout))
+        let next = events.firstIndex { if case .attempt(.deepseek, _) = $0 { true } else { false } }
+        #expect(timedOut != nil && next != nil && timedOut! < next!)
         #expect(text(events) == "ok")
-        #expect(Date().timeIntervalSince(started) < 2)
     }
 
     @Test func slowButStartedStreamIsNotTimedOut() async {
         // Первый токен пришёл вовремя — дальше медленный поток не прерывается. Первый токен через 0,4 с при таймауте 1 с
         // (запас под нагрузкой параллельных тестов: при 0,15/0,3 тест иногда падал), весь поток — 1,2 с, дольше таймаута.
-        let chain = ProviderChain(steps: [step(.gemini, .reply(["a", "b", "c"], delay: 0.4))], firstTokenTimeout: 1)
+        // COPILOT-37 R-19: 1,2 с на токен при таймауте 3 с — запас 1,8 с под нагрузкой; поток (3,6 с) всё равно длиннее таймаута.
+        let chain = ProviderChain(steps: [step(.gemini, .reply(["a", "b", "c"], delay: 1.2))], firstTokenTimeout: 3)
         #expect(text(await run(chain)) == "abc")
     }
 

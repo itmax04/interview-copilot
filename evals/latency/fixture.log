@@ -1,0 +1,6 @@
+2026-12-08 22:04:10.100 InterviewCopilot[1]: (CopilotCore) [metrics] hint_timing turn=1 path=auto verdict=question pause_ms=1000 redecode_ms=1400 check_ms=500 queue_ms=50 first_token_ms=600 total_ms=3550 provider=groq model=openai/gpt-oss-120b speculative=0
+2026-12-08 22:04:20.100 InterviewCopilot[1]: (CopilotCore) [metrics] hint_timing turn=2 path=auto verdict=question pause_ms=1000 redecode_ms=1200 check_ms=400 queue_ms=30 first_token_ms=500 total_ms=3130 provider=groq model=openai/gpt-oss-120b speculative=0
+2026-12-08 22:04:30.100 InterviewCopilot[1]: (CopilotCore) [metrics] hint_timing turn=3 path=auto_after_wait verdict=auto_after_wait pause_ms=1000 redecode_ms=1300 check_ms=4600 queue_ms=40 first_token_ms=1900 total_ms=8840 provider=groq model=llama-3.3-70b-versatile speculative=0
+2026-12-08 22:04:40.100 InterviewCopilot[1]: (CopilotCore) [metrics] hint_timing turn=4 path=forced verdict=- pause_ms=600 redecode_ms=1000 check_ms=0 queue_ms=20 first_token_ms=700 total_ms=2320 provider=groq model=openai/gpt-oss-120b speculative=0
+2026-12-08 22:04:41.000 InterviewCopilot[1]: (CopilotCore) [metrics] question_check turn=5 verdict=not_question reason=- model=openai/gpt-oss-20b ms=300 pending_words=2 clean_words=0
+2026-12-08 22:04:42.000 InterviewCopilot[1]: (CopilotCore) [metrics] provider groq failed: rate limited 429

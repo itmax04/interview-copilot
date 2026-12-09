@@ -50,7 +50,7 @@ struct PermissionsView: View {
             PermissionRow(
                 granted: mic == .granted,
                 title: "Микрофон",
-                detail: "Нужен только чтобы понять, что вы говорите сами (тогда подсказка не мешает). Ваш голос не расшифровывается и не сохраняется.",
+                detail: SpeechPrivacyNotice.microphoneDetail,
                 primaryTitle: mic == .notDetermined ? "Разрешить" : nil,
                 primaryAction: requestMic,
                 openSettings: { NSWorkspace.shared.open(Permissions.microphoneSettingsURL) }

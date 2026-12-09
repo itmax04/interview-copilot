@@ -12,6 +12,16 @@ public enum OwnerQuestionDetector {
         case replaceLastQuestion(String)
         /// Короткая поправка формулировки/термина (1–5 слов в пределах 25 с, напр. «основні риси», «ні, риси»).
         case clarifyLastQuestion(correction: String)
+
+        /// COPILOT-37 R-06: имя события для журнала — без текста реплики.
+        public var logName: String {
+            switch self {
+            case .none: "none"
+            case .newQuestion: "new_question"
+            case .replaceLastQuestion: "replace_last"
+            case .clarifyLastQuestion: "clarify_last"
+            }
+        }
     }
 
     public static let maxWords = 15

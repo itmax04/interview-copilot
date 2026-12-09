@@ -77,7 +77,8 @@ final class CarryoverController {
 
     /// Профиль для запроса и проверки: целевой, с вакансией сессии; без профиля, если в настройках он выключен.
     private func profile(_ id: String?, record: SessionRecord) -> Profile? {
-        guard model.settings.useProfile, let id, bank.profiles.contains(where: { $0.id == id }) else { return nil }
+        guard model.settings.useProfile, record.profileDisabled != true,   // COPILOT-37 R-13: «Без профиля» во время звонка
+              let id, bank.profiles.contains(where: { $0.id == id }) else { return nil }
         let loaded = bank.library.load(id)
         return record.config.map { $0.applyingJob(to: loaded) } ?? loaded
     }

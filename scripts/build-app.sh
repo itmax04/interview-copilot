@@ -46,9 +46,19 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+# COPILOT-37 R-20: различимая сборка — CFBundleVersion «<базовый>.<число коммитов>» и короткий SHA (+ -dirty).
+PB=/usr/libexec/PlistBuddy
+BASE_BUILD="$($PB -c 'Print :CFBundleVersion' "$ROOT/Resources/Info.plist")"
+COMMITS="$(git -C "$ROOT" rev-list --count HEAD)"
+COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null || COMMIT="$COMMIT-dirty"
+$PB -c "Set :CFBundleVersion ${BASE_BUILD%%.*}.$COMMITS" "$APP/Contents/Info.plist"
+$PB -c "Add :ICGitCommit string $COMMIT" "$APP/Contents/Info.plist"
+echo "==> сборка ${BASE_BUILD%%.*}.$COMMITS ($COMMIT)"
 
 # Ресурсы приложения (pricing.json и т.п.) и пример профиля для первого запуска (R-21).
-find "$ROOT/Resources" -maxdepth 1 -type f ! -name Info.plist -exec cp {} "$APP/Contents/Resources/" \;
+# Скрытые файлы (.DS_Store и т.п.) в пакет не попадают (COPILOT-37 R-21).
+find "$ROOT/Resources" -maxdepth 1 -type f ! -name Info.plist ! -name '.*' -exec cp {} "$APP/Contents/Resources/" \;
 # Язык интерфейса (COPILOT-10): en.lproj — перевод, ru.lproj — ключи как есть.
 for lproj in "$ROOT"/Resources/*.lproj; do cp -R "$lproj" "$APP/Contents/Resources/"; done
 cp -R "$ROOT/Resources/TestCall" "$APP/Contents/Resources/TestCall"
@@ -72,6 +82,10 @@ if compgen -G "$BIN_DIR/*.framework" > /dev/null; then
   cp -R "$BIN_DIR"/*.framework "$APP/Contents/Frameworks/"
 fi
 
+# Служебные файлы Finder из скопированных папок (lproj, TestCall, profile.example) — тоже вон (R-21).
+find "$APP" -name '.DS_Store' -delete
+if find "$APP" -name '.DS_Store' | grep -q .; then echo "ОШИБКА: .DS_Store в пакете" >&2; exit 1; fi
+
 echo "==> подпись «${IDENTITY}»"
 xattr -cr "$APP"
 if [ -d "$APP/Contents/Frameworks" ]; then
@@ -85,8 +99,10 @@ codesign --verify --strict "$APP"
 mkdir -p "$DIST"
 rm -rf "$FINAL_APP"
 ditto --noextattr --noqtn "$APP" "$FINAL_APP"
-# Без --strict: iCloud Drive может снова повесить com.apple.FinderInfo на бандл в dist/, подпись при этом цела.
-codesign --verify "$FINAL_APP"
+# COPILOT-37 R-16: строгая глубокая проверка — по фактическому пути после копирования. Посторонние атрибуты
+# (com.apple.FinderInfo от Finder / iCloud Drive) снимаются перед проверкой; если они вернулись — сборка падает.
+xattr -cr "$FINAL_APP"
+codesign --verify --deep --strict "$FINAL_APP"
 codesign -dvv "$FINAL_APP" 2>&1 | grep -E "^Identifier|^Authority" || true
 
 echo "OK: $FINAL_APP"

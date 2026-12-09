@@ -45,6 +45,9 @@ public struct LanguageGate: Sendable {
 
     public func check(_ text: String, channel: Channel) -> Verdict {
         let words = Self.words(text)
+        // COPILOT-37 R-18: речь на чужом языке под подсказкой uk/ru Parakeet пишет как «числовой мусор» («80%, 60-1.»,
+        // «Der 20-80-20.»): слов почти нет, а язык не определить, и такая фраза проходила как «не очевидная».
+        if Self.isNumericNoise(text, words: words, terms: terms) { return .drop(language: "?") }
         guard !words.isEmpty else { return .keep }
         let cyrillic = words.filter(Self.isCyrillic).count
         let latin = words.filter(Self.isLatin).count
@@ -82,6 +85,24 @@ public struct LanguageGate: Sendable {
             .split { !($0.isLetter || $0.isNumber || $0 == "'" || $0 == "’" || $0 == "-" || $0 == "+" || $0 == "#" || $0 == "/" || $0 == ".") }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".-/'’")) }
             .filter { $0.contains { $0.isLetter } }
+    }
+
+    /// Числа вместо слов: не меньше `minNumberRuns` чисел, слов (букв) меньше, чем чисел, ни одного кириллического слова
+    /// и слова — не только термины словаря («Python 3.11 and Java 17»). Вопрос так не звучит ни на одном языке:
+    /// в нём есть слова. Фразы с кириллицей этим правилом не затрагиваются.
+    static let minNumberRuns = 3
+
+    static func isNumericNoise(_ text: String, words: [String], terms: TermDictionary) -> Bool {
+        if words.contains(where: isCyrillic) { return false }
+        var runs = 0
+        var inRun = false
+        for ch in text {
+            let digit = ch.isNumber
+            if digit && !inRun { runs += 1 }
+            inRun = digit
+        }
+        guard runs >= minNumberRuns, words.count < runs else { return false }
+        return !terms.allTerms(words)
     }
 
     static func isCyrillic(_ word: String) -> Bool {

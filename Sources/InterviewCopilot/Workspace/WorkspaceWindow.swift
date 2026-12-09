@@ -230,8 +230,8 @@ struct TodayView: View {
                     recentSessions.frame(maxWidth: .infinity)
                     preparation.frame(width: 300)
                 }
-                Label("Распознавание речи — на этом Mac. В модели уходит только текст вопроса и нужный контекст.",
-                      systemImage: "lock.shield")
+                Label(SpeechPrivacyNotice.homeLine(cloudPossible: model.speechCloudPossible),
+                      systemImage: model.speechCloudPossible ? "cloud" : "lock.shield")
                     .font(.system(size: 11)).foregroundStyle(IC.secondary)
             }
             .padding(28)

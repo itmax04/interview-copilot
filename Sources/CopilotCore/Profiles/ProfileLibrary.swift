@@ -73,6 +73,7 @@ public final class ProfileLibrary: @unchecked Sendable {
         lock.withLock {
             let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
             return dirs.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .filter { !$0.lastPathComponent.hasPrefix(".") }   // COPILOT-37 F2: `.migrating-…` — не профиль
                 .filter { fm.fileExists(atPath: $0.appendingPathComponent("profile.yaml").path) }
                 .map { ProfileInfo(id: $0.lastPathComponent, name: Self.readName(in: $0) ?? $0.lastPathComponent) }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -221,32 +222,101 @@ public final class ProfileLibrary: @unchecked Sendable {
 
     /// Старая папка: совпадает с примером (все файлы примера на месте и не изменены, лишних нет) — удаляется;
     /// иначе переносится в новый профиль. После этого старой папки нет.
+    /// COPILOT-37 R-07: ошибка чтения старой папки прерывает миграцию и оставляет её на месте (повтор при следующем запуске);
+    /// папка удаляется только когда в ней не осталось ничего, кроме `.DS_Store`.
+    /// COPILOT-37 F2: профиль собирается в скрытой папке `root/.migrating-<uuid>` и получает своё имя одним
+    /// переименованием, когда всё перенесено. Ошибка посередине возвращает файлы в старую папку (профиль не появляется);
+    /// после сбоя процесса остатки такой папки возвращаются в старую при следующем запуске.
     public func migrateLegacy(_ legacy: URL, example: URL?) throws -> LegacyProfileMigration {
+        try restoreStaleStaging(into: legacy)
         guard fm.fileExists(atPath: legacy.path) else { return .none }
-        if let example, Self.isUnchangedExample(legacy, example: example) {
+        let files = try fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent != ".DS_Store" }
+        if let example, try Self.isUnchangedExample(legacy, example: example) {
             try fm.removeItem(at: legacy)
             return .removedExample
         }
-        let name = ProfileStore.load(from: legacy).name
-        let info = try create(name: name == "Profile" ? Self.defaultName : name)
-        try lock.withLock {
-            let dir = directory(info.id)
-            let files = (try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent != ".DS_Store" {
-                let target = dir.appendingPathComponent(file.lastPathComponent)
-                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-                try fm.moveItem(at: file, to: target)
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        let loaded = ProfileStore.load(from: legacy).name
+        let name = Self.cleanName(loaded == "Profile" ? Self.defaultName : loaded)
+        try ensureRoot()
+        let staging = root.appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        var moved: [String] = []
+        do {
+            for file in files {
+                try moveFile(file, staging.appendingPathComponent(file.lastPathComponent))
+                moved.append(file.lastPathComponent)
             }
-            try fm.removeItem(at: legacy)
+            // Чего не было в старой папке — как у нового профиля (`create`).
+            if !fm.fileExists(atPath: staging.appendingPathComponent("profile.yaml").path) {
+                try writeYAML(name: name, language: nil, in: staging)
+            }
+            for file in ProfileDocument.allCases.map(\.fileName) + ["questions.yaml"]
+            where !fm.fileExists(atPath: staging.appendingPathComponent(file).path) {
+                try writeFile(file == "questions.yaml" ? Self.emptyQuestions : "", to: staging.appendingPathComponent(file))
+            }
+            Self.secureTree(at: staging, fm: fm)
+        } catch {
+            for file in moved {
+                try? fm.moveItem(at: staging.appendingPathComponent(file), to: legacy.appendingPathComponent(file))
+            }
+            try? fm.removeItem(at: staging)
+            throw error
         }
+        let info: ProfileInfo = try lock.withLock {
+            let base = Self.slug(name)
+            var id = base
+            var n = 2
+            while fm.fileExists(atPath: directory(id).path) {
+                id = "\(base)-\(n)"
+                n += 1
+            }
+            try fm.moveItem(at: staging, to: directory(id))
+            return ProfileInfo(id: id, name: name)
+        }
+        let left = try fm.contentsOfDirectory(atPath: legacy.path).filter { $0 != ".DS_Store" }
+        guard left.isEmpty else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: legacy.path]) }
+        try fm.removeItem(at: legacy)
         return .moved(info)
     }
 
-    static func isUnchangedExample(_ dir: URL, example: URL) -> Bool {
+    static let stagingPrefix = ".migrating-"
+    /// Перенос одного файла; тесты подменяют, чтобы проверить сбой посередине.
+    var moveFile: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
+
+    /// Сбой процесса посередине переноса: файлы из `.migrating-…` возвращаются в старую папку (если там нет файла
+    /// с тем же именем), пустая папка убирается — следующий перенос начинается с полного набора.
+    private func restoreStaleStaging(into legacy: URL) throws {
+        let stale = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(Self.stagingPrefix) }
+        for dir in stale {
+            for file in try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                let target = legacy.appendingPathComponent(file.lastPathComponent)
+                guard !fm.fileExists(atPath: target.path) else { continue }
+                try fm.createDirectory(at: legacy, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try fm.moveItem(at: file, to: target)
+            }
+            // Файл с тем же именем в старой папке — остаток не стирается, остаётся в скрытой папке.
+            if try fm.contentsOfDirectory(atPath: dir.path).isEmpty { try fm.removeItem(at: dir) }
+        }
+    }
+
+    /// COPILOT-37 R-12: папки — 0700 (нужен бит прохода), файлы — 0600; рекурсивно для перенесённых каталогов (`sources/`, `materials/`).
+    static func secureTree(at url: URL, fm: FileManager) {
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
+        try? fm.setAttributes([.posixPermissions: isDir.boolValue ? 0o700 : 0o600], ofItemAtPath: url.path)
+        guard isDir.boolValue else { return }
+        for child in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] {
+            secureTree(at: child, fm: fm)
+        }
+    }
+
+    /// Ошибка чтения любой из папок — исключение (COPILOT-37 R-07): пустой список при сбое не должен выглядеть как «пример».
+    static func isUnchangedExample(_ dir: URL, example: URL) throws -> Bool {
         let fm = FileManager.default
         let ignored: Set<String> = [".DS_Store"]
-        let mine = Set(((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter { !ignored.contains($0) })
+        let mine = Set(try fm.contentsOfDirectory(atPath: dir.path).filter { !ignored.contains($0) })
         let theirs = Set(((try? fm.contentsOfDirectory(atPath: example.path)) ?? []).filter { !ignored.contains($0) })
         guard !theirs.isEmpty, mine.isSubset(of: theirs) else { return false }
         return mine.allSatisfy { f in

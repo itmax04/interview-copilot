@@ -28,6 +28,11 @@ struct GeneralSettingsView: View {
                 Text("Разбор после звонка и ответы «Спросить ИИ» — тоже на этом языке. Подсказки на звонке — на языке собеседника.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section {
+                // COPILOT-37 R-20: версия, номер сборки и коммит — чтобы сопоставлять журналы и сессии с ревизией.
+                LabeledContent("Версия", value: AppBuildInfo.current.display)
+                    .textSelection(.enabled)
+            }
         }
         .formStyle(.grouped)
     }
@@ -266,6 +271,7 @@ struct PrivacySettingsView: View {
     @Bindable var model: AppModel
     @State private var audioStats: (count: Int, bytes: Int) = (0, 0)
     @State private var confirmDeleteAudio = false
+    @State private var audioDeleteError: String?
 
     var body: some View {
         Form {
@@ -274,7 +280,7 @@ struct PrivacySettingsView: View {
                 Text("Хранить историю сессий: \(model.settings.historyRetentionDays) дн.")
             }
             Toggle("Сохранять аудио вопросов на этом Mac", isOn: $model.settings.saveQuestionAudio)
-            Text("Хранится только звук собеседника из звонка, это чужие голоса. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок.")
+            Text("Хранится только звук собеседника из звонка, это чужие голоса. В режиме «Микрофон» аудио не сохраняется: в нём ваш голос. Файлы лежат в папке приложения, не попадают в резервные копии и удаляются автоматически через указанный срок.")
                 .font(.footnote).foregroundStyle(.secondary)
             Toggle("Сохранять и отброшенный шум (для настройки фильтра)", isOn: $model.settings.saveDiscardedAudio)
             Text("Кашель, шмыганье и фразы, которые фильтр отбросил. Рядом с каждым файлом — только числа: причина, длительность и громкость, без текста.")
@@ -291,10 +297,13 @@ struct PrivacySettingsView: View {
             }
             .confirmationDialog("Удалить всё сохранённое аудио вопросов?", isPresented: $confirmDeleteAudio) {
                 Button("Удалить", role: .destructive) {
-                    QuestionAudioStore().deleteAll()
+                    do { try QuestionAudioStore().deleteAll() } catch { audioDeleteError = L("Не удалось удалить аудио: %@", error.localizedDescription) }
                     audioStats = QuestionAudioStore().stats()
                 }
             } message: { Text("Это действие нельзя отменить.") }
+            .alert(audioDeleteError ?? "", isPresented: Binding(get: { audioDeleteError != nil }, set: { if !$0 { audioDeleteError = nil } })) {
+                Button("OK") { audioDeleteError = nil }
+            }
         }
         .formStyle(.grouped)
         .onAppear { audioStats = QuestionAudioStore().stats() }

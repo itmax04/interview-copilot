@@ -20,17 +20,65 @@ final class SessionController {
         self.sttBakeoff = sttBakeoff
     }
 
+    /// COPILOT-37 N2: вызывается до удаления текущей сессии или всей истории — слушание перестаёт писать аудио.
+    var onStopAudioSaving: () -> Void = {}
+
+    /// COPILOT-37 R-10, F1: сначала аудио вопросов и отброшенный шум, потом запись. Время начала берётся из записи,
+    /// а если она не читается (повреждённый JSON) — из имени файла: аудио не остаётся без записи, и ошибка удаления
+    /// аудио не даёт ложного успеха.
     func delete(_ id: String) throws {
+        let isCurrent = current?.id == id
+        if isCurrent { onStopAudioSaving() }
+        let startedAt = store.load(id)?.startedAt ?? (isCurrent ? current?.startedAt : nil) ?? SessionStore.startDate(fromFileName: id)
+        if let startedAt {
+            let removed = try questionAudio.delete(sessionStart: startedAt)
+            if removed > 0 { Log.app.info("session audio deleted files=\(removed)") }
+        }
         try store.delete(id)
-        if current?.id == id { persist = false }
+        if isCurrent { persist = false }
     }
 
+    /// COPILOT-37 R-09: удаляется всё, что получится; если что-то осталось на диске — ошибка с перечнем остатков,
+    /// а не тихий успех.
     func deleteAll() throws {
         persist = false
-        questionAudio.deleteAll()    // COPILOT-17 R-10: звук вопросов уходит вместе с историей
-        StoreDirectory.deleteAll(sttBakeoff)    // COPILOT-19 R-02: записи сравнения STT тоже
-        try store.deleteAll()
+        onStopAudioSaving()   // и сразу после End: запись, поставленная в очередь до End, не появится после удаления
+        var left: [String] = []
+        do { try questionAudio.deleteAll() } catch { left.append(L("аудио вопросов")) }      // COPILOT-17 R-10
+        do { try StoreDirectory.deleteAll(sttBakeoff) } catch { left.append(L("записи сравнения распознавания")) }   // COPILOT-19 R-02
+        do { try store.deleteAll() } catch { left.append(L("файлы сессий")) }
+        if !left.isEmpty {
+            Log.app.error("history delete partial left=\(left.count)")
+            throw PartialDeletion(left: left)
+        }
     }
+
+    struct PartialDeletion: LocalizedError {
+        var left: [String]
+        var errorDescription: String? { L("Не всё удалено. На диске остались: %@.", left.joined(separator: ", ")) }
+    }
+
+    /// Есть ли что удалять кнопкой «Удалить всё», даже если читаемых сессий нет (повреждённые JSON, аудио, сравнение STT).
+    var hasStoredData: Bool {
+        store.hasFiles || questionAudio.hasContents || StoreDirectory.hasContents(sttBakeoff)
+    }
+
+    /// Срок хранения истории (дни) — из настроек; применяется и без нового звонка (COPILOT-37 R-11).
+    var retentionDays = AppSettings().historyRetentionDays
+
+    /// Список истории после очистки по сроку: просроченные записи не показываются и не остаются на диске,
+    /// даже если владелец давно не начинал звонок.
+    func listApplyingRetention() -> [SessionRecord] {
+        applyRetention()
+        return store.list()
+    }
+
+    func applyRetention() {
+        let keep = current?.id
+        let removed = store.purge(olderThan: retentionDays, keeping: keep)
+        if removed > 0 { Log.app.info("sessions purged: \(removed)") }
+    }
+
     private(set) var current: SessionRecord?
     private var saveTask: Task<Void, Never>?
     /// Текущий источник звука (имя приложения) — для сессии, начатой при запуске, когда источник ещё не выбран.
@@ -41,8 +89,9 @@ final class SessionController {
 
     func start(source: String?, retentionDays: Int, config: SessionConfig? = nil) {
         store.restrictPermissions()
-        let removed = store.purge(olderThan: retentionDays)
-        if removed > 0 { Log.app.info("sessions purged: \(removed)") }
+        self.retentionDays = retentionDays
+        current = nil
+        applyRetention()
         current = store.newSession(source: source)
         current?.config = config
         persist = config?.saveTranscript ?? true
@@ -80,6 +129,19 @@ final class SessionController {
     }
 
     /// «Микрофон выкл.» нажат или отпущен (COPILOT-18 D7): отрезок отмечается в сессии — разбор не примет молчание за отсутствие ответа.
+    /// COPILOT-37 R-13: «Без профиля» хоть раз за сессию — запоминается в записи; возврат профиля это не отменяет.
+    func profileUseChanged(_ use: Bool) {
+        guard current != nil else { return }
+        if !use {
+            guard current?.profileDisabled != true else { return }
+            current?.profileDisabled = true
+        } else {
+            guard current?.profileDisabled == nil else { return }
+            current?.profileDisabled = false
+        }
+        scheduleSave()
+    }
+
     func micMuteChanged(off: Bool, at now: Date = Date()) {
         guard current != nil else { return }
         MicMutedInterval.apply(muted: off, at: now, to: &current!.micMutedIntervals)

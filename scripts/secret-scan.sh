@@ -12,11 +12,17 @@ HISTORY=1
 [ "${1:-}" = "--no-history" ] && HISTORY=0
 
 # Ключи провайдеров.
+# COPILOT-37 R-15: те же семейства, что узнаёт приложение (`SSE.redactIdentifiers`): + Groq `gsk_`, Cerebras `csk-`.
 KEY_PATTERNS=(
   'AIza[0-9A-Za-z_-]{35}'              # Google / Gemini
   'sk-ant-[A-Za-z0-9_-]{20,}'          # Anthropic
   'sk-[A-Za-z0-9]{32,}'                # DeepSeek / OpenAI-совместимые
+  'gsk_[A-Za-z0-9]{20,}'               # Groq
+  'csk-[A-Za-z0-9]{20,}'               # Cerebras
 )
+# COPILOT-37: синтетическое значение из ProviderErrorTests (с f8b1d15, есть в истории): не ключ, проверка маскирования.
+# Разрешён только этот литерал целиком; любой другой gsk_… по-прежнему находка.
+KEY_ALLOW='gsk_ABCDEFGHIJKLMNOPQRST'
 # Личные данные: email и телефоны. Разрешены вне проверки: profile.example/, evals/ (синтетика) и этот скрипт.
 EMAIL_PATTERN='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 PHONE_PATTERN='(\+[0-9]{1,3}[ -]?\(?[0-9]{2,3}\)?[ -]?[0-9]{3}[ -]?[0-9]{2}[ -]?[0-9]{2})|(\(?[0-9]{3}\)?[ -][0-9]{3}[ -][0-9]{2}[ -][0-9]{2})'
@@ -25,12 +31,17 @@ EMAIL_ALLOW='@(example\.(com|org|net)|users\.noreply\.github\.com|anthropic\.com
 PII_EXCLUDE=(':(exclude)profile.example/**' ':(exclude)evals/**' ':(exclude)scripts/secret-scan.sh')
 
 findings=0
-mask() { sed -E 's/(AIza|sk-ant-|sk-)[A-Za-z0-9_-]{4}[A-Za-z0-9_-]*/\1****[masked]/g'; }
+# Вывод указывает место (файл:строка), а не значение: ключи, email и телефоны маскируются (R-15).
+mask() {
+  sed -E -e 's/(AIza|sk-ant-|sk-|gsk_|csk-)[A-Za-z0-9_-]+/\1****[masked]/g' \
+         -e "s/$EMAIL_PATTERN/[email masked]/g" \
+         -e "s/$PHONE_PATTERN/[phone masked]/g"
+}
 
 report() { # $1 — категория, stdin — строки git grep. Вызывать через `< <(…)`, не через `|`, иначе счётчик теряется.
   while IFS= read -r line; do
     [ -z "$line" ] && continue
-    echo "[$1] $(printf '%s' "$line" | cut -c1-200 | mask)"
+    echo "[$1] $(printf '%s' "$line" | mask | cut -c1-200)"
     findings=$((findings + 1))
   done
 }
@@ -53,7 +64,7 @@ scan_tree() { # $1 — режим
   local mode="$1"
   GREP_EXTRA=()
   for p in "${KEY_PATTERNS[@]}"; do
-    report "key:$mode" < <(ggrep "$mode" "$p" . ':(exclude)scripts/secret-scan.sh')
+    report "key:$mode" < <(ggrep "$mode" "$p" . ':(exclude)scripts/secret-scan.sh' | grep -v -F "$KEY_ALLOW" || true)
   done
   GREP_EXTRA=(-o)
   report "email:$mode" < <(ggrep "$mode" "$EMAIL_PATTERN" . "${PII_EXCLUDE[@]}" | grep -v -E "$EMAIL_ALLOW" || true)
@@ -72,7 +83,7 @@ scan_tree index
 report "ignored-but-tracked" < <(git ls-files -ci --exclude-standard)
 # 5. Запрещённые каталоги и типы файлов в индексе независимо от .gitignore.
 report "forbidden-path" < <(git ls-files | grep -E '(^|/)(profile|sessions|models|logs)/|\.(gguf|bin|p12|cer|key|wav|log)$|(^|/)\.env' \
-  | grep -v -E '^(profile\.example|evals/audio)/' || true)
+  | grep -v -E '^(profile\.example|evals/audio)/|^evals/latency/fixture\.log$' || true)
 
 echo "$findings findings"
 [ "$findings" -eq 0 ]

@@ -115,6 +115,10 @@ final class TurnController {
 
     static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
 
+    /// COPILOT-37 R-23: ms of interviewer silence now (nil while the interviewer speaks) — the question gate's auto-answer
+    /// counts its wait from the end of speech.
+    func interviewerSilenceMs() -> Double? { detector.silence(at: Self.now()) }
+
     func setThreshold(_ ms: Int, questionMs: Int) {
         detector.config.thresholdMs = Double(ms)
         detector.config.questionThresholdMs = Double(questionMs)

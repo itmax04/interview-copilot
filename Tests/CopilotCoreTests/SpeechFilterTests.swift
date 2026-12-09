@@ -349,3 +349,29 @@ struct OwnerChannelTests {
         func cancelRevision() {}
     }
 }
+
+/// COPILOT-37 R-18: чужая речь под подсказкой uk/ru приходит «числовым мусором» — такая фраза отбрасывается,
+/// а настоящие фразы (с кириллицей, термины с версиями) остаются.
+@Suite("Фильтр языка: числовой мусор — COPILOT-37 R-18")
+struct NumericNoiseTests {
+    @Test(arguments: ["80%, 60-1.", "Der 20-80-20.", "200, 12, 12, 4.", "1-2-20--"])
+    func numbersInsteadOfWordsAreDropped(text: String) {
+        for setting in [RecognitionLanguage.uk, .ru, .auto, .en] {
+            #expect(LanguageGate(setting: setting).check(text, channel: .allSystem) == .drop(language: "?"))
+        }
+    }
+
+    @Test(arguments: [
+        "Python 3.11 and Java 17",
+        "Расскажите про 3 проекта за 2 года и 5 ролей",
+        "Нас 3, 5, 8 человек",
+        "20 80",
+        "Сколько будет 2 плюс 2",
+        "Спасибо за 2024, 2025 и 2026 годы",
+    ])
+    func realPhrasesStay(text: String) {
+        for setting in [RecognitionLanguage.uk, .ru, .auto] {
+            #expect(LanguageGate(setting: setting).check(text, channel: .allSystem) == .keep)
+        }
+    }
+}

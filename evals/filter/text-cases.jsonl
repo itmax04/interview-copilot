@@ -234,3 +234,21 @@
 {"text": "Pull request and code review", "setting": "ru", "channel": "call", "expect": "keep", "tag": "terms-call"}
 {"text": "Kubernetes Deployment", "setting": "uk", "channel": "call", "expect": "keep", "tag": "terms-call"}
 {"text": "Unit tests and integration tests", "setting": "ru", "channel": "call", "expect": "keep", "tag": "terms-call"}
+{"text": "80%, 60-1.", "setting": "ru", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "80%, 60-1.", "setting": "uk", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "Der 20-80-20.", "setting": "ru", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "Der 20-80-20.", "setting": "uk", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "200, 12, 12, 4.", "setting": "ru", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "200, 12, 12, 4.", "setting": "uk", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "1-2-20--", "setting": "ru", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "1-2-20--", "setting": "uk", "channel": "allSystem", "expect": "drop", "tag": "numeric-noise"}
+{"text": "Python 3.11 and Java 17", "setting": "ru", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Python 3.11 and Java 17", "setting": "uk", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Расскажите про 3 проекта за 2 года и 5 ролей", "setting": "ru", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Расскажите про 3 проекта за 2 года и 5 ролей", "setting": "uk", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Нас 3, 5, 8 человек", "setting": "ru", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Нас 3, 5, 8 человек", "setting": "uk", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "20 80", "setting": "ru", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "20 80", "setting": "uk", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Сколько будет 2 плюс 2", "setting": "ru", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}
+{"text": "Сколько будет 2 плюс 2", "setting": "uk", "channel": "allSystem", "expect": "keep", "tag": "numeric-noise"}

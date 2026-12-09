@@ -306,3 +306,12 @@ final class AppModel {
                   strongModelName: settings.strongProvider.displayName)
     }
 }
+
+extension AppModel {
+    /// COPILOT-37 R-02: вопрос может распознаваться в облаке (настройка + ключ Deepgram / Speechmatics / Groq).
+    var speechCloudPossible: Bool {
+        SpeechPrivacyNotice.cloudPossible(cloudSTTEnabled: settings.cloudSTTEnabled,
+                                          hasSTTKey: hasSTTKey.values.contains(true),
+                                          hasGroqKey: hasKey[.groq] == true)
+    }
+}

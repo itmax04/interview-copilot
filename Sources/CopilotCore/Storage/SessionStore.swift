@@ -62,6 +62,16 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
     public var review: SessionReview?
     /// Предложения переноса в профиль после ИИ-собеседования (COPILOT-20 R-13); у прежних сессий — nil.
     public var carryover: SessionCarryover?
+    /// COPILOT-37 R-13: во время звонка был выбран «Без профиля» — поздний разбор не добавляет резюме и вакансию,
+    /// даже если глобальный выбор потом вернули. nil — у сессий до 37 (решает текущая настройка).
+    public var profileDisabled: Bool?
+
+    /// Можно ли передать профиль в разбор этой сессии: решение, принятое во время звонка, важнее текущего меню.
+    public func allowsProfileInReview(currentUseProfile: Bool) -> Bool {
+        guard config?.type != .regular else { return false }
+        if let profileDisabled { return !profileDisabled && currentUseProfile }
+        return currentUseProfile
+    }
 
     public init(id: String, startedAt: Date, source: String?) {
         self.id = id
@@ -69,7 +79,7 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         self.source = source
     }
 
-    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review, carryover }
+    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review, carryover, profileDisabled }
 
     // Старые файлы истории без новых полей читаются (COPILOT-06).
     public init(from decoder: Decoder) throws {
@@ -89,6 +99,7 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         review = try? c.decodeIfPresent(SessionReview.self, forKey: .review)
         // То же для переноса в профиль: повреждённый блок пропадает, расшифровка открывается.
         carryover = try? c.decodeIfPresent(SessionCarryover.self, forKey: .carryover)
+        profileDisabled = try? c.decodeIfPresent(Bool.self, forKey: .profileDisabled)
     }
 }
 
@@ -199,6 +210,15 @@ public final class SessionStore: @unchecked Sendable {
         }
     }
 
+    /// Есть ли на диске файлы сессий, в том числе нечитаемые (COPILOT-37 R-09: «Удалить всё» доступно и при пустом списке).
+    public var hasFiles: Bool {
+        lock.withLock {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return false }
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return true }
+            return files.contains { $0.hasSuffix(".json") }
+        }
+    }
+
     /// Вся история: удаляются все файлы сессий, в том числе те, что не читаются (поврежденные или старого формата) —
     /// «Удалить всю историю» не должно оставлять расшифровки на диске (COPILOT-12).
     public func deleteAll() throws {
@@ -211,7 +231,7 @@ public final class SessionStore: @unchecked Sendable {
     }
 
     /// Время начала сессии из имени файла (`yyyy-MM-dd'T'HH-mm-ss` с необязательным суффиксом); nil — имя другого вида.
-    static func startDate(fromFileName name: String) -> Date? {
+    public static func startDate(fromFileName name: String) -> Date? {
         fileFormatter.date(from: String(name.prefix(19)))
     }
 
@@ -224,13 +244,13 @@ public final class SessionStore: @unchecked Sendable {
     /// на главном потоке JSON всей истории. Файл, который не читается (повреждён, старый формат), удаляется по времени
     /// изменения: раньше он переживал срок хранения навсегда, а в нём расшифровка (R-19).
     @discardableResult
-    public func purge(olderThan days: Int, now: Date = Date()) -> Int {
+    public func purge(olderThan days: Int, now: Date = Date(), keeping keep: String? = nil) -> Int {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         return lock.withLock {
             let files = (try? FileManager.default.contentsOfDirectory(at: directory,
                                                                       includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             var removed = 0
-            for file in files where file.pathExtension == "json" {
+            for file in files where file.pathExtension == "json" && file.deletingPathExtension().lastPathComponent != keep {
                 let named = Self.startDate(fromFileName: file.deletingPathExtension().lastPathComponent)
                 if let named, named >= cutoff.addingTimeInterval(Self.nameDateMargin) { continue }
                 let last: Date

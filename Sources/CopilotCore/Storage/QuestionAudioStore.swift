@@ -15,6 +15,29 @@ public struct QuestionAudioParts: Sendable {
     public mutating func reset() { firsts = [:] }
 }
 
+/// COPILOT-37 N2: после удаления текущей сессии (или «Удалить всё») запись аудио этой сессии останавливается:
+/// уже поставленные в очередь записи не выполняются и не воскрешают удалённое. Читается из фоновой очереди.
+public final class QuestionAudioGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    public init() {}
+    public var isOpen: Bool { lock.withLock { !stopped } }
+    public func stop() { lock.withLock { stopped = true } }
+    public func reopen() { lock.withLock { stopped = false } }
+}
+
+/// COPILOT-37 R-08: сохраняется только звук другой стороны (как обещает раздел Privacy). В режиме «Микрофон»
+/// канал вопросов — микрофон Mac, в нём голос владельца, поэтому ни аудио вопросов, ни отброшенный шум не пишутся.
+public enum QuestionAudioPolicy {
+    public static func mayStore(enabled: Bool, source: ResolvedAudioSource, synthetic: Bool) -> Bool {
+        guard enabled, !synthetic else { return false }
+        switch source {
+        case .app, .allSystem: return true
+        case .microphone, .none: return false
+        }
+    }
+}
+
 /// COPILOT-17 R-09/R-10: необязательное локальное сохранение звука вопросов собеседника (по умолчанию выключено).
 /// Файлы: `<папка>/<начало сессии>-<ход>.wav` (16 кГц, 16 бит, моно) и `….json` только с числами —
 /// ни текста вопроса, ни имён в файлах нет. Папка 700, файлы 600, исключены из резервных копий.
@@ -137,11 +160,42 @@ public final class QuestionAudioStore: @unchecked Sendable {
         }
     }
 
-    /// Вся папка, включая нечитаемые файлы.
-    public func deleteAll() {
-        lock.withLock {
-            StoreDirectory.deleteAll(directory)
+    /// Вся папка, включая нечитаемые файлы. COPILOT-37 R-09: ошибка, если папка осталась.
+    public func deleteAll() throws {
+        try lock.withLock {
+            try StoreDirectory.deleteAll(directory)
         }
+    }
+
+    /// Есть ли что удалять (файлы, в том числе нечитаемые).
+    public var hasContents: Bool { lock.withLock { StoreDirectory.hasContents(directory) } }
+
+    /// COPILOT-37 R-10: аудио одной сессии — WAV и sidecar вопросов (`<начало>-<ход>[-<часть>]`) и отброшенного шума
+    /// (`<начало>-d<фраза>`). Время начала в имени файла берётся при старте сессии и может отставать от записи
+    /// истории на секунду, поэтому проверяются обе секунды. Возвращает число удалённых файлов.
+    @discardableResult
+    public func delete(sessionStart: Date) throws -> Int {
+        try lock.withLock {
+            let prefixes = [sessionStart, sessionStart.addingTimeInterval(-1)].map { Self.nameFormatter.string(from: $0) + "-" }
+            var removed = 0
+            for f in files() {
+                let name = f.lastPathComponent
+                guard let prefix = prefixes.first(where: name.hasPrefix) else { continue }
+                let rest = name.dropFirst(prefix.count).split(separator: ".").first.map(String.init) ?? ""
+                guard Self.isSessionSuffix(rest) else { continue }
+                try FileManager.default.removeItem(at: f)
+                removed += 1
+            }
+            return removed
+        }
+    }
+
+    /// `12`, `12-2` (часть склеенного хода) или `d7` — только числа после времени начала.
+    static func isSessionSuffix(_ s: String) -> Bool {
+        let body = s.hasPrefix("d") ? String(s.dropFirst()) : s
+        let parts = body.split(separator: "-", omittingEmptySubsequences: false)
+        guard !body.isEmpty, parts.count <= (s.hasPrefix("d") ? 1 : 2) else { return false }
+        return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
     /// Число записей (WAV) и общий размер всех файлов папки.

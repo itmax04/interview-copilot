@@ -156,12 +156,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         testCall.stopServer()
         interviewer.stopServer()
         sessions.finish()
+        restoreSourceAfterMicFallback()   // COPILOT-37 F5: выход посреди звонка
         bank.shutdown()
         listening.shutdown()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.app.notice("\(AppBuildInfo.current.logLine, privacy: .public)")   // COPILOT-37 R-20
         purgeQuestionAudio()
+        // COPILOT-37 R-11: срок хранения истории — при запуске, а не только при старте следующей сессии.
+        sessions.retentionDays = model.settings.historyRetentionDays
+        sessions.applyRetention()
         // Язык интерфейса (COPILOT-10) — до первого окна и меню: английская таблица из пакета, при запуске из `.build` — из Resources.
         L10n.loadTable(bundle: .main, fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(model.settings.interfaceLanguage)
@@ -170,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.sourceMenuData = { [weak self] in
             (self?.model.settings.audioSource ?? .auto, ListeningController.runningApps())
         }
-        menuBar.onSelectSource = { [weak self] value in self?.model.settings.audioSource = value }
+        menuBar.onSelectSource = { [weak self] value in self?.micFallback.ownerChangedSource(); self?.model.settings.audioSource = value }
         menuBar.onSelectMode = { [weak self] mode in self?.model.settings.mode = mode }
         menuBar.onSelectLanguage = { [weak self] lang in self?.model.settings.language = lang }
         menuBar.onSelectUseProfile = { [weak self] use in self?.model.settings.useProfile = use }
@@ -401,7 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? OwnerQuestionDetector.detectForced(text: text, secondsSinceLastQuestion: age, hasActiveQuestion: active)
                     : OwnerQuestionDetector.detect(text: text, secondsSinceLastQuestion: age, hasActiveQuestion: active)
                 if decision != .none {
-                    Log.metrics.notice("owner_question_trigger decision=\(String(describing: decision).prefix(24), privacy: .public)")
+                    Log.metrics.notice("owner_question_trigger decision=\(decision.logName, privacy: .public)")
                     if case .newQuestion(let q) = decision {
                         self.memory.addQuestion(q, turnID: nil)
                         self.saveMemory()
@@ -425,6 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         sessions.currentSource = { [weak self] in self?.listening.source.displayName }
+        sessions.onStopAudioSaving = { [weak self] in self?.listening.stopSavingAudio() }   // COPILOT-37 N2
         bank.onActiveProfileChange = { [weak self] id in self?.model.settings.activeProfileID = id }
         bank.start(embeddingModel: model.settings.embeddingModel, activeProfileID: model.settings.activeProfileID)
 
@@ -498,6 +504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applySettings(force: Bool) {
         let s = model.settings
         let old = lastSettings ?? s
+        sessions.retentionDays = s.historyRetentionDays
+        if liveSession.isActive, s.useProfile != old.useProfile { sessions.profileUseChanged(s.useProfile) }   // COPILOT-37 R-13
         // COPILOT-26 R-07: смена клавиши ответа во время сессии — монитор ⌥ ставится или снимается сразу.
         if liveSession.isActive, force || s.answerKeyChoice != old.answerKeyChoice {
             installAnswerKeyMonitor(for: liveSession.config)
@@ -784,6 +792,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true, turnID: turn.id); self?.answerTurn(turn) }
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
         gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
+        gate.silenceMs = { [weak self] in self?.turns.interviewerSilenceMs() }   // COPILOT-37 R-23
         return gate
     }()
     private var cachedQuestionChecker: QuestionChecker?
@@ -815,24 +824,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Быстрый старт в 1 клик (без 3 шагов мастера): использует выбранный пользователем режим источника («Звонок» / «Микрофон» / «Весь Mac»).
+    /// COPILOT-37 R-01: «Сохранять расшифровку» и «Разбор после End» берутся из последнего выбора мастера, а не включаются заново.
+    /// COPILOT-37 R-04: без разрешения Screen Capture источник не подменяется микрофоном молча — владелец выбирает явно.
     private func quickStartSession(type: SessionType, profileID: String?) {
-        let desiredMode = panelModel.quickAudioMode
-        if desiredMode == .microphone || !Permissions.screenCaptureGranted {
-            model.settings.audioSource = .microphone
-        } else {
-            model.settings.audioSource = desiredMode.setting(preserving: model.settings.audioSource)
+        switch QuickStartPlan.source(desired: panelModel.quickAudioMode, current: model.settings.audioSource,
+                                     screenCaptureGranted: Permissions.screenCaptureGranted) {
+        case .start(let source):
+            model.settings.audioSource = source
+        case .needsMicrophoneConsent:
+            switch askMicrophoneInsteadOfCall() {
+            case .useMicrophone:
+                micFallback.begin(replacing: model.settings.audioSource)   // COPILOT-37 F5: только на этот звонок
+                model.settings.audioSource = .microphone
+                panelModel.quickAudioMode = .microphone
+            case .openSettings:
+                NSWorkspace.shared.open(Permissions.screenCaptureSettingsURL)
+                Log.app.info("quick_start blocked reason=no_screen_capture choice=settings")
+                return
+            case .cancel:
+                Log.app.info("quick_start blocked reason=no_screen_capture choice=cancel")
+                return
+            }
         }
-        var config = wizard.defaultConfig()
-        config.type = type
-        config.profileID = profileID ?? bank.activeID
-        config.subject = panelModel.quickSubject.trimmingCharacters(in: .whitespacesAndNewlines)
-        config.language = model.settings.language
-        config.saveTranscript = true
+        let config = QuickStartPlan.config(base: wizard.defaultConfig(), type: type, profileID: profileID ?? bank.activeID,
+                                           subject: panelModel.quickSubject, language: model.settings.language)
         workspaceModel.quickSessionType = type
         panelModel.quickSessionType = type
         if let id = config.profileID { panelModel.quickProfileID = id }
         startSession(config)
+        if !liveSession.isActive { restoreSourceAfterMicFallback() }
         panel.show()
+    }
+
+    /// COPILOT-37 F5: выбор «Слушать микрофон» действует до End; настройка источника не остаётся «Микрофоном».
+    private var micFallback = MicrophoneFallback()
+    private func restoreSourceAfterMicFallback() {
+        guard let previous = micFallback.end(current: model.settings.audioSource) else { return }
+        model.settings.audioSource = previous
+        panelModel.quickAudioMode = QuickAudioMode.from(previous)
+        Log.app.info("quick_start mic_fallback restored")
+    }
+
+    private enum MicrophoneFallbackChoice { case useMicrophone, openSettings, cancel }
+
+    /// Нет доступа к звуку звонка: спросить, слушать ли микрофон. До ответа ничего не захватывается.
+    private func askMicrophoneInsteadOfCall() -> MicrophoneFallbackChoice {
+        let alert = NSAlert()
+        alert.messageText = L("Нет доступа к звуку звонка")
+        alert.informativeText = L("Без разрешения «Запись экрана и системного звука» приложение не слышит звонок. Можно слушать микрофон Mac вместо звука звонка: тогда ваш голос и всё, что слышно в комнате, станет каналом вопросов и при включённом облачном распознавании может уйти провайдеру распознавания. Микрофон — только на этот звонок: после End источник звука вернётся прежний.")
+        alert.addButton(withTitle: L("Отмена"))
+        alert.addButton(withTitle: L("Слушать микрофон"))
+        alert.addButton(withTitle: L("Открыть настройки"))
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertSecondButtonReturn: return .useMicrophone
+        case .alertThirdButtonReturn: return .openSettings
+        default: return .cancel
+        }
     }
 
     /// Сессия начата: профиль, язык, память, история, слушание и ходы. Границы интервью теперь задаёт сессия
@@ -844,6 +892,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func sessionStarted(_ c: SessionConfig) {
+        cancelScreenshotTask()
         if let id = c.profileID { bank.select(id) }
         model.settings.useProfile = c.type == .interview || c.type == .mock || c.type == .exam
         if model.settings.language != c.language { model.settings.language = c.language }
@@ -875,6 +924,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.setShortTurnsToCheck(questionChecker() != nil)   // COPILOT-32 P-08: 2 слова решает проверка
         answers.cancel()
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
+        // COPILOT-37 R-10: имена файлов аудио — от того же времени начала, что и запись истории (удаление одной сессии).
+        if let started = sessions.current?.startedAt { listening.sessionStartedAt = started }
+        sessions.profileUseChanged(model.settings.useProfile)   // R-13
         turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)
         panelModel.history.clear()
         panelModel.detection = panelModel.detection.next(on: .reset)
@@ -898,6 +950,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func sessionEnded(_ c: SessionConfig) -> Task<Void, Never> {
+        cancelScreenshotTask()   // COPILOT-37 R-05: снимок, начатый до End, не уходит модели
         removeAnswerKeyMonitor()
         listening.setHintWaitsForWhisper(false)
         purgeQuestionAudio()
@@ -916,6 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetVoiceClarify()
         listening.resetOwnerMic()      // после standby: канал владельца не включается на миг; отрезок закрывается до finish()
         let record = sessions.finish()
+        restoreSourceAfterMicFallback()   // COPILOT-37 F5
         refreshUI()
         // Разбор (R-13, Q15): сразу после End в фоне; окно открывается на этой сессии — расшифровка видна сразу.
         if c.reviewAfterEnd, c.saveTranscript, let record, record.canBeReviewed, sessions.store.load(record.id) != nil {
@@ -1123,6 +1177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelModel.onSelectLanguage = { [weak self] lang in self?.model.settings.language = lang }
         panelModel.onSelectAudioMode = { [weak self] mode in
             guard let self else { return }
+            self.micFallback.ownerChangedSource()
             self.model.settings.audioSource = mode.setting(preserving: self.model.settings.audioSource)
         }
         panelModel.onZoom = { [weak self] step in
@@ -1232,37 +1287,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// ⌃⌥S — снимок задачи → сильная модель (без ключа Anthropic — Gemini), S-06.
+    /// COPILOT-37 R-05: задача привязана к эпохе сессии (`ScreenshotRunner`): после End / паузы / новой сессии ничего не уходит.
     private func takeScreenshot() {
         guard pauseAllows(.screenshot, name: "screenshot") else { return }
-        screenshotTask?.cancel()
         let settings = model.settings
         let secrets = model.secrets
         let language = listening.transcript.last?.language ?? settings.language.whisperCode
         panel.show()
-        screenshotTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let started = TurnController.now()
-                let jpeg = try await ScreenshotService.captureDisplayUnderCursor()
-                // COPILOT-21 R-03: пауза (или новый снимок) отменила задачу — ничего не уходит.
-                guard !Task.isCancelled, self.pauseAllows(.screenshot, name: "screenshot") else { return }
-                Log.metrics.notice("screenshot_captured bytes=\(jpeg.count) ms=\(Int(TurnController.now() - started))")
-                let chain = await Task.detached {
+        let started = TurnController.now()
+        screenshots.start(
+            capture: { try await ScreenshotService.captureDisplayUnderCursor() },
+            prepare: {
+                await Task.detached {   // чтение Keychain — не на главном потоке
                     ChainFactory.strong(settings: settings, secrets: secrets, providers: ChainFactory.providers(), fallbackToGemini: true)
                 }.value
-                guard !Task.isCancelled, self.pauseAllows(.screenshot, name: "screenshot") else { return }
+            },
+            allowed: { [weak self] in self?.pauseAllows(.screenshot, name: "screenshot") ?? false },
+            send: { [weak self] jpeg, chain in
+                guard let self else { return }
+                Log.metrics.notice("screenshot_captured bytes=\(jpeg.count) ms=\(Int(TurnController.now() - started))")
                 guard let chain else {
-                    screenshotFailed("Нет ключа ни для сильной модели, ни для Gemini")
+                    self.screenshotFailed("Нет ключа ни для сильной модели, ни для Gemini")
                     return
                 }
-                answers.screenshot(jpeg, chain: chain, language: language)
-            } catch {
-                screenshotFailed(L("Скриншот не получился: %@", "\(error)"))
-            }
-        }
+                self.answers.screenshot(jpeg, chain: chain, language: language)
+            },
+            failed: { [weak self] error in self?.screenshotFailed(L("Скриншот не получился: %@", "\(error)")) }
+        )
     }
 
-    private var screenshotTask: Task<Void, Never>?
+    private let screenshots = ScreenshotRunner<ProviderChain>()
+
+    private func cancelScreenshotTask() { screenshots.cancel() }
 
     // MARK: Клавиша и кнопка ответа (COPILOT-26 R-01, R-04, R-07, R-11)
 
@@ -1361,8 +1417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             answers.cancel()
             resetQuestionGate()
             turns.stop()          // также отменяет запись голосового вопроса, распознавание и накопленное детектором (R-03)
-            screenshotTask?.cancel()
-            screenshotTask = nil
+            cancelScreenshotTask()
             resetVoiceClarify()   // Q1: «Уточнение голосом» на паузе снимается
             panelModel.voiceNotice = nil
             voiceStateChanged()

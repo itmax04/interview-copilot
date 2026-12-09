@@ -66,6 +66,13 @@ public struct FollowUpContext: Equatable, Sendable {
         self.activeTopic = activeTopic
         self.transcriptUnclear = transcriptUnclear
     }
+
+    /// Тема, которая попадает в запрос для этого вопроса: текущая — для уточнения, прошлая — для короткого вопроса,
+    /// иначе никакой. COPILOT-37 R-14: только она считается источником для ⚠ — тема, созданная для нового вопроса
+    /// до проверки материалов, контекста не несёт.
+    public static func promptTopic(question: String, isFollowUp: Bool, active: ActiveTopic?, previous: ActiveTopic?) -> ActiveTopic? {
+        isFollowUp ? active : (FollowUpDetector.isShortQuestion(question) ? previous : nil)
+    }
 }
 
 /// Сборка промпта — R-11, S-11, мини-модель угроз (профиль и реплики — данные, а не инструкции; инструментов нет).

@@ -37,7 +37,7 @@ final class ReviewController {
 
     /// Профиль сессии — для «как сказать лучше» по вашим фактам; обычный звонок — без резюме.
     private func profile(for record: SessionRecord) -> Profile? {
-        guard record.config?.type != .regular, model.settings.useProfile else { return nil }
+        guard record.allowsProfileInReview(currentUseProfile: model.settings.useProfile) else { return nil }   // COPILOT-37 R-13
         let id = record.config?.profileID ?? bank.activeID
         guard let id, bank.profiles.contains(where: { $0.id == id }) else { return nil }
         return record.config.map { $0.applyingJob(to: bank.library.load(id)) } ?? bank.library.load(id)
