@@ -450,6 +450,8 @@ public final class QuestionGate {
             // COPILOT-33 R-10: numbers only — how often the partial check could be reused (AC-08 evidence).
             Log.metrics.notice("precheck turn=\(turn.id) reused=\(reusable != nil ? 1 : 0) partial_words=\(p.words.count) final_words=\(Self.normalizedWords(newText).count)")
         }
+        // Review P-06: a partial check the final cannot reuse is cancelled, not left to spend a Groq call.
+        if reusable == nil { precheckState?.task.cancel() }
         precheckState = nil
         let outcome: QuestionCheckOutcome
         if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }

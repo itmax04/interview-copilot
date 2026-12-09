@@ -75,6 +75,10 @@ public struct LatencyReport: Equatable, Sendable {
     public var paths: [String: Int] = [:]
     public var models: [String: Int] = [:]
     public var rateLimits = 0
+    /// COPILOT-33 R-10 (AC-08): checks started on the streaming partial, finals that met one, and finals that reused it.
+    public var precheckStarts = 0
+    public var prechecks = 0
+    public var precheckReused = 0
 
     /// `key=value` pairs after `event ` in a log line; nil if the event is not in the line.
     static func fields(_ line: Substring, event: String) -> [String: String]? {
@@ -115,6 +119,12 @@ public struct LatencyReport: Equatable, Sendable {
                 continue
             }
             if isRateLimit(line) { r.rateLimits += 1 }
+            if fields(line, event: "precheck_start") != nil { r.precheckStarts += 1; continue }
+            if let f = fields(line, event: "precheck") {
+                r.prechecks += 1
+                if f["reused"] == "1" { r.precheckReused += 1 }
+                continue
+            }
             if let f = fields(line, event: "turn_end"), let s = f["speech_end_ms"].flatMap(Int.init), let e = f["fired_ms"].flatMap(Int.init) {
                 legacy["pause_ms", default: []].append(e - s)
             } else if let f = fields(line, event: "redecode"), let v = f["decode_ms"].flatMap(Int.init) {
@@ -153,6 +163,10 @@ public struct LatencyReport: Equatable, Sendable {
         if !models.isEmpty {
             let label = source == .legacy ? "providers" : "models"
             lines.append("\(label): " + models.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
+        }
+        if precheckStarts > 0 || prechecks > 0 {
+            let rate = prechecks > 0 ? Int((Double(precheckReused) * 100 / Double(prechecks)).rounded()) : 0
+            lines.append("precheck: starts=\(precheckStarts) finals=\(prechecks) reused=\(precheckReused) (\(rate)%)")
         }
         return lines.joined(separator: "\n")
     }
