@@ -182,7 +182,7 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 
 ## Next
 - P-06 done at `d38b62b` (branch `feat/copilot-35-hint-facts`, working tree clean, not pushed). AC-04 met for 9 of 11 live scenarios;
-  open: tech interview uk (ISO) and ru (RFC) — see «P-06 follow-up». Owner choice pending: accept / third wording attempt / R-04 limited to ISO/RFC IDs.
+  open: tech interview uk (ISO) and ru (RFC) — see «P-06 follow-up». **Owner decision (2026-12-09): accept as is** — the two tech-interview scenarios (famous standard IDs) stay open; no further wording attempt, R-04 not implemented. List them as unverified AC-04 items in P-07.
 - Next action: P-07 — full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`),
-  independent review (relay-review, standard), AC table in this file. Then H-02 (owner calls; R-04 decision).
+  independent review (relay-review, standard), AC table in this file. Then H-02 (owner calls; R-04 decision closed: accepted as is).
 - Not run yet in this task: secret-scan / l10n / build-app after P-05/P-06; AC-04 «D1 exam scenario still passes» only via flaky full smoke 49/57.
