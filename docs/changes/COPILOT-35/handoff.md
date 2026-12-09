@@ -127,9 +127,22 @@ COPILOT-24 D1 (material is a guide) kept.
 | AC-03 session terms | PASS (unit) | `MaterialTermsTests` (19, legal and tech note + job description, owner terms win, typed field kept, empty → empty, flag off → old); wizard UI not launched — H-02. |
 | AC-04 live citation scenarios | **Accepted residual** (owner, 2026-12-09) | 11 scenarios, live ×3: 9 of 11 PASS (26/33 runs), both «number in a material» kept. Still failing, accepted as is: `цитаты: техн. интервью uk, без материала` (ISO/IEC 27001, 0/3) and `… ru, без номера в материале` (RFC 7807, 1/3). R-04 (strip) NOT implemented by owner decision. D1 / existing scenarios: only one full smoke run 49/57, failures = known flaky style/limits ones, no regression on 3-run comparison (P-06 follow-up); not re-run in P-07 (owner's key, flaky). |
 | AC-05 evals and checks | PASS | Baseline lines equal; `materials-law`, `materials-tech` at recorded numbers; full checks PASS on `b4651b8` (above). |
-| AC-06 owner calls on the Desktop build | NOT RUN | H-02: owner's calls, log `session_terms auto>0`, `hint_citation unsupported=0`. |
+| AC-06 owner calls on the Desktop build | PARTIAL (1 of 2 sessions, 1 unsupported — see «H-02 interim») | H-02: owner's calls, log `session_terms auto>0`, `hint_citation unsupported=0`. |
 
 Unverified: AC-06 (owner calls), wizard «из материалов» label in the running app, live AC-04 runs after the review fixes (fixes do not touch hint prompts with the flag on), UI lag of term extraction on large materials.
+
+## H-02 interim (2026-12-09, owner call on the Desktop build, unified log)
+- One live session found in `/usr/bin/log show --last 12h` (subsystem `com.itmax04.interviewcopilot:metrics`), started 14:36; session type not
+  recorded by the log (the session file was not opened: personal data).
+  | Time | Line |
+  |---|---|
+  | 14:36:50 | `session_terms auto=20` |
+  | 14:37:22 | `hint_citation turn=1 cited=1 unsupported=1` |
+  | 14:37:38 | `hint_citation turn=2 cited=1 unsupported=0` |
+  | 14:37:48 – 14:38:11 | turns 3–5: `cited=0 unsupported=0` |
+- AC-03 confirmed in the running app (`auto=20`, the cap). AC-06 **not met yet**: turn 1 has `unsupported=1` (the number itself is not in the
+  log), and only one of the two required sessions (interview + legal) is in the log. Needs a second session and a look at what turn 1 cited.
+- Tip: in zsh call `/usr/bin/log` (the shell builtin `log` shadows it).
 
 ## P-02 result
 - **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
