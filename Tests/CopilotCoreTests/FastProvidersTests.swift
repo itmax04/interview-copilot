@@ -27,14 +27,16 @@ struct FastProvidersTests {
     }
 
     @Test func silentModelIsOvertakenWithoutWaitingForTimeout() async {
+        // COPILOT-37 R-19: timeout 60 s vs hedge 0.2 s — the order of events, not the wall clock, shows Groq won before it.
         let chain = ProviderChain(steps: [step(.gemini, .hang), step(.groq, .reply(["При", "вет"]))],
-                                  firstTokenTimeout: 4, hedgeAfter: 0.2)
+                                  firstTokenTimeout: 60, hedgeAfter: 0.2)
         let (events, seconds) = await run(chain)
         #expect(text(events) == "Привет")
         #expect(events.contains(.attempt(.groq, model: "groq-model")))
         #expect(events.contains(.finished(.groq, model: "groq-model")))
         #expect(!events.contains { if case .exhausted = $0 { true } else { false } })
-        #expect(seconds < 2) // не ждём 4 с таймаута Gemini
+        #expect(!events.contains(.providerFailed(.gemini, .firstTokenTimeout)))
+        #expect(seconds < 30) // не ждём 60 с таймаута Gemini; запас под любую нагрузку
     }
 
     @Test func fastFirstModelAnswersAlone() async {
@@ -45,7 +47,8 @@ struct FastProvidersTests {
     }
 
     @Test func firstTextWinsAndLoserTextIsHidden() async {
-        let chain = ProviderChain(steps: [step(.gemini, .reply(["медленно"], delay: 0.6)), step(.groq, .reply(["быстро"]))],
+        // COPILOT-37 R-19: проигравший отвечает через 10 с (было 0,6 с — под нагрузкой успевал раньше параллельного запроса).
+        let chain = ProviderChain(steps: [step(.gemini, .reply(["медленно"], delay: 10)), step(.groq, .reply(["быстро"]))],
                                   hedgeAfter: 0.1)
         let (events, _) = await run(chain)
         #expect(text(events) == "быстро")
@@ -54,12 +57,12 @@ struct FastProvidersTests {
 
     @Test func errorStartsNextImmediately() async {
         let chain = ProviderChain(steps: [step(.groq, .fail(.http(status: 503, message: "busy"))), step(.cerebras, .reply(["ok"]))],
-                                  hedgeAfter: 5)
+                                  hedgeAfter: 60)
         let (events, seconds) = await run(chain)
         #expect(text(events) == "ok")
         #expect(events.contains(.providerFailed(.groq, .http(status: 503, message: "busy"))))
-        // Следующий стартует сразу, а не через hedgeAfter = 5 с; запас — под нагрузкой параллельных тестов (было < 1, падало на 1,1).
-        #expect(seconds < 3)
+        // Следующий стартует сразу, а не через hedgeAfter = 60 с; граница вдвое ниже — запас под любую нагрузку (COPILOT-37 R-19).
+        #expect(seconds < 30)
     }
 
     @Test func brokenWinnerRestartsWithNextProvider() async {

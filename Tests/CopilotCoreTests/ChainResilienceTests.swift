@@ -69,7 +69,7 @@ struct ChainResilienceTests {
         let started = Date()
         let events = await run(ProviderChain(steps: [step(groq)], health: ProviderHealth()))
         #expect(exhausted(events) && groq.log.calls == 1)
-        #expect(Date().timeIntervalSince(started) < 2)
+        #expect(Date().timeIntervalSince(started) < 60)   // ждать пришлось бы 2 ч; узкая граница падала под нагрузкой (R-19)
     }
 
     @Test(arguments: [nil, 0.1] as [Double?])
@@ -116,10 +116,11 @@ struct ChainResilienceTests {
     }
 
     @Test func stepFloorKeepsAMarginallySlowModelInTheFirstPass() async {
-        // Первый токен за 0,5 с при общем таймауте 0,2 с: у шага своя нижняя граница 1 с — ответ в первом круге, без «остывания».
+        // Первый токен за 0,5 с при общем таймауте 0,2 с: у шага своя нижняя граница — ответ в первом круге, без «остывания».
+        // COPILOT-37 R-19: граница 5 с (было 1 с) — под нагрузкой 0,5 с задержки растягивались за 1 с.
         let gemini = ScriptedProvider(id: .gemini) { _ in .reply(["успела"], delay: 0.5) }
         var geminiStep = step(gemini)
-        geminiStep.minFirstTokenTimeout = 1
+        geminiStep.minFirstTokenTimeout = 5
         let health = ProviderHealth()
         let events = await run(ProviderChain(steps: [geminiStep], firstTokenTimeout: 0.2, health: health))
         #expect(text(events) == "успела" && gemini.log.calls == 1)

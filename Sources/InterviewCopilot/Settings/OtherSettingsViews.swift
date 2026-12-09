@@ -28,6 +28,11 @@ struct GeneralSettingsView: View {
                 Text("Разбор после звонка и ответы «Спросить ИИ» — тоже на этом языке. Подсказки на звонке — на языке собеседника.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            Section {
+                // COPILOT-37 R-20: версия, номер сборки и коммит — чтобы сопоставлять журналы и сессии с ревизией.
+                LabeledContent("Версия", value: AppBuildInfo.current.display)
+                    .textSelection(.enabled)
+            }
         }
         .formStyle(.grouped)
     }

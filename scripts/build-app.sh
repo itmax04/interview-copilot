@@ -46,6 +46,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+# COPILOT-37 R-20: различимая сборка — CFBundleVersion «<базовый>.<число коммитов>» и короткий SHA (+ -dirty).
+PB=/usr/libexec/PlistBuddy
+BASE_BUILD="$($PB -c 'Print :CFBundleVersion' "$ROOT/Resources/Info.plist")"
+COMMITS="$(git -C "$ROOT" rev-list --count HEAD)"
+COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null || COMMIT="$COMMIT-dirty"
+$PB -c "Set :CFBundleVersion ${BASE_BUILD%%.*}.$COMMITS" "$APP/Contents/Info.plist"
+$PB -c "Add :ICGitCommit string $COMMIT" "$APP/Contents/Info.plist"
+echo "==> сборка ${BASE_BUILD%%.*}.$COMMITS ($COMMIT)"
 
 # Ресурсы приложения (pricing.json и т.п.) и пример профиля для первого запуска (R-21).
 # Скрытые файлы (.DS_Store и т.п.) в пакет не попадают (COPILOT-37 R-21).

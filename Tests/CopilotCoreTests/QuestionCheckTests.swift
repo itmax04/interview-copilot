@@ -170,14 +170,16 @@ import Testing
     }
 
     @Test func timeoutFailsOpenWithinBudget() async {
+        // COPILOT-37 R-19: the transport marks its own end; the check must return before it (event, not wall clock).
+        let finished = Flag()
         let t = MockTransport { _ in
-            Thread.sleep(forTimeInterval: 2.0)
+            Thread.sleep(forTimeInterval: 3.0)
+            finished.set()
             return (200, Data(Self.completion(#"{"verdict":"question","clean":"x"}"#).utf8))
         }
-        let start = Date()
         let outcome = await checker(t, budget: 0.15).check(input)
         #expect(outcome.result == .failOpen(.timeout))
-        #expect(Date().timeIntervalSince(start) < 1.5)   // does not wait for the hung transport (2 s)
+        #expect(!finished.value)   // does not wait for the hung transport
     }
 
     @Test func rateLimitSkipsTheCheckForTheRetryWindow() async {
@@ -604,4 +606,12 @@ final class ManualSleeper: @unchecked Sendable {
         let custom = Data(#"{"groqCheck":"qwen/qwen3.6-27b"}"#.utf8)
         #expect(try JSONDecoder().decode(ModelIDs.self, from: custom).groqCheck == "qwen/qwen3.6-27b")
     }
+}
+
+/// COPILOT-37 R-19: a thread-safe one-shot marker for event-based timing checks.
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var raised = false
+    func set() { lock.withLock { raised = true } }
+    var value: Bool { lock.withLock { raised } }
 }

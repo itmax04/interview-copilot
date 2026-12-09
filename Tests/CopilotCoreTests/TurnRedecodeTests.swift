@@ -100,15 +100,15 @@ struct TurnRedecodeTests {
     @Test("A pass over the budget gives nil, the failure never blocks")
     func overBudget() async {
         let fake = FakeRecognizer()
-        fake.delay = 1.5
+        fake.delay = 3
         var config = QuestionRedecoder.Config()
         config.budget = 0.1
         let redecoder = QuestionRedecoder(recognizer: fake, config: config)
         let audio = QuestionAudio(samples: [Float](repeating: 0.1, count: 16_000), source: .joined, utterances: [1])
-        let started = Date()
         let result = await redecoder.run(audio, language: nil, turn: 1, provisionalWords: 3)
         #expect(result == nil)
-        #expect(Date().timeIntervalSince(started) < 1.0)
+        // COPILOT-37 R-19: the fake records a call only after its delay — returning before it is the event checked.
+        #expect(fake.transcribeCalls.isEmpty)
     }
 
     @Test("COPILOT-23 R-08: a per-call budget overrides the config budget")

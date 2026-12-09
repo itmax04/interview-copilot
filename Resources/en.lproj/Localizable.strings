@@ -1180,3 +1180,4 @@
 "файлы сессий" = "session files";
 "Не всё удалено. На диске остались: %@." = "Not everything was deleted. Still on disk: %@.";
 "Не удалось удалить аудио: %@" = "Could not delete the audio: %@";
+"Версия" = "Version";

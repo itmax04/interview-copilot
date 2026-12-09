@@ -161,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.app.notice("\(AppBuildInfo.current.logLine, privacy: .public)")   // COPILOT-37 R-20
         purgeQuestionAudio()
         // COPILOT-37 R-11: срок хранения истории — при запуске, а не только при старте следующей сессии.
         sessions.retentionDays = model.settings.historyRetentionDays
