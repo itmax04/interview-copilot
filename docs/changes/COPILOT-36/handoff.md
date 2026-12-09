@@ -318,3 +318,5 @@ Source: session `2026-12-09T18-34-05` + unified log from 18:31 (numbers only; sp
 - **Verdict AC-07: PARTIAL PASS** — mechanics (`hint_level`, marker stripped, no leak, citations, latency) PASS on one short call;
   ⚠ correctness, instruction-following judgement, «Только по материалам» and «Опережающие ответы» (speculative=0 on all) not covered.
 - **Unverified:** the above plus H1 speculative path live, review lows L1–L6, +300 ms vs «По умолчанию».
+
+PR: https://github.com/itmax04/interview-copilot/pull/16 (opened 2026-12-09, not merged).
