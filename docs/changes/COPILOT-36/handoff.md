@@ -123,8 +123,17 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 - `scripts/run-evals.sh materials materials-law materials-tech exam-followup`: EXIT=0, every line equal to the baseline (it 23/24 · 2/8; law 25/25, 0/8 at 0.52, number_kept 18/18; tech 22/23, 0/8, 12/13; exam-followup 58/58). Budgets affect only the prompt, not retrieval, so number_kept at the hint gate is unchanged (eval `--level` is P-06).
 - `scripts/secret-scan.sh` PASS (0 findings). l10n, build-app: NOT RUN (no new strings; due in P-05/P-07). Live temperature effect: NOT RUN (P-06).
 
+## P-05 (commit see `git log`, 2026-12-09)
+- `AdherenceLevel.effective` = `session ?? settings`. `AppSettings.adherenceLevel` decoded (old JSON → `.standard`); `SessionConfig.adherence` added to `CodingKeys` and decoded (absent / invalid → nil).
+- `Settings/AdherenceLevelUI.swift`: `title` / `caption` (R-08 captions, `L("…")`). Settings → «Модели и ответы»: section «Насколько строго следовать инструкциям и материалам» (segmented picker + one caption line) after the style section. Wizard step 2: row «Строгость» (menu picker, first option «Как в настройках (<level>)» = nil, caption of the effective level) under the style row; hidden for mock sessions (no hints). `AnswerController` already used `effective` → the hint path now follows the level. English strings added (10 pairs).
+- Executor decisions: wizard uses a menu picker, not segmented (five options, the long first one does not fit); row title «Строгость» (short, EN «Strictness»); no row for AI mock-interview sessions.
+
+## Checks (P-05)
+- `swift build` PASS. `swift test --no-parallel`: 1095 tests PASS (all green: effective, both Codable, `.standard` golden). `scripts/check-localization.sh` PASS (1035 keys, 0 missing). `scripts/secret-scan.sh` PASS (0 findings).
+- UI snapshots (`--ui-snapshots`, 165/165 PNG) inspected: `settings-models` (light, Settings section) and `dark-wizard-2` (dark, wizard row) look right. Wizard row in light, English variants, VoiceOver pass: NOT RUN. evals, build-app: NOT RUN (P-06 / P-07).
+
 ## Next
-- **P-05** (standard, new session): Settings picker + wizard override + `AdherenceLevel.effective` real + Codable of `AppSettings.adherenceLevel` / `SessionConfig.adherence` + l10n; turns green the last 3 tests.
+- **P-06** (standard, new session): evals `--level` + live scenarios.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +

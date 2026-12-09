@@ -59,6 +59,16 @@ struct ModelsSettingsView: View {
                     }
                 }
             }
+            // COPILOT-36 R-08: насколько строго подсказка следует инструкциям и материалам (общий уровень).
+            Section("Насколько строго следовать инструкциям и материалам") {
+                Picker("Насколько строго следовать инструкциям и материалам", selection: $model.settings.adherenceLevel) {
+                    ForEach(AdherenceLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text(model.settings.adherenceLevel.caption)
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("ID моделей") {
                 TextField("Gemini", text: $model.settings.modelIDs.gemini)
                 TextField("Gemini (запасная)", text: $model.settings.modelIDs.geminiBackup)

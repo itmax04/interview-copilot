@@ -589,6 +589,19 @@ struct SessionWizardView: View {
                     }
                 }
             }
+            if state.config.type != .mock {
+                row("checkmark.shield", "Строгость") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("Насколько строго следовать инструкциям и материалам", selection: $state.config.adherence) {
+                            Text(L("Как в настройках (%@)", state.model.settings.adherenceLevel.title)).tag(AdherenceLevel?.none)
+                            ForEach(AdherenceLevel.allCases, id: \.self) { Text($0.title).tag(AdherenceLevel?.some($0)) }
+                        }
+                        .labelsHidden()
+                        Text(AdherenceLevel.effective(session: state.config.adherence, settings: state.model.settings.adherenceLevel).caption)
+                            .font(.system(size: 11)).foregroundStyle(IC.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             row("list.bullet.rectangle", "Указания на сессию") {
                 if state.showInstructions || !state.config.instructions.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {

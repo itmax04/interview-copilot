@@ -171,7 +171,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// COPILOT-34 R-07: separate complete questions are not glued into one turn, auto-answer limited to once per chain.
     /// On by default (the old gluing is the defect); off restores the COPILOT-22 behaviour exactly.
     public var separateQuestions = true
-    /// COPILOT-36 R-01: Settings default adherence level («По умолчанию» = today). P-01 stub: not decoded yet (red test).
+    /// COPILOT-36 R-01: Settings default adherence level («По умолчанию» = today).
     public var adherenceLevel = AdherenceLevel.standard
     /// COPILOT-35 R-05/R-08: session terms from the materials / job description when the wizard field is empty (default on; off = only typed terms).
     public var autoSessionTerms = true
@@ -402,6 +402,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         activeProfileID = v(.activeProfileID, d.activeProfileID)
         lastSessionConfig = v(.lastSessionConfig, d.lastSessionConfig)
         answerStyle = v(.answerStyle, d.answerStyle)
+        adherenceLevel = v(.adherenceLevel, d.adherenceLevel)
         bankThreshold = v(.bankThreshold, d.bankThreshold)
         embeddingModel = v(.embeddingModel, d.embeddingModel)
         piiFilterEnabled = v(.piiFilterEnabled, d.piiFilterEnabled)

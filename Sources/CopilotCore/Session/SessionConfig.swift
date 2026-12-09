@@ -51,7 +51,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var plannedMinutes = 0
     /// Настройки ответа только на эту сессию (R-12, «Сохранить»); nil — по умолчанию из настроек («По умолчанию»).
     public var style: AnswerStyle?
-    /// COPILOT-36 R-01: adherence level only for this session; nil = from Settings. P-01 stub: not persisted yet (red test).
+    /// COPILOT-36 R-01: adherence level only for this session; nil = from Settings.
     public var adherence: AdherenceLevel?
 
     public init() {}
@@ -99,13 +99,14 @@ public struct SessionConfig: Codable, Equatable, Sendable {
         reviewAfterEnd = v(.reviewAfterEnd, d.reviewAfterEnd)
         plannedMinutes = v(.plannedMinutes, d.plannedMinutes)
         style = v(.style, d.style)
+        adherence = try? c.decodeIfPresent(AdherenceLevel.self, forKey: .adherence)
     }
 
     enum CodingKeys: String, CodingKey {
         case type, profileID, subject, terms, termsAuto, company, jobDescription, language, firstProvider, instructions
         /// Raw key `autoAnswerV2` (COPILOT-27 R-07); legacy `autoGenerate` and `autoAnswer` keys are ignored so Auto Answer On is default.
         case autoGenerate = "autoAnswerV2"
-        case saveTranscript, reviewAfterEnd, plannedMinutes, style
+        case saveTranscript, reviewAfterEnd, plannedMinutes, style, adherence
     }
 
     /// Профиль в промпте сессии: вакансия и компания из мастера — вместо вакансии профиля.

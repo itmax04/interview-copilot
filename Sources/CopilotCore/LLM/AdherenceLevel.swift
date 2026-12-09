@@ -3,8 +3,6 @@ import Foundation
 /// COPILOT-36 R-01: how strictly the hint follows the owner's instructions, materials, bank cards and (top level) the
 /// resume. `.standard` («По умолчанию») is today's behaviour byte for byte (R-02).
 ///
-/// P-01 compile-only stub: the level model exists so the red tests compile; prompts, mechanics, persistence and the
-/// no-material marker ignore it until P-02…P-05.
 public enum AdherenceLevel: String, Codable, CaseIterable, Sendable {
     case free, standard, strict, materialsOnly
 
@@ -19,7 +17,7 @@ public enum AdherenceLevel: String, Codable, CaseIterable, Sendable {
 
     /// Effective level: the session override, else the Settings default (R-01).
     public static func effective(session: AdherenceLevel?, settings: AdherenceLevel) -> AdherenceLevel {
-        settings // P-01 stub: the session override is ignored (red test).
+        session ?? settings
     }
 }
 
