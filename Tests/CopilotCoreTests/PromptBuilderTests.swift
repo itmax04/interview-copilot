@@ -142,7 +142,7 @@ struct ExamAnswerPromptTests {
         // Обычный ход без гигантского резюме укладывается в ~1 800 токенов (~4,5 симв./токен в английских правилах).
         let typical = PromptBuilder.hintRequest(question: "Що таке позовна давність?", transcript: ["Добрий день", "Білет 4"],
                                                 cards: [], baseCard: nil, profile: PromptScenarios.sampleProfile, redactPII: true)
-        #expect(typical.system.count + typical.messages[0].text.count < 9_200)  // COPILOT-35: +~520 chars of citationRule (was 8_600)
+        #expect(typical.system.count + typical.messages[0].text.count < 9_500)  // COPILOT-35: +~520 chars of citationRule, P-06 +~440 (was 8_600)
     }
 
     @Test func quickRefinementByTypeAC04() {

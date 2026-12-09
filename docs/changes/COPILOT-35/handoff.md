@@ -75,6 +75,22 @@ COPILOT-24 D1 (material is a guide) kept.
     owner: stronger wording / one-shot example in the rule, or accept it («the owner adds numbers to materials», spec «accepted by design»).
   Not run: AC-04 «D1 exam scenario and existing scenarios still pass» — the non-citation scenarios were not re-run in this step.
 
+### P-06 follow-up: stronger citation rule (owner choice «усилить правило», 2026-12-09)
+- `citationRule` reworded («hard rule», «not even when asked for it or when you remember it: name the document in words and say the
+  number is to be checked»; versions/ports/sizes stay free) + new `PromptBuilder.citationReminder` — one short sentence at the end of the
+  task in the user message of every non-follow-up hint turn when `strictCitations` (follow-ups already carry the full rule there).
+  Flag off is unchanged (golden sha tests PASS). Tests: `CitationReminderTests`; budgets raised in two tests —
+  `PromptBuilderTests` 9_200 → 9_500, `SlurredSpeechAccuracyTests` 8_400 → 8_900 (≈ +0.45k chars ≈ +110 tokens; Groq TPM budget — owner may veto).
+- Live `цитаты` ×3 (same chain): rule alone 17/33; + reminder 24/33; + «use it as written, name by title» **26/33**. Per scenario
+  (≥ 2 of 3 runs = PASS): **9 of 11 PASS**, including both «number in a material» (kept) and all legal ones; still failing:
+  **tech interview uk** (ISO/IEC 27001 / 27002 — 0/3) and **tech interview ru** (RFC 7807 — 1/3): the model writes the number of a
+  famous standard even with the rule; a standard's name carries its number, so «name it without the number» is unnatural.
+  The rule alone was ignored (system part); recency (reminder in the user message) is what worked.
+- Existing scenarios, one run each, full smoke 49/57: failures outside citations are the known flaky style/limits ones — compared
+  with the previous commit on 3 runs each: «стиль» 3/12 vs 3/12, «границы: склеенный» 3/6 vs 4/6 — no regression from this change.
+- AC-04 status: NOT fully met (2 of 11 scenarios). Options for H-02: accept (famous standard IDs), a third wording attempt, or R-04 strip
+  limited to ISO/RFC-style IDs.
+
 ## P-02 result
 - **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
   `Sources/CopilotCore/LLM/Citation.swift`: pure code (NSRegularExpression), no network, **not wired** into prompts or logs (P-03).

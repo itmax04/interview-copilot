@@ -14,7 +14,7 @@ struct CitationScenarioTests {
         #expect(Set(all.map(\.language)) == ["uk", "ru", "en"])
         for s in all {
             let r = PromptScenarios.request(s)
-            #expect(r.system.contains("Citations:"), "\(s.name)")
+            #expect(r.system.contains(PromptBuilder.citationRule), "\(s.name)")
         }
     }
 
@@ -28,5 +28,22 @@ struct CitationScenarioTests {
         let free = PromptScenarios.citationCheck(sources: ["q"])
         #expect(free("**Це регулює закон про захист персональних даних, без номера.**") == nil)
         #expect(free("**Це RFC 6749.**") != nil)
+    }
+}
+
+@Suite("COPILOT-35 P-06 — citation reminder in the user message")
+struct CitationReminderTests {
+    private let profile = Profile(name: "p", resume: "r", job: "j", stories: "s")
+
+    @Test("a plain hint turn ends its task with the short reminder; flag off and follow-ups do not get it twice")
+    func reminder() {
+        let plain = PromptBuilder.hintRequest(question: "q q q", transcript: [], cards: [], baseCard: nil, profile: profile, redactPII: false)
+        #expect(plain.messages[0].text.contains(PromptBuilder.citationReminder))
+        let off = PromptBuilder.hintRequest(question: "q q q", transcript: [], cards: [], baseCard: nil, profile: profile, redactPII: false, strictCitations: false)
+        #expect(!off.messages[0].text.contains(PromptBuilder.citationReminder))
+        let fu = PromptBuilder.hintRequest(question: "а статья?", transcript: [], cards: [], baseCard: nil, profile: profile, redactPII: false,
+                                           followUp: FollowUpContext(isFollowUp: true))
+        #expect(!fu.messages[0].text.contains(PromptBuilder.citationReminder))
+        #expect(Citation.references(in: PromptBuilder.citationReminder).isEmpty)
     }
 }

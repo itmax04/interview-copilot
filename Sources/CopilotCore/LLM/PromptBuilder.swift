@@ -274,12 +274,16 @@ public enum PromptBuilder {
 
     /// COPILOT-35 R-01: one narrow rule for every hint prompt. Numbers of documents and of their provisions only from the
     /// given data; versions, status codes, ports and sizes are not citations and stay free (D1, COPILOT-24).
+    /// Short repeat at the end of the user message (the system rule alone was ignored by the live models, P-06).
+    static let citationReminder = "Citations: a number of a document or provision (article, RFC, ISO/IEC, CVE…) may be written only if it stands in the data above — then use it as written; otherwise name the document or standard by its title or topic, without the number, and say the number is to be checked."
+
     public static let citationRule = """
-        Citations: write the number of a document or of its provision (an article, part, clause, section or paragraph of a law, \
-        code, regulation, standard or specification; the number or date of a law; an ISO/IEC, ДСТУ, ГОСТ, RFC, PEP, CVE or \
-        similar ID) only if that exact number appears in <materials>, <cards>, <active_topic>, the resume or job description, \
-        the question, <transcript> or the owner's instructions. Otherwise name the document or the rule without a number. \
-        Versions, status codes, ports and sizes are not citations: no restriction on them.
+        Citations (hard rule): never write a number of a document or of its provision (an article, part, clause, section or \
+        paragraph of a law, code, regulation, standard or specification; the number or date of a law; an ISO/IEC, ДСТУ, ГОСТ, \
+        RFC, PEP, CVE or similar ID) unless that exact number appears in <materials>, <cards>, <active_topic>, the resume or \
+        job description, the question, <transcript> or the owner's instructions. Not even when asked for it or when you remember \
+        it: name the document or the rule in words and say the number is to be checked. Versions, status codes, ports and sizes \
+        are free.
         """
 
     public static func system(profile: Profile?, redactPII: Bool, generalInstructions: String = "",
@@ -578,6 +582,7 @@ public enum PromptBuilder {
                 + "it continues <active_topic> and the last exchange in <interview_history> — answer that next item of the same topic; "
                 + "otherwise answer it as a new question."
         }
+        if strictCitations, !followUp.isFollowUp { task += " " + citationReminder }
         if let answerLanguage {
             let langName = InterviewerPrompt.languageName(answerLanguage)
             task += " Answer in \(langName): stay strictly in \(langName) only (do not mix Ukrainian and Russian); "
