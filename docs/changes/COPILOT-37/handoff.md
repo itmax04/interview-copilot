@@ -97,11 +97,29 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
   one on next launch; F3 low `QuestionAudioStore.delete(sessionStart:)` also matches start−1 s; F4 (uncertain) `useProfile`
   written before `sessions.start` may mark the previous record `profileDisabled`; F5 (design) «Слушать микрофон» choice sticks
   in `quickAudioMode`; F6 cosmetic `ScreenshotRunner.isRunning`; F7 `fixture.log` exclusion scope.
-- Pass 2 (Opus high, fresh, risky hunks + F1…F7): started; verdict NOT YET RECEIVED. Then: fix, rerun checks, re-review only the
-  fix diff.
+- Pass 2 (Opus high, fresh, risky hunks + F1…F7, 20 calls): **request changes**. Verdicts:
+  - **N1 P1** secret-scan fails on HEAD (`gsk_` pattern vs synthetic test literal) — FIXED in `6499254` (`KEY_ALLOW`); full-history
+    re-run NOT confirmed yet.
+  - **F1 P2 real** `SessionController.delete(_:)` (lines ~24-31): delete audio first, then the record; fallback
+    `startedAt = store.load(id)?.startedAt ?? SessionStore.startDate(fromFileName: id)` (make that public; id uses the same
+    `yyyy-MM-dd'T'HH-mm-ss` local format as the audio name). TO FIX + test.
+  - **N2 P2 real** deleting the current session / «Удалить всё» mid-call: `ListeningController.saveQuestionAudio` /
+    `saveDiscardedAudio` (~126-131) keep writing under the same prefix, undoing the deletion. Fix: a flag in
+    ListeningController (set when the current session or everything is deleted) that stops audio saving for that session,
+    then delete. TO FIX + test.
+  - **F2 P2 real** (data split, no loss) `ProfileLibrary.migrateLegacy` (~235-247): build in a staging dir
+    (`root/.migrating-<uuid>`) and rename to the final id after all moves succeed, or on failure move back + `delete(info.id)`.
+    TO FIX + test (`legacyReadErrorKeepsSource` neighbours).
+  - **F5 P2 real (UX)** `App.quickStartSession` (~833-836): «Слушать микрофон» persists `audioSource = .microphone` and later quick
+    starts skip the alert. Fix: per-session source without persisting (or restore at End); at minimum say in the alert that the
+    panel source becomes «Микрофон» (needs ru+en strings). Owner-visible decision → record under Executor decisions.
+  - F3 P3 accept + document (start−1 s match; same-second ids share a prefix); F4 refuted; F6 refuted; F7 refuted.
+  - N3 P3: spec R-13 AC names non-existent `ReviewProfileDecisionTests` → use `HistoryCleanupTests.recordDecisionOutranksCurrentMenu`
+    and `turningProfileOffOnceSticks`. N4 P3 pre-existing: ⌃⌥S hotkey active outside a session — owner decision, not fixed.
+  - After fixes: rerun full `swift test` (clean clone), l10n, then re-review ONLY the fix diff (standard tier is enough).
 
 ## Next
-Remaining order: (1) collect pass 2 verdict, fix F1 (+F2/F4/F5 if confirmed), tests, full `swift test`; (2) R-23 (P-05);
+Remaining order: (1) fix F1, N2, F2, F5, N3 (see review above) with tests, full `swift test`, l10n, re-review of the fix diff; (2) R-23 (P-05);
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
