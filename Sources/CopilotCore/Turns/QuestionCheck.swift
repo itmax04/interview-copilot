@@ -473,7 +473,7 @@ public final class QuestionGate {
         guard let checker else {
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
             // No gate at all (no key): the hint model's «—» stays the only filter, so no `mustAnswer`.
-            deliver(turn, clean: nil, outcome: "fail_open")
+            deliver(turn, clean: nil, outcome: "fail_open", noCheck: true)
             return
         }
         // H-02 audit 2 F-2: tails glued to an already answered question belong to that chain only. A turn that does not
@@ -650,8 +650,9 @@ public final class QuestionGate {
     }
 
     /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
-    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false) {
+    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false, noCheck: Bool = false) {
         var t = turn
+        t.noCheck = noCheck
         t.cleanQuestion = clean
         t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
@@ -686,8 +687,8 @@ public struct PrecheckTrigger: Sendable {
 }
 
 public extension Turn {
-    /// COPILOT-38 R-03 (COPILOT-34 R-02 as written): only a `question` verdict (or an owner's request — no check) means the
-    /// question was complete. After `auto_after_wait` or fail-open the interviewer may still be finishing it: the
-    /// continuation glues and rebuilds the same hint.
-    var closesGlue: Bool { checkOutcome == nil || checkOutcome == "question" }
+    /// COPILOT-38 R-03 (COPILOT-34 R-02 as written): only a `question` verdict (or an owner's request, or no check at all —
+    /// review F-1) means the question was complete. After `auto_after_wait` or a failed check (fail-open) the interviewer
+    /// may still be finishing it: the continuation glues and rebuilds the same hint.
+    var closesGlue: Bool { noCheck || checkOutcome == nil || checkOutcome == "question" }
 }

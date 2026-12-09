@@ -99,6 +99,45 @@ import Testing
         #expect(next?.isContinuation == glued)
         #expect(next?.id == (glued ? first.id : first.id + 1))
     }
+
+    @Test("Review F-1: with no check (no Groq key) the answered turn closes the glue; a failed check keeps it open")
+    func noCheckClosesGlue() async {
+        var answered: [Turn] = []
+        let g = QuestionGate(checker: nil, context: { QuestionCheckContext(subject: "", terms: []) })
+        g.onAnswer = { answered.append($0) }
+        await g.submit(turn(1, leadIn))
+        #expect(answered.count == 1)
+        #expect(answered.first?.checkOutcome == "fail_open")
+        #expect(answered.first?.closesGlue == true)
+
+        let sink = Sink(), sleeper = ManualSleeper()
+        let failing = gate([.failOpen(.timeout)], sink, sleeper)
+        await failing.submit(turn(1, leadIn))
+        #expect(sink.answered.first?.checkOutcome == "fail_open")
+        #expect(sink.answered.first?.closesGlue == false)
+    }
+
+    @Test("Review F-3: two substantive incomplete tails of one answered chain are answered once each")
+    func twoSubstantiveTailsOneAnswerEach() async {
+        let sink = Sink(), sleeper = ManualSleeper()
+        let first = "Мені цікавить ваш досвід роботи."
+        let second = "І ще розкажіть, як ви будували резервне копіювання баз даних та відновлення після збоїв"
+        let g = gate([result(.incomplete), result(.incomplete), result(.incomplete)], sink, sleeper)
+        await g.submit(turn(1, first))
+        await fire(g, sleeper)
+        #expect(sink.answered.count == 1)
+        await g.submit(turn(1, tail, previous: first))
+        await fire(g, sleeper)
+        #expect(sink.answered.count == 2)
+        await fire(g, sleeper)   // nothing armed again for the same tail
+        #expect(sink.answered.count == 2)
+        await g.submit(turn(1, second, previous: first + " " + tail))
+        await fire(g, sleeper)
+        #expect(sink.answered.count == 3)
+        #expect(sink.answered.last?.isContinuation == true)
+        await fire(g, sleeper)
+        #expect(sink.answered.count == 3)
+    }
 }
 
 /// COPILOT-38 R-01, R-02, R-06, R-07: the rules are in the prompts (model behaviour itself is checked live).

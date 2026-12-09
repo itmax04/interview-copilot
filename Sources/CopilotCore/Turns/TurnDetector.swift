@@ -35,6 +35,9 @@ public struct Turn: Sendable, Equatable {
     /// COPILOT-34 F-1: the question gate decided to answer without a `question` verdict (`auto_after_wait`, or a failed
     /// check that failed open) — the hint model gets no «—» option. Set only by `QuestionGate`.
     public var mustAnswer = false
+    /// COPILOT-38 review F-1: no question check ran (no Groq key / no check model) — `checkOutcome` is `fail_open` for the
+    /// timing log, but the turn was answered as it is, so it closes the glue like an unchecked turn. Set only by `QuestionGate`.
+    public var noCheck = false
     /// COPILOT-34 F-1: the hint prompt has no «—» option — the owner asked (forced) or the gate decided to answer.
     public var answerRequired: Bool { forced || mustAnswer }
     /// Текст вопроса для ответа, заголовка, поиска по базе и памяти: чистый, если есть, иначе распознанный.
