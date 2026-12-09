@@ -44,20 +44,35 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
 - Evidence of the model behaviour before the fix: the call log itself (lead-in `question`, mid-sentence tail
   `incomplete` / `not_question`); the eval cases reproduce those inputs.
 
-## Next (handoff 2026-12-09, context limit)
-1. Review of `ac91744..07b05f7` (relay-review, standard: Sonnet medium, fresh, 5 calls): **approve with fixes**, no P0/P1.
-   To fix: **F-1 P2** `closesGlue` is false for every `fail_open`, so with no Groq key (`reason=no_key`) the glue never
-   closes and a new statement in the window rebuilds the old hint — treat no-key / no-check as closed (a separate signal
-   from the gate), keep only `auto_after_wait` and checker-failure `fail_open` open; test. **F-3 P3** add a test: two
-   ≥ 8-word incomplete tails in one answered chain give exactly one answer each. **F-4 P3** `Copilot38PromptBaseline`
-   undoes the current constants — pin literal copies of the added strings. Optional: **F-2 P3** `lastAnswered` never
-   expires (clear it with `pending_dropped` / reset); **F-5 P3** confirm live that real terms do not get «(?)».
-   Not reviewed: onboarding diff, eval cases, test bodies, AnswerController glue path.
-   Full checks result of the previous session is unknown: rerun
-   `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
-   after the fixes; re-review only the fix diff.
-2. Owner addition (via the parent session): the session of 2026-12-09 22:12 («Microphone», 4 min) shows «Review not
-   finished / Review interrupted» with Retry (`reviewAfterEnd: true`). Diagnose from the log (numbers only) and
-   `ReviewController` / `SessionController`; if it is a bug, add R-09 to `spec.md`, a red test, the fix.
-3. Owner confirmed items 1–2 (item 2 high priority); live confirmation needs the owner's Keychain approval (Checks).
-4. Push + PR to `main` when the checks pass (owner's standing permission for itmax04/*).
+## Review fixes and R-09 (session 2, 2026-12-09)
+- `61ec047` F-4: `Copilot38PromptBaseline` pins literal copies of `titleSourceRule`, `shortStatementNote` and the new
+  `phoneticReconstructionRule`; golden suites PASS.
+- `bc4468f` F-1: `Turn.noCheck` (set only by `QuestionGate` when `checker == nil`, i.e. no Groq key / no check model);
+  `closesGlue = noCheck || checkOutcome == nil || "question"`. F-3: `twoSubstantiveTailsOneAnswerEach`; F-1 test
+  `noCheckClosesGlue` (no checker closes, `.failOpen(.timeout)` keeps open). Targeted gate/glue/timing suites: PASS (133).
+- `c555626` R-09 (spec row added): item 3 cause, from the log and the session JSON (status fields only): End at 22:16:39
+  set the review to `running(done 0, total 0)` (no reviewable answers → summary step), the owner quit the app at
+  22:16:57 (AppKit `terminate:` → `replyToApplicationShouldTerminate:YES`), the in-flight summary request died, the
+  record kept `running`, and the next launch shows «Разбор прерван» (`reviewStatus(running: false)`). Nothing resumed it.
+  Fix: `SessionRecord.interruptedReviews` (status `running`, `canBeReviewed`, updated ≤ 24 h) resumed in
+  `applicationDidFinishLaunching` via `reviews.start` (log `review_resume reason=interrupted`). Test
+  `ReviewTests.interruptedReviewsAreResumedAtLaunch`: PASS.
+- Executor decisions: resume at launch instead of holding quit (`applicationShouldTerminate` → `.terminateLater`): no
+  blocked quit, and «Повторить» already continues from the saved step. 24 h window: no surprise LLM calls for old
+  sessions. F-2 (`lastAnswered` never expires) not done: clearing it on `pending_dropped` would break the R-05 case where
+  the repeat comes as a new turn id; left open. Unknown: why the summary did not finish within 18 s (no `llm` line).
+- Flaky test seen once (pre-existing, unrelated): `QuestionGatePrecheckTests.resetDropsThePrecheck` — recorded 1 call
+  instead of 2 when the cancelled precheck task never started; passed 3/3 on rerun.
+
+## Checks (session 2)
+- Full checks were started on `bc4468f` in the background while R-09 was edited — result not used; **NOT RUN on
+  `c555626`**. Run: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`.
+- Re-review of `d63f246..c555626` (relay-review standard, Sonnet medium, fresh) was started; result not recorded —
+  **rerun it** in the next session if no verdict is in this file.
+- Live smokes and the R-09 live check (quit during a review, relaunch, look for `review_resume`): NOT RUN (Keychain prompt, owner).
+
+## Next
+1. Full checks on HEAD (background); fix failures.
+2. Re-review `d63f246..HEAD` (standard, Sonnet medium, fresh subagent); fix findings; record the verdict here.
+3. Update this file and `.relay/handoff.md`, push `feat/copilot-38-question-continuation`, open a PR to `main` (owner's
+   standing permission; never merge, never force-push). PR body: R-01…R-09, checks, NOT RUN live items.
