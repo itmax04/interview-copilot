@@ -353,6 +353,12 @@ public final class QuestionGate {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
+    /// R-23: same length (≥ 4 words) and exactly one word replaced — a recognition fix, not a different phrase.
+    static func differByOneWord(_ a: [String], _ b: [String]) -> Bool {
+        guard a.count == b.count, a.count >= 4 else { return false }
+        return zip(a, b).filter { $0 != $1 }.count == 1
+    }
+
     /// The partial text of a closing phrase: ≥ 3 words, same text twice is one check, no-op when off or without a checker.
     public func precheck(partial: String) {
         guard checkOnPartial, let checker else { return }
@@ -398,6 +404,14 @@ public final class QuestionGate {
     public var autoAnswerMinWords = 4
     /// COPILOT-34 R-04: turn ids (chains) that already got an `auto_after_wait` answer.
     private var autoAnsweredChains: Set<Int> = []
+    /// COPILOT-37 R-23: ms of interviewer silence now (nil while the interviewer speaks). Set — the auto-answer waits for
+    /// `autoAnswerAfter` of silence counted from the end of speech (the end-of-phrase pause and the check already count);
+    /// nil — the old fixed wait from the verdict.
+    public var silenceMs: (() -> Double?)?
+    /// COPILOT-37 R-23: while the interviewer speaks at the auto-answer time, look again after this many seconds.
+    public static let speakingRecheck: TimeInterval = 0.5
+    /// COPILOT-37 R-23: the auto-answer never waits longer than this in total (the old wait was a fixed 4 s).
+    public static let maxAutoAnswerWait: TimeInterval = 12
 
     public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
                 sleep: (@Sendable (TimeInterval) async -> Void)? = nil) {
@@ -472,18 +486,40 @@ public final class QuestionGate {
         inFlight = newText
         inFlightChain = answeredContext == nil ? nil : turn.id
         onStatus(.checking)
-        let reusable = precheckState.flatMap { p in
-            checkOnPartial && answeredContext == nil && p.words == Self.normalizedWords(newText) && p.pending == input.pending ? p : nil
+        let finalWords = Self.normalizedWords(newText)
+        let usable = precheckState.flatMap { p in
+            checkOnPartial && answeredContext == nil && p.pending == input.pending ? p : nil
         }
-        if let p = precheckState {
-            // COPILOT-33 R-10: numbers only — how often the partial check could be reused (AC-08 evidence).
-            Log.metrics.notice("precheck turn=\(turn.id) reused=\(reusable != nil ? 1 : 0) partial_words=\(p.words.count) final_words=\(Self.normalizedWords(newText).count)")
-        }
+        let exact = usable.map { $0.words == finalWords } ?? false
+        // R-23: the cloud final often fixes one word of the streaming partial; that partial's `question` verdict still holds.
+        let near = !exact && usable.map { Self.differByOneWord($0.words, finalWords) } ?? false
+        let partialWords = precheckState?.words.count
         // Review P-06: a partial check the final cannot reuse is cancelled, not left to spend a Groq call.
-        if reusable == nil { precheckState?.task.cancel() }
+        if !exact && !near { precheckState?.task.cancel() }
         precheckState = nil
-        let outcome: QuestionCheckOutcome
-        if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }
+        var outcome: QuestionCheckOutcome
+        var reused = 0
+        if exact, let usable {
+            outcome = await usable.task.value
+            reused = 1
+        } else if near, let usable {
+            outcome = await usable.task.value
+            if case .verdict(var r) = outcome.result, r.verdict == .question {
+                // The heading is always the final's text (R-10): the partial's cleaned wording is not reused.
+                r.clean = input.pending.isEmpty ? newText : input.pending + " " + newText
+                outcome.result = .verdict(r)
+                reused = 2
+            } else if mine == token {
+                outcome = await checker.check(input)   // «not a question» on other words is not trusted
+            }
+        } else {
+            outcome = await checker.check(input)
+        }
+        if let partialWords {
+            // COPILOT-33 R-10: numbers only — how often the partial check could be reused (AC-08 evidence).
+            // R-23: `reused=2` — one word differs and the partial's `question` verdict was kept.
+            Log.metrics.notice("precheck turn=\(turn.id) reused=\(reused) partial_words=\(partialWords) final_words=\(finalWords.count)")
+        }
         guard mine == token else { return }   // пришёл следующий ход или Clear
         inFlight = nil
         inFlightChain = nil
@@ -534,19 +570,39 @@ public final class QuestionGate {
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
         let sleep = sleep
+        let first = remainingWait(full: wait) ?? Self.speakingRecheck
         autoAnswerWait = Task { @MainActor [weak self] in
-            await sleep(wait)
-            guard let self, mine == self.waitToken, !Task.isCancelled else { return }
+            var next = first
+            var waited: TimeInterval = 0
+            while true {
+                await sleep(next)
+                waited += next
+                guard let self, mine == self.waitToken, !Task.isCancelled else { return }
+                // R-23: not yet `wait` of silence (or the interviewer speaks again) — wait the rest; a new turn cancels.
+                // Capped at `maxAutoAnswerWait`: a silence clock that never reports silence must not hold the answer forever.
+                let rest = self.silenceMs == nil ? 0 : self.remainingWait(full: wait) ?? Self.speakingRecheck
+                if rest <= 0 || waited >= Self.maxAutoAnswerWait { break }
+                next = rest
+            }
+            guard let self else { return }
             self.autoAnswerWait = nil
             self.waitToken += 1   // один раз
             self.autoAnsweredChains.insert(turn.id)
             let text = self.pending.text(at: self.now())
             guard !text.isEmpty else { return }
-            Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
+            Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(waited * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
             self.onStatus(.question)
             self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil, outcome: "auto_after_wait",
                          mustAnswer: true)
         }
+    }
+
+    /// R-23: seconds of the auto-answer wait still left (0 — done); nil while the interviewer speaks. Without `silenceMs`
+    /// the whole wait is left (the pre-37 behaviour).
+    private func remainingWait(full: TimeInterval) -> TimeInterval? {
+        guard let silenceMs else { return full }
+        guard let ms = silenceMs() else { return nil }
+        return max(0, full - ms / 1000)
     }
 
     /// Продолжение неотвеченного хода — новый вопрос, а не пересборка подсказки (R-03: склейки нет — нечего склеивать).

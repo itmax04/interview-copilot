@@ -69,6 +69,16 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
 - F3 accepted: audio delete also matches start−1 s (R-10); two sessions started in the same or adjacent second share
   audio name prefixes — practically impossible (a session lasts ≥ seconds), not fixed.
 - R-20: `CFBundleVersion` stays numeric (`37.<commit count>`), SHA in custom key `ICGitCommit`.
+- R-23 (a): the 4 s auto-answer wait (P-07/P-08, owner 2026-12-08) now means «4 s of interviewer silence counted from
+  the end of speech», not «4 s after the verdict»: the end-of-phrase pause and the check already count
+  (`QuestionGate.silenceMs` ← `TurnController.interviewerSilenceMs()`). If the interviewer speaks at that time the gate
+  looks again every 0.5 s (a new turn cancels the wait as before); total wait capped at 12 s, then it answers as before.
+  The owner's rule (answer after 4 s without a new turn) is kept; only the double counting of the pause is removed.
+- R-23 (b): a streaming-partial check is reused when the final differs in exactly one word (same length, ≥ 4 words) —
+  only a `question` verdict, and the heading is then the final's text (R-10 invariant: never the partial's wording);
+  any other verdict on such a final is checked again. Logged as `precheck … reused=2`, report shows `near=`.
+- R-23 not changed: end-of-phrase thresholds (1000 ms, +1300 ms after an unfinished phrase) — the pause p90 ≈ 3 s comes
+  from that extra wait; it is tuned by the `turn` eval (premature ≤ 10 %) and needs a live-call comparison, left for later.
 
 ## Open
 - R-23 first-token latency (p95 11 s) — not started; start from question-check and end-of-phrase wait stages.
@@ -156,8 +166,26 @@ forced 8, glued 5; precheck reused 39 %. Model first token is not the problem: c
 `auto_after_wait` path) and end-of-phrase pause p90 (≈3 s) dominate. Next: compare check/pause on the same utterances
 (auto vs auto_after_wait turns), then reduce the check wait / raise precheck reuse.
 
+## R-23 (P-05) — comparison and change
+Same utterances (89 real turns of 2026-12-09, joined per turn by `question_check` / `precheck` / `turn_end` /
+`hint_timing`, numbers only, scratch, not committed):
+- `auto` (65): pause p50 ≈ 1.2 s, model check 0.1–0.8 s → total p50 ≈ 2.4 s.
+- `auto_after_wait` (11): pause 1.2–2.2 s (same as `auto`), model check only 157–540 ms (verdict `not_question` 8,
+  `incomplete` 3), then the fixed 4000 ms wait **after** the verdict → check stage 4.3–4.9 s, total 6.0–8.9 s. The
+  model is not slow; the wait double-counts the silence already spent in the pause and the check.
+- Pause ≥ 2.5 s (8 turns): the +1300 ms «unfinished phrase» wait; no precheck reached the final on those turns.
+- Precheck: 67 finals met a partial check, 8 reused (12 %); 31 had the same word count but were not reused (word fixes
+  by the cloud final or a changed pending text — the log has no text to tell which).
+Change: R-23 (a), (b) in Executor decisions. Estimate on the same 89 turns (wait = 4 s − silence at the verdict):
+`auto_after_wait` total p50 6898 → 4674 ms, p90 7513 → 5199 ms; all turns total p90 7209 → 5530 ms, p50 unchanged
+(2660). Near-reuse gain is not estimable from the log (no texts); it shows up as `near=` in the next real report.
+`copilot-eval latency` after the change: fixture — PASS (same report: 4 turns, total p50 3130 / p90 8840); owner's log —
+same 89 turns as the baseline, **no new `hint_timing` lines since the change** (the app was not rebuilt/used), so a
+measured after-report is NOT RUN; next real call gives it (`reused=2`, `auto_after_wait` `ms=` = the actual wait).
+Tests: `QuestionGateLatencyTests` (12, synthetic) + targeted `QuestionGate|QuestionCheck|HintTiming|Precheck` 94 PASS.
+
 ## Next
-Remaining order: (1) R-23 (P-05) from the baseline above;
+Remaining order: (1) R-23 (P-05) — done, see above; (2) full checks in a clean clone; review of the R-23 diff;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,

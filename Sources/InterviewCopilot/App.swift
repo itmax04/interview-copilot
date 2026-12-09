@@ -792,6 +792,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true, turnID: turn.id); self?.answerTurn(turn) }
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
         gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
+        gate.silenceMs = { [weak self] in self?.turns.interviewerSilenceMs() }   // COPILOT-37 R-23
         return gate
     }()
     private var cachedQuestionChecker: QuestionChecker?
