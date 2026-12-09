@@ -212,3 +212,8 @@ P-06 first part — run the full checks on the branch tip: `swift test` in a cle
 `scripts/secret-scan.sh`, `scripts/check-localization.sh`, `scripts/build-app.sh` (verify the new Info.plist keys and no
 `.DS_Store`), then an independent review of `1a707df..HEAD` (relay-review, strong: privacy/data-loss/concurrency).
 Then P-04/P-05 and ask the owner H-01 (R-22). Push + PR after checks (owner's standing permission for itmax04/*).
+
+## After merge (2026-12-09, recorded by COPILOT-38)
+PR #17 is merged into `main` (`ac91744`), the branch `feat/copilot-37-review-fixes` is deleted. `scripts/run-evals.sh`
+on `main`: PASS (turn 36/36, turn-glue 49/49, turn-manual 21/21; bank top1 94.9 %; filter-text 254/254; exam-followup
+58/58; memory 8/8; materials 23/24). Live call: total p50 2.4 s, p90 4.6 s, `auto_after_wait` 4.5–5.3 s (was 6.0–8.9).
