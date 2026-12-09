@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **P-01 done (red tests); next P-02 prompt rules**
+Status: **P-02 done (prompt rules + instruction repeat); next P-03 marker + panel chip**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -73,11 +73,36 @@ Owner decisions B1–B16 from the brainstorm of 2026-12-09.
 - (P-01) The R-04 repeat is checked through its header «Owner's instructions (repeat» (spec wording).
 All listed as «Defaults proposed for H-01» in `spec.md`.
 
+## P-02 (commit see `git log`, 2026-12-09)
+- `AdherenceLevel.swift`: `PromptBuilder.levelRules(_:sessionType:hasProfile:)` (empty on `.standard`) + `levelRuleBullets`.
+  Rules per level: materials / cards / active topic (free = background, strict = primary source, materialsOnly = only
+  source of facts), card rule (strict close, materialsOnly almost verbatim; not on regular calls), resume rule
+  (materialsOnly, interview / mock: no invented experience, honest bridge instead of the forced «Yes»).
+- `PromptBuilder`: `system` / `regularSystem` / `examSystem` take `adherence` and append the rules after the citation
+  bullet; effective citations = `strictCitations && adherence != .free` in system, regular, exam, `user` (follow-up rule
+  and reminder) and `refine`. Interview prompt with a profile drops the bullets a level replaces (materials guide on all
+  non-standard levels, card guide on strict / materialsOnly, personal-facts + «Yes» bullets on materialsOnly); no-profile
+  interview drops the «plausible example» bullet on materialsOnly. `.standard` text untouched.
+- R-04: `user(... adherence:, ownerInstructionsText:)`; on strict / materialsOnly the task ends with
+  «Owner's instructions (repeat, they take priority over format/length/tone defaults): …» (merged session > profile >
+  general via `mergedInstructions`, PII-filtered, ≤ 400 chars, after the question and the citation reminder). Wired in
+  `hintRequest` and `strongRequest`.
+- Executor decisions: the three level rules say «this replaces the guidance about them above» instead of deleting every
+  conflicting sentence of `common` (own-knowledge line, regular materials line stay); the no-material marker is NOT in the
+  rules yet (P-03).
+
+## Checks (P-02)
+- `swift build` PASS. `swift test --no-parallel`: 1094 tests, EXIT=1 — all of `AdherencePromptTests` GREEN (`.standard`
+  sha256 golden ×50, `.standard` request params, level rules ×2, citation per level, materialsOnly no forced «Yes», repeat
+  ×2, reliability); all 1072 old tests PASS. Still red by design (13 tests, later steps): `effective` (P-05), both Codable
+  (P-05), hint temperature + provider bodies (P-04), material / card budgets (P-04), marker split / streaming / verdict /
+  rule (P-03).
+- `scripts/run-evals.sh exam-followup`: 58/58 PASS. secret-scan, l10n, build-app: NOT RUN (no strings / app code yet).
+
 ## Next
-- **P-02** (standard, new session): R-03 rule constants + `levelRules`, applied in `system` / `regularSystem` /
-  `examSystem` / `user` / `refine` / `strongRequest`; `.free` drops the citation rule; R-04 repeat block. Turns green:
-  level rules ×2, citation per level, materialsOnly «Yes», repeat ×2. `.standard` golden must stay green. Then P-03…P-07
-  per `plan.md`.
+- **P-03** (standard, new session): no-material marker — `splitNoMaterials`, `noMaterialsVerdict`, marker rule in the
+  strict-level system prompts (only when materials / cards / topic are in the prompt), `AnswerVersion.notFromMaterials`,
+  ⚠ chip in the panel (`ICDark`), l10n. Turns green: `NoMaterialsMarkerTests`. Then P-04…P-07 per `plan.md`.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +

@@ -31,9 +31,37 @@ extension PromptBuilder {
     public static let noMaterialsMarker = "⟦no-materials⟧"
 
     /// COPILOT-36 R-03: the level rules added to the system prompt for this session type (empty for `.standard`).
-    /// P-01 stub: no rules yet (red test).
+    /// Each rule is an English constant per table cell that differs from today; sources and the resume rule depend on what
+    /// the session type's prompt actually carries (regular calls have no cards or resume, exams no resume).
     public static func levelRules(_ level: AdherenceLevel, sessionType: SessionType, hasProfile: Bool) -> [String] {
-        []
+        let regular = sessionType == .regular
+        let sources = regular ? "<materials>" : "<materials>, <cards> and <active_topic>"
+        var rules: [String] = []
+        switch level {
+        case .standard:
+            return []
+        case .free:
+            rules.append("Adherence (free): \(sources) are background only. Use them when they help, but answer freely from your own knowledge; this replaces the guidance about them above.")
+        case .strict:
+            rules.append("Adherence (strict): \(sources) are the primary source. Build the answer on them and keep their facts, terms and wording; use your own knowledge only to fill a gap they leave. This replaces the guidance about them above; when they do not support the answer, still give a short, useful answer from your own knowledge.")
+            if !regular {
+                rules.append("A question-bank card given as the basis is the candidate's own prepared answer: stay close to it, keep its facts, structure and main wording, and add as little as possible.")
+            }
+        case .materialsOnly:
+            rules.append("Adherence (materials only): \(sources) are the only source of facts. Use your own knowledge only to phrase, connect and translate them, never to add facts; this replaces the guidance about them above. When they do not cover the question, give a short answer limited to general, widely known points; never refuse.")
+            if !regular {
+                rules.append("A question-bank card given as the basis is the candidate's own prepared answer: use it almost verbatim and adapt only the language and the wording to the exact question.")
+            }
+            if sessionType == .interview || sessionType == .mock {
+                rules.append("Never invent experience, employers, dates or numbers: facts about the candidate come only from the profile, cards, materials and interview history. When an experience question is not covered by them, do not answer a plain \"Yes\" and do not improvise: give an honest bridge in the first person (for example \"not in production, but…\" followed by what the candidate really knows or has done that is close).")
+            }
+        }
+        return rules
+    }
+
+    /// The rules as bullet lines appended to a rule list (empty string when there are none).
+    static func levelRuleBullets(_ level: AdherenceLevel, sessionType: SessionType, hasProfile: Bool) -> String {
+        levelRules(level, sessionType: sessionType, hasProfile: hasProfile).map { "\n- \($0)" }.joined()
     }
 
     /// COPILOT-36 R-05: strips the marker line from a (possibly partial) streamed answer.
