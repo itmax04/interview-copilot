@@ -28,6 +28,8 @@ DerivedData/
 evals/results/
 /logs/
 *.log
+# COPILOT-37 R-17: synthetic numbers-only fixture for LatencyReportTests (evals/latency/README.md)
+!evals/latency/fixture.log
 
 # System files
 .DS_Store
