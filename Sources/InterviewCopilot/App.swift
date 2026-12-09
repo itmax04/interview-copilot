@@ -849,7 +849,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.settings.language != c.language { model.settings.language = c.language }
         model.settings.lastSessionConfig = c.defaultsForNext()
         panelModel.quickSubject = c.subject
-        sessionVocabulary.reset(subject: c.subject, terms: TermBank.parse(c.terms))
+        // COPILOT-35 R-05: пустое поле терминов → термины из материалов профиля (и вакансии); в лог — только число.
+        let autoTermsOn = model.settings.autoSessionTerms
+        let typedEmpty = c.terms.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let withJob = c.type == .interview || c.type == .mock
+        let extracted = autoTermsOn && typedEmpty
+            ? MaterialTerms.extract(materials: bank.materialTexts, subject: "", jobDescription: withJob ? c.applyingJob(to: bank.profile).job : "",
+                                    language: c.language, ownerTerms: bank.profile.terms)
+            : []
+        let sessionTerms = SessionTerms.runtime(text: c.terms, isAuto: c.termsAuto, extracted: extracted, enabled: autoTermsOn)
+        Log.metrics.notice("\(SessionTerms.logLine(auto: sessionTerms.auto), privacy: .public)")
+        sessionVocabulary.reset(subject: c.subject, terms: sessionTerms.terms)
         updateRecognitionPrompt()
         updateFilterTerms()
         resetQuestionGate()

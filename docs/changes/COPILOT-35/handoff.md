@@ -78,6 +78,25 @@ COPILOT-24 D1 (material is a guide) kept.
   - No UI toggle for `strictCitations` (spec only asks for the setting); the log line is written regardless of the flag, so off/on runs can be compared.
   - Follow-up instruction gets the full rule only when `isFollowUp`; a plain question relies on the system part.
 
+## P-04 result
+- **P-04 (2026-12-09, red `443459c`, green in the next commits)** — `MaterialTerms.extract(materials:subject:jobDescription:language:maxCount:ownerTerms:)`
+  (`Sources/CopilotCore/Bank/MaterialTerms.swift`, pure): subject → document names (Кодекс / Закон про… / Конституція, `ISO|RFC|PEP|IEEE n`) →
+  abbreviations and tech names (`VocabularyPrompt.terms` + Cyrillic «КЗпП», «ЦК») → headings (≤ 5 words) → repeated 2-/3-word phrases; dedup
+  case-insensitive, owner terms (`terms.md` heads and variants) win, default 20. `SessionTerms.prefill / runtime / logLine` (pure): wizard field,
+  runtime fallback, `session_terms auto=N`. `SessionConfig.termsAuto` (not carried to the next session; owner text is); `AppSettings.autoSessionTerms`
+  (default on, old files → on). Wizard: field pre-filled on open, on profile / type change and after job import, label «из материалов»
+  (en «from materials»), any edit clears the mark. `App.sessionStarted`: empty field + flag on → extracted list into `sessionVocabulary.reset`.
+  Checks: red = compile error at `443459c`; `swift build` PASS; `swift test --no-parallel` PASS (1064 tests, 157 suites; 19 `MaterialTermsTests`);
+  `scripts/run-evals.sh` PASS exit 0, every baseline line equal (materials it 23/24, 2/8); `scripts/check-localization.sh` PASS (0 missing);
+  `scripts/secret-scan.sh` PASS (0 findings); build-app NOT RUN (full check in P-07); wizard UI and live session log NOT RUN (UI not launched; H-02).
+  Executor decisions (P-04):
+  - Wizard-state logic lives in Core (`SessionTerms.prefill`) so AC-03 is testable; `SessionWizardModel` only calls it.
+  - Subject is not part of the wizard pre-fill (it is typed per keystroke and already feeds recognition as `sessionSubject`); `extract` still accepts it.
+  - A field the owner clears in the wizard is refilled at runtime (R-05: «if the field stayed empty»); per-session opt-out is the `autoSessionTerms` flag. No UI toggle added.
+  - Wizard refresh runs on profile / type change and job import, not per keystroke of the job text; runtime recomputes with the final job text only when the field is empty.
+  - Terms with « — », « - », comma or semicolon are skipped: they would be parsed as spelling-variant entries by `TermBank.parse`.
+  - Not covered (known): inflected forms count as different phrases; abbreviations in all-caps multi-word lines are skipped as headings shouting.
+
 ## Baseline (2026-12-09, `scripts/run-evals.sh`, exit 0)
 | Suite | Result |
 |---|---|
@@ -111,5 +130,5 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-04: `MaterialTerms.extract`, wizard pre-fill, runtime fallback (red `MaterialTermsTests` first). Tier standard, new session.
+- P-05: retrieval fix from the P-01 numbers (clip around the sentence with the number; gate only if evidence). Tier standard, new session.
 - P-05 will take only the clip fix (and maybe the gate) from the P-01 numbers above.
