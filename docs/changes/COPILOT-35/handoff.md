@@ -1,7 +1,7 @@
 # COPILOT-35: Handoff
 
 ID: COPILOT-35-handoff · Branch: `feat/copilot-35-hint-facts` (from `main` `52a2012`, owner's instruction) ·
-Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01 done; P-02 next**
+Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01, P-02 done; P-03 next**
 
 ## Identity
 - Base: `main` `52a2012` (COPILOT-33 + 34 merged, PR #14). Tree clean at the start. Not pushed.
@@ -40,6 +40,24 @@ COPILOT-24 D1 (material is a guide) kept.
   would cost `it` found 21/24 → fewer; evidence for the gate defect is the `it` set only — weak, decide in P-05. (3) Garbled
   questions: no misses on either set (14/14) — no defect, so no «corrected-question query» fix. Caveat: small invented sets.
 
+## P-02 result
+- **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
+  `Sources/CopilotCore/LLM/Citation.swift`: pure code (NSRegularExpression), no network, **not wired** into prompts or logs (P-03).
+  `Citation.Reference` = normalised `key` (`article:257`, `rfc:6749`, `iso:27001`, `cve:2021-44228`, `section:4.2@rfc:9110`) + raw `text`;
+  equality by key. Tests `CitationTests`: 37 test functions + a 14-string no-false-hit list (uk/ru/en) — detection, normalisation,
+  supported/unsupported, false hits.
+  Checks: red run before the implementation — 36 failures as intended; `swift build` PASS; `swift test --no-parallel` PASS
+  (1035 tests in 155 suites, 38 of them `CitationTests`); `scripts/run-evals.sh` PASS exit 0, every line equal to the baseline;
+  `scripts/secret-scan.sh` for P-01 (shared tree) PASS, 0 findings; l10n / build-app NOT RUN (no UI strings changed).
+  Executor decisions (P-02):
+  - Dots required on short abbreviations (`ст.`, `ч.`, `п.`, `пп.`, `art.`): «в 5 ч 30 мин» is time, not a part. Full words work without a dot.
+  - Keys of different kinds never support each other («п. 257» does not support «ст. 257»); `part`/`point` are separate from `article`.
+  - `ISO/IEC 27001:2022` → `iso:27001` (year and sub-part dropped); `IEC` only when not behind `ISO/`.
+  - `section N of <doc>` is detected only with a following document (RFC/ISO/PEP/IEEE/ДСТУ/ГОСТ); the key carries the document, so it
+    must be supported by the same document. A bare «section 4.2» is not matched. «Закон № …» needs the word before «№»; a bare «№ 12» is not matched.
+  - English «part 2» and «clause» generic uses: «part» not matched; «clause N» is a `point`.
+  - Not covered (known): spelled-out numbers («статья двести пятьдесят седьмая»), Roman numerals, «ст. 257 і 258» (second number).
+
 ## Baseline (2026-12-09, `scripts/run-evals.sh`, exit 0)
 | Suite | Result |
 |---|---|
@@ -73,5 +91,5 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-02: citation detector (`Citation.references` / `unsupported`, `CitationTests` red first), plan.md. Tier standard, new session.
+- P-03: `PromptBuilder.citationRule` + `hint_citation` log using `Citation` (red `PromptBuilderTests` first). Tier standard, new session.
 - P-05 will take only the clip fix (and maybe the gate) from the P-01 numbers above.
