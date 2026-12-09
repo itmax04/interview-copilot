@@ -135,6 +135,8 @@ import Testing
         await fire(g, sleeper)
         #expect(sink.answered.count == 3)
         #expect(sink.answered.last?.isContinuation == true)
+        #expect(sink.answered.map(\.checkOutcome) == ["auto_after_wait", "auto_after_wait", "auto_after_wait"])
+        #expect(sink.answered[1].question.contains("масштабування") && sink.answered[2].question.contains("резервне"))
         await fire(g, sleeper)
         #expect(sink.answered.count == 3)
     }

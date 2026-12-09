@@ -67,12 +67,15 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
 ## Checks (session 2)
 - Full checks were started on `bc4468f` in the background while R-09 was edited — result not used; **NOT RUN on
   `c555626`**. Run: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`.
-- Re-review of `d63f246..c555626` (relay-review standard, Sonnet medium, fresh) was started; result not recorded —
-  **rerun it** in the next session if no verdict is in this file.
+- Re-review of `d63f246..c555626` (relay-review standard, Sonnet medium, fresh, 5 calls): **approve**, no P0/P1.
+  P3 test strength (F-3 test did not pin `auto_after_wait` / distinct texts) — fixed in the next commit. P3 note, accepted:
+  the R-09 resume runs at launch before onboarding, so with no keys the resumed review turns to «failed» with Retry, and a
+  crash loop could repeat review calls within 24 h. Unchecked by it: `pendingBatches`, `SessionStore.list()` cost,
+  Keychain behaviour at launch.
 - Live smokes and the R-09 live check (quit during a review, relaunch, look for `review_resume`): NOT RUN (Keychain prompt, owner).
 
 ## Next
 1. Full checks on HEAD (background); fix failures.
-2. Re-review `d63f246..HEAD` (standard, Sonnet medium, fresh subagent); fix findings; record the verdict here.
+2. Re-review is done (approve); no new review needed unless step 1 forces code changes.
 3. Update this file and `.relay/handoff.md`, push `feat/copilot-38-question-continuation`, open a PR to `main` (owner's
    standing permission; never merge, never force-push). PR body: R-01…R-09, checks, NOT RUN live items.
