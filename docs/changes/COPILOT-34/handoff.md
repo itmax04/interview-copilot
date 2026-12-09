@@ -179,8 +179,20 @@ no speech text copied here. 12 turns, 9 hints shown, total p50 2599 / p90 6898 m
   - Manual / forced turns unchanged (forced «—» still removes the entry, as before). No existing test changed.
   - F-2 edge kept: if an unanswered lead-in and an answered-chain tail were both pending, a new turn drops both (rare).
 
+## Retest audit — owner call PID 84744 (2026-12-09 09:02–09:06), build `8b6dc68`
+Numbers from the unified log (metrics category, read locally; no speech text copied). 16 turns, 13 automatic hints
+(all `question` verdicts), 2 forced (turn 12, turn 16 regenerate), total p50 2058 / max 3877 ms (was p50 2599 / p90 6898
+in PID 77697). `not_a_question` 0, `no_answer_kept` 0 — no entry vanished.
+- **F-2 PASS (live):** turn 10 got a 2-word glued tail (`not_question`, too short to auto-answer); the next new turn 11
+  logged `pending_dropped turn=11 chain=10 words=2` and was checked with `pending_words=2` (its own words only).
+- **F-1 not exercised:** 0 `auto_after_wait`. The only candidate, turn 4 (7 words, `not_question` → auto-answer armed),
+  was cancelled because the session was ended and restarted 2 s later (`session end` 09:02:43, `session start` 09:02:46;
+  reset of the gate is expected). F-1 is covered by unit tests only.
+- Glue: `turn_unglued` ×5 (`new_question` ×2, `answered` ×3), one glued tail (turn 10). Turn 11 (2 words, `not_question`)
+  had no auto-answer by R-04 (under 4 words); owner pressed the key (turn 12, forced) — same shape as F-3, by design.
+
 ## Next
-Owner retest (new Desktop build): 1) a question that the check calls `not_question`/`incomplete` and that waits 4 s must
+F-1 still needs a live check (F-2 passed in PID 84744). Owner retest (same Desktop build): 1) a question that the check calls `not_question`/`incomplete` and that waits 4 s must
 get a hint, never appear and vanish (log `auto_after_wait`, no `not_a_question` on that turn; `no_answer_kept` if the model
 still refused); 2) ask a question, add a short tail («и ещё…»), then switch to a new topic — the new heading must not carry
 the old topic (log `pending_dropped`, check `pending_words` = new turn only); 3) a lead-in + continuation of a new question
