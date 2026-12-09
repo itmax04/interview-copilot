@@ -20,21 +20,29 @@ final class SessionController {
         self.sttBakeoff = sttBakeoff
     }
 
-    /// COPILOT-37 R-10: сессия удаляется вместе с её аудио вопросов и отброшенным шумом (если они сохранялись).
+    /// COPILOT-37 N2: вызывается до удаления текущей сессии или всей истории — слушание перестаёт писать аудио.
+    var onStopAudioSaving: () -> Void = {}
+
+    /// COPILOT-37 R-10, F1: сначала аудио вопросов и отброшенный шум, потом запись. Время начала берётся из записи,
+    /// а если она не читается (повреждённый JSON) — из имени файла: аудио не остаётся без записи, и ошибка удаления
+    /// аудио не даёт ложного успеха.
     func delete(_ id: String) throws {
-        let startedAt = store.load(id)?.startedAt ?? (current?.id == id ? current?.startedAt : nil)
-        try store.delete(id)
-        if current?.id == id { persist = false }
+        let isCurrent = current?.id == id
+        if isCurrent { onStopAudioSaving() }
+        let startedAt = store.load(id)?.startedAt ?? (isCurrent ? current?.startedAt : nil) ?? SessionStore.startDate(fromFileName: id)
         if let startedAt {
             let removed = try questionAudio.delete(sessionStart: startedAt)
             if removed > 0 { Log.app.info("session audio deleted files=\(removed)") }
         }
+        try store.delete(id)
+        if isCurrent { persist = false }
     }
 
     /// COPILOT-37 R-09: удаляется всё, что получится; если что-то осталось на диске — ошибка с перечнем остатков,
     /// а не тихий успех.
     func deleteAll() throws {
         persist = false
+        if current != nil { onStopAudioSaving() }
         var left: [String] = []
         do { try questionAudio.deleteAll() } catch { left.append(L("аудио вопросов")) }      // COPILOT-17 R-10
         do { try StoreDirectory.deleteAll(sttBakeoff) } catch { left.append(L("записи сравнения распознавания")) }   // COPILOT-19 R-02

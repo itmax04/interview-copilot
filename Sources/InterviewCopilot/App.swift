@@ -429,6 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         sessions.currentSource = { [weak self] in self?.listening.source.displayName }
+        sessions.onStopAudioSaving = { [weak self] in self?.listening.stopSavingAudio() }   // COPILOT-37 N2
         bank.onActiveProfileChange = { [weak self] id in self?.model.settings.activeProfileID = id }
         bank.start(embeddingModel: model.settings.embeddingModel, activeProfileID: model.settings.activeProfileID)
 

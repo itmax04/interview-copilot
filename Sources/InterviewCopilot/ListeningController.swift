@@ -119,16 +119,24 @@ final class ListeningController {
     }
     /// COPILOT-17 R-09: сохранение звука вопросов (по умолчанию выключено); запись — в фоне, после доставки хода.
     let questionAudioStore = QuestionAudioStore()
-    var sessionStartedAt = Date() { didSet { questionAudioParts.reset() } }
+    var sessionStartedAt = Date() { didSet { questionAudioParts.reset(); audioGate = QuestionAudioGate() } }
+    /// COPILOT-37 N2: у каждой сессии свой затвор; закрытый, он останавливает и уже поставленные в очередь записи.
+    private var audioGate = QuestionAudioGate()
+    /// Остановить запись аудио текущей сессии и дождаться записей, уже идущих в фоне (перед удалением её файлов).
+    func stopSavingAudio() {
+        audioGate.stop()
+        questionAudioQueue.sync {}
+    }
     private let questionAudioQueue = DispatchQueue(label: "com.itmax04.interviewcopilot.question-audio", qos: .utility)
     /// COPILOT-22 R-12: у склеенного хода несколько частей с одним номером хода — вторая и следующие пишутся в другой файл.
     private var questionAudioParts = QuestionAudioParts()
     private func saveQuestionAudio(_ audio: QuestionAudio, turn: Int, decodeMs: Int, language: String) {
         guard QuestionAudioPolicy.mayStore(enabled: model.settings.saveQuestionAudio, source: source, synthetic: testSource != nil) else { return }
         let part = audio.utterances.first.map { questionAudioParts.part(turn: turn, firstUtterance: $0) } ?? 0
-        let store = questionAudioStore, start = sessionStartedAt
+        let store = questionAudioStore, start = sessionStartedAt, gate = audioGate
         let lang = language.isEmpty ? model.settings.language.rawValue : language
         questionAudioQueue.async {
+            guard gate.isOpen else { return }
             let side = QuestionAudioStore.Sidecar(durationSeconds: audio.seconds, language: lang, decodeMs: decodeMs)
             if let bytes = store.save(samples: audio.samples, turn: turn, part: part, sessionStart: start, sidecar: side) {
                 Log.metrics.notice("question_audio_saved bytes=\(bytes) seconds=\(audio.seconds, format: .fixed(precision: 1))")
@@ -140,9 +148,10 @@ final class ListeningController {
     /// COPILOT-32 R-12: отброшенный сегмент (шум, мусорный итог) — в ту же папку, sidecar только с числами.
     private func saveDiscardedAudio(_ item: DiscardedAudio) {
         guard QuestionAudioPolicy.mayStore(enabled: model.settings.saveDiscardedAudio, source: source, synthetic: testSource != nil) else { return }
-        let store = questionAudioStore, start = sessionStartedAt
+        let store = questionAudioStore, start = sessionStartedAt, audioOpen = audioGate
         let gate = speechGate
         questionAudioQueue.async {
+            guard audioOpen.isOpen else { return }
             let silero = gate.map { Double($0.speechProbability(item.samples)) }
             let side = QuestionAudioStore.DiscardedSidecar(reason: item.reason, durationSeconds: item.seconds,
                                                            dBFS: Double(item.dBFS), sileroMax: silero,

@@ -231,7 +231,7 @@ public final class SessionStore: @unchecked Sendable {
     }
 
     /// Время начала сессии из имени файла (`yyyy-MM-dd'T'HH-mm-ss` с необязательным суффиксом); nil — имя другого вида.
-    static func startDate(fromFileName name: String) -> Date? {
+    public static func startDate(fromFileName name: String) -> Date? {
         fileFormatter.date(from: String(name.prefix(19)))
     }
 

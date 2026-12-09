@@ -244,3 +244,60 @@ struct OwnerInstructionsPromptTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).activeProfileID == nil)
     }
 }
+
+extension ProfileLibraryTests {
+    /// COPILOT-37 F2: сбой посередине переноса — файлы возвращаются в старую папку, профиль не появляется,
+    /// повтор переносит всё в один профиль.
+    @Test func legacyMidwayFailureRollsBack() throws {
+        let base = temp("legacy-midway")
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: base) }
+        let legacy = base.appendingPathComponent("profile")
+        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+        for (file, text) in [("resume.md", "Synthetic resume"), ("projects.md", "Synthetic projects"), ("notes.md", "Synthetic notes")] {
+            try text.write(to: legacy.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        }
+        let lib = ProfileLibrary(root: base.appendingPathComponent("profiles"))
+        var calls = 0
+        lib.moveFile = { from, to in
+            calls += 1
+            if calls == 2 { throw CocoaError(.fileWriteUnknown) }
+            try fm.moveItem(at: from, to: to)
+        }
+        #expect(throws: (any Error).self) { try lib.migrateLegacy(legacy, example: Self.exampleURL) }
+        #expect(Set(try fm.contentsOfDirectory(atPath: legacy.path)) == ["resume.md", "projects.md", "notes.md"])
+        #expect(lib.list().isEmpty)
+        #expect(try fm.contentsOfDirectory(atPath: lib.root.path).isEmpty)
+
+        lib.moveFile = { try fm.moveItem(at: $0, to: $1) }
+        guard case .moved(let info) = try lib.migrateLegacy(legacy, example: Self.exampleURL) else {
+            Issue.record("ожидался перенос"); return
+        }
+        #expect(lib.list().map(\.id) == [info.id])
+        #expect(lib.load(info.id).resume == "Synthetic resume")
+        #expect(!fm.fileExists(atPath: legacy.path))
+    }
+
+    /// COPILOT-37 F2: процесс упал посередине — остаток `.migrating-…` возвращается в старую папку и переносится одним профилем.
+    @Test func legacyStaleStagingIsRestored() throws {
+        let base = temp("legacy-stale")
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: base) }
+        let legacy = base.appendingPathComponent("profile")
+        let root = base.appendingPathComponent("profiles")
+        let stale = root.appendingPathComponent(".migrating-crashed")
+        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try fm.createDirectory(at: stale, withIntermediateDirectories: true)
+        try "Synthetic resume".write(to: stale.appendingPathComponent("resume.md"), atomically: true, encoding: .utf8)
+        try "Synthetic projects".write(to: legacy.appendingPathComponent("projects.md"), atomically: true, encoding: .utf8)
+        let lib = ProfileLibrary(root: root)
+        #expect(lib.list().isEmpty)   // скрытая папка — не профиль
+        guard case .moved(let info) = try lib.migrateLegacy(legacy, example: Self.exampleURL) else {
+            Issue.record("ожидался перенос"); return
+        }
+        #expect(lib.list().map(\.id) == [info.id])
+        #expect(lib.load(info.id).resume == "Synthetic resume")
+        #expect(!fm.fileExists(atPath: stale.path))
+        #expect(!fm.fileExists(atPath: legacy.path))
+    }
+}

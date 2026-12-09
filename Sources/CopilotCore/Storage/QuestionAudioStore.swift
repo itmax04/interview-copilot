@@ -15,6 +15,17 @@ public struct QuestionAudioParts: Sendable {
     public mutating func reset() { firsts = [:] }
 }
 
+/// COPILOT-37 N2: после удаления текущей сессии (или «Удалить всё») запись аудио этой сессии останавливается:
+/// уже поставленные в очередь записи не выполняются и не воскрешают удалённое. Читается из фоновой очереди.
+public final class QuestionAudioGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    public init() {}
+    public var isOpen: Bool { lock.withLock { !stopped } }
+    public func stop() { lock.withLock { stopped = true } }
+    public func reopen() { lock.withLock { stopped = false } }
+}
+
 /// COPILOT-37 R-08: сохраняется только звук другой стороны (как обещает раздел Privacy). В режиме «Микрофон»
 /// канал вопросов — микрофон Mac, в нём голос владельца, поэтому ни аудио вопросов, ни отброшенный шум не пишутся.
 public enum QuestionAudioPolicy {
