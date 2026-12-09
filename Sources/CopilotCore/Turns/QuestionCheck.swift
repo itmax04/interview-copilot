@@ -570,9 +570,10 @@ public final class QuestionGate {
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
         let sleep = sleep
-        let first = remainingWait(full: wait) ?? Self.speakingRecheck
+        // No silence reading at the verdict (speaking, or no speech end known): the old fixed wait, never longer.
+        let first = remainingWait(full: wait)
         autoAnswerWait = Task { @MainActor [weak self] in
-            var next = first
+            var next = first ?? wait
             var waited: TimeInterval = 0
             while true {
                 await sleep(next)
@@ -580,7 +581,7 @@ public final class QuestionGate {
                 guard let self, mine == self.waitToken, !Task.isCancelled else { return }
                 // R-23: not yet `wait` of silence (or the interviewer speaks again) — wait the rest; a new turn cancels.
                 // Capped at `maxAutoAnswerWait`: a silence clock that never reports silence must not hold the answer forever.
-                let rest = self.silenceMs == nil ? 0 : self.remainingWait(full: wait) ?? Self.speakingRecheck
+                let rest = self.silenceMs == nil || first == nil ? 0 : self.remainingWait(full: wait) ?? Self.speakingRecheck
                 if rest <= 0 || waited >= Self.maxAutoAnswerWait { break }
                 next = rest
             }

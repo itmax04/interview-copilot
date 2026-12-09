@@ -73,6 +73,7 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
   the end of speech», not «4 s after the verdict»: the end-of-phrase pause and the check already count
   (`QuestionGate.silenceMs` ← `TurnController.interviewerSilenceMs()`). If the interviewer speaks at that time the gate
   looks again every 0.5 s (a new turn cancels the wait as before); total wait capped at 12 s, then it answers as before.
+  Review fix: no silence reading at the verdict (speaking, or no speech end known) → the old fixed 4 s, never longer.
   The owner's rule (answer after 4 s without a new turn) is kept; only the double counting of the pause is removed.
 - R-23 (b): a streaming-partial check is reused when the final differs in exactly one word (same length, ≥ 4 words) —
   only a `question` verdict, and the heading is then the final's text (R-10 invariant: never the partial's wording);
@@ -183,6 +184,17 @@ Change: R-23 (a), (b) in Executor decisions. Estimate on the same 89 turns (wait
 same 89 turns as the baseline, **no new `hint_timing` lines since the change** (the app was not rebuilt/used), so a
 measured after-report is NOT RUN; next real call gives it (`reused=2`, `auto_after_wait` `ms=` = the actual wait).
 Tests: `QuestionGateLatencyTests` (12, synthetic) + targeted `QuestionGate|QuestionCheck|HintTiming|Precheck` 94 PASS.
+
+## R-23 checks and review
+- Clean clone of `be3d07f` (scratch `INTERVIEWCOPILOT_HOME`, installed models): full `swift test` **PASS**, 1150 tests in
+  173 suites, exit 0. `check-localization.sh` PASS (1055 keys, 0 missing, 0 mismatches).
+- Review of `6faa636..be3d07f` (relay-review, standard: Sonnet medium, fresh, 3 calls): **approve with fixes**. Fixed in
+  the next commit: (1) unknown silence at the verdict polled up to 12 s → now the old fixed 4 s; (6) test for near reuse
+  with pending text. Accepted: (2) a one-word fix can flip meaning — only a `question` verdict is kept, the heading is
+  the final's raw text (fillers not cleaned) — trade-off for ≈ 0.4 s; (3) a superseded near turn logs `reused=0`;
+  (4) `auto_after_wait ms=` is now the actual wait (≤ 4000), not always 4000; (5) after the 12 s cap it answers even
+  mid-speech (as the old 4 s did). Targeted suites after the fix: 95 PASS.
+- `scripts/run-evals.sh`, `scripts/build-app.sh`: NOT RUN in this session.
 
 ## Next
 Remaining order: (1) R-23 (P-05) — done, see above; (2) full checks in a clean clone; review of the R-23 diff;

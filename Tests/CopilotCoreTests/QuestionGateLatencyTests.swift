@@ -70,16 +70,15 @@ import Testing
         #expect(r.answered.count == 1)
     }
 
-    @Test func speakingAtTheVerdictWaitsForSilence() async {
-        let r = await autoAnswer(clock: SilenceClock([nil, 3600, 4000]))
-        #expect(r.sleeps.count == 2)
-        #expect(r.sleeps[0] == QuestionGate.speakingRecheck)
-        #expect(abs(r.sleeps[1] - 0.4) < 1e-9)
+    @Test func noSilenceReadingAtTheVerdictKeepsTheOldFixedWait() async {
+        // Speaking or no speech end known: never later than before 37 (one fixed 4 s wait, then the answer).
+        let r = await autoAnswer(clock: SilenceClock([nil]))
+        #expect(r.sleeps == [PendingQuestionText.autoAnswerAfter])
         #expect(r.answered.count == 1)
     }
 
-    @Test func silenceThatNeverComesIsCapped() async {
-        let r = await autoAnswer(clock: SilenceClock([nil]))
+    @Test func silenceThatNeverComesBackIsCapped() async {
+        let r = await autoAnswer(clock: SilenceClock([0, nil]))
         #expect(r.sleeps.reduce(0, +) >= QuestionGate.maxAutoAnswerWait)
         #expect(r.sleeps.reduce(0, +) < QuestionGate.maxAutoAnswerWait + QuestionGate.speakingRecheck)
         #expect(r.answered.count == 1)
@@ -132,6 +131,19 @@ import Testing
         #expect(sink.answered.count == 1)
         #expect(sink.answered[0].cleanQuestion == "Что такое индекс в базе данных?")
         #expect(sink.answered[0].checkOutcome == "question")
+    }
+
+    @Test func oneWordFixWithPendingTextHeadsWithPendingAndFinal() async {
+        let checker = ScriptedChecker([incomplete, question])
+        let sink = Sink()
+        let g = precheckGate(checker, sink: sink)
+        await g.submit(turn("Давайте поговорим про базы"))   // `incomplete` → pending (4 words, auto-answer armed)
+        g.precheck(partial: "что такое индекс в базе данный")
+        await g.submit(turn("Что такое индекс в базе данных?"))
+        #expect(checker.recorded.count == 2)
+        #expect(checker.recorded.last?.turnText == "что такое индекс в базе данный")
+        #expect(sink.answered.count == 1)
+        #expect(sink.answered[0].cleanQuestion == "Давайте поговорим про базы Что такое индекс в базе данных?")
     }
 
     @Test func oneWordFixWithNotQuestionVerdictIsCheckedAgain() async {
