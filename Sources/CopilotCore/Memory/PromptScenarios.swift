@@ -252,7 +252,7 @@ public enum PromptScenarios {
         return nil
     }
 
-    public static let all: [Scenario] = base + examScenarios
+    public static let all: [Scenario] = base + examScenarios + citationScenarios
 
     static let base: [Scenario] = [
         // Живой тест COPILOT-06 (распознанный текст как есть): Kafka только в показанной подсказке прошлого хода.

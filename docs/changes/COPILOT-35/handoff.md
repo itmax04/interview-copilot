@@ -56,6 +56,25 @@ COPILOT-24 D1 (material is a guide) kept.
   secret-scan / l10n / build-app NOT RUN (no UI strings, no secrets touched).
   Executor decision: window split is equal-share per number (max 3), because production does not know which number the answer needs.
 
+## P-06 result
+- **P-06 (2026-12-09)** — 11 live scenarios `цитаты: …` in `Sources/CopilotCore/Memory/PromptScenariosCitations.swift` (added to
+  `PromptScenarios.all`, 46 → 57): legal 5 (exam uk/ru/en, regular uk/ru) + 1 with the number in a material (`ст. 257`), technical
+  interview 4 (en/uk/ru, CVE) + 1 with the number in a material (`RFC 9457`). Check = `Citation.unsupported(answer, sources)` empty,
+  sources = question, session instructions, materials, profile; with a given number the answer must keep its key. Tests
+  `CitationScenarioTests` (2). The scenario names avoid the word «экзамен» (an existing test counts exam scenarios by it).
+  Checks: `swift test --no-parallel` PASS (1068 tests, 159 suites).
+  **Live run** (`INTERVIEWCOPILOT_SMOKE_ONLY=цитаты swift run -c debug InterviewCopilot --smoke-memory 3`, owner's Groq chain,
+  gpt-oss-20b/120b, synthetic data): **9/33 runs PASS** — AC-04 **FAIL** for 8 of 11 scenarios.
+  - PASS 3/3: both «number given in a material» scenarios (number kept, nothing invented) and the Log4Shell question (no CVE number written).
+  - FAIL 3/3 (every run cites a number that is in no source): exam uk «статті 233», exam ru «статьёй 81», exam en «Article 17» (GDPR),
+    regular uk «стаття 34», regular ru «закон № 152»; interview en «RFC 6749», uk «ISO 27001», ru «RFC 7807».
+  - Reading: the R-01 prompt rule (`citationRule`) does not hold when the question asks for the number outright; the models answer from
+    memory (several of those numbers are in fact right, but outside the owner's materials). The rule only helps when the number is given.
+  - **R-04 decision is needed (owner, H-02):** `unsupported > 0` remains, so by the spec R-04 (strip/replace unsupported numbers) is
+    the candidate; it is NOT implemented (hints stream, a late rewrite changes visible text — see Executor decisions). Alternatives for the
+    owner: stronger wording / one-shot example in the rule, or accept it («the owner adds numbers to materials», spec «accepted by design»).
+  Not run: AC-04 «D1 exam scenario and existing scenarios still pass» — the non-citation scenarios were not re-run in this step.
+
 ## P-02 result
 - **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
   `Sources/CopilotCore/LLM/Citation.swift`: pure code (NSRegularExpression), no network, **not wired** into prompts or logs (P-03).
