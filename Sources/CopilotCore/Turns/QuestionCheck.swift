@@ -109,7 +109,10 @@ public enum QuestionCheck {
     "Розкажіть трохи про себе", "I'd like to hear how you ...") is a "question" even with no question mark: \
     ASR often drops it.
     - "incomplete": a lead-in or a fragment that is likely to be continued ("Расскажите про...", "А якщо..."). \
-    A fragment about a topic from the term list is "incomplete", not "not_question". "clean" is "".
+    A fragment about a topic from the term list is "incomplete", not "not_question". \
+    A statement of interest that names only a generic object and no topic («Мені цікавить ваш досвід.», «Нас интересует \
+    ваш опыт», "I'm interested in your experience") is "incomplete": the topic usually follows after a pause. A request to \
+    tell («Розкажіть про ваш досвід», "Tell me about yourself") is still a "question". "clean" is "".
     - "not_question": ONLY junk, coughs, sound words, ASR artifacts, acknowledgements ("ага", "добре, дякую"), \
     greetings and small talk about the call itself ("мене чути?"), or 3 words or fewer without a request. "clean" is "".
     An utterance of more than 3 words addressed to the candidate (it mentions "you"/"вы"/"ви", the candidate's \
@@ -120,6 +123,12 @@ public enum QuestionCheck {
     If a word in the text sounds like a term from the term list and fits the context, write the term from the list \
     in "clean" (e.g. "свадочинство" -> "судочинство"), but never insert a term that was not said.
     The "answered question" is context only: if the new text continues it, "clean" is the whole merged question.
+    New text that starts mid-sentence («з налаштуванням CI, зокрема як ви запускали тести паралельно») but says what is \
+    asked is a "question", not "incomplete": "clean" is the whole question, merged with the pending phrases. New text that \
+    adds a topic or a detail to the answered question is a "question" too, with the whole merged question in "clean".
+    Speech recognition also breaks words at wrong word boundaries and swaps similar-sounding words («Ще таки» -> «Що таке», \
+    «стекомі купою» -> «стеком і купою»): write the restored real words in "clean". Never write a word or a term that does \
+    not exist; when you cannot tell what was meant, keep the words as heard.
     """
 
     /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).

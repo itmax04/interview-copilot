@@ -7,7 +7,10 @@ import Testing
 @Suite("COPILOT-35 P-03 — citation rule in prompts (AC-01)")
 struct CitationRulePromptTests {
     private let profile = Profile(name: "p", resume: "r", job: "j", stories: "s")
-    private func sha(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
+    /// COPILOT-38 rule additions are undone first (`Copilot38PromptBaseline`): the golden still guards everything else.
+    private func sha(_ s: String) -> String {
+        SHA256.hash(data: Data(Copilot38PromptBaseline.undo(s).utf8)).map { String(format: "%02x", $0) }.joined()
+    }
     private func sys(_ t: SessionType, profile: Profile?, strict: Bool = true) -> String {
         PromptBuilder.system(profile: profile, redactPII: false, generalInstructions: "g",
                              session: SessionPrompt(type: t, instructions: "i", subject: "sub"), strictCitations: strict)

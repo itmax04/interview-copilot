@@ -107,7 +107,7 @@ struct AdherencePromptTests {
         let got = prompts(.standard)
         #expect(got.count == Self.golden.count, "prompt kinds \(got.count) vs golden \(Self.golden.count)")
         for (k, text) in got.sorted(by: { $0.key < $1.key }) {
-            #expect(sha(text) == Self.golden[k], "\(k) \(sha(text))")
+            #expect(sha(Copilot38PromptBaseline.undo(text)) == Self.golden[k], "\(k) \(sha(text))")
         }
     }
 

@@ -115,9 +115,10 @@ import Testing
     @Test("R-06, R-07: the hint prompt", arguments: [SessionType.interview, .regular, .exam])
     func hintRules(type: SessionType) {
         let s = PromptBuilder.system(profile: nil, redactPII: false, session: SessionPrompt(type: type))
-        #expect(s.contains(PromptBuilder.titleSourceRule))
+        // The title rule is in the interview prompt only: regular / exam prompts are at the Groq budget and rarely meet a vague lead-in.
+        #expect(s.contains(PromptBuilder.titleSourceRule) == (type == .interview))
         #expect(s.contains(PromptBuilder.phoneticReconstructionRule))
-        #expect(PromptBuilder.phoneticReconstructionRule.contains("«відпотоку» → «від потоку»"))
+        #expect(PromptBuilder.phoneticReconstructionRule.contains("«стекомі купою» → «стеком і купою»"))
         #expect(PromptBuilder.phoneticReconstructionRule.contains("(?)"))
     }
 

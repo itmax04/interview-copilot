@@ -55,6 +55,10 @@ enum InterviewCopilotMain {
             NSApplication.shared.setActivationPolicy(.accessory)
             exit(SmokeTest.panelResize())
         }
+        if let i = args.firstIndex(of: "--smoke-question-check") {
+            setvbuf(stdout, nil, _IOLBF, 0)
+            exit(SmokeTest.questionCheck(cases: i + 1 < args.count ? args[i + 1] : "evals/question-check/cases.jsonl"))
+        }
         if args.contains("--smoke-llm") {
             setvbuf(stdout, nil, _IOLBF, 0)
             exit(SmokeTest.run())

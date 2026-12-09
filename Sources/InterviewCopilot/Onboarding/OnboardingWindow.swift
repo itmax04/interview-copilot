@@ -229,14 +229,15 @@ private struct KeyStep: View {
                 Image(systemName: "lock").foregroundStyle(IC.secondary)
                 SecureField(saved ? "Сохранен — вставьте новый, чтобы заменить" : "Вставьте ключ gsk_…", text: $input)
                     .textFieldStyle(.plain)
+                // COPILOT-38 R-08: one «Проверить» — a typed key is saved and checked, otherwise the saved key is checked again.
                 Button("Проверить") {
                     let v = input
                     input = ""
-                    model.saveKey(v, for: .groq)
+                    if !v.trimmingCharacters(in: .whitespaces).isEmpty { model.saveKey(v, for: .groq) }
                     model.checkKey(.groq)
                 }
                 .buttonStyle(ICButtonStyle(primary: true))
-                .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty && !saved)
             }
             .padding(.leading, 12).padding(4)
             .background(IC.card, in: RoundedRectangle(cornerRadius: 12))
@@ -245,7 +246,6 @@ private struct KeyStep: View {
                 Image(systemName: saved ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(saved ? IC.green : IC.secondary)
                 Text(model.keyStatus[.groq] ?? (saved ? "Ключ сохранен" : "Нет ключа")).foregroundStyle(IC.secondary).font(.system(size: 12))
                 Spacer()
-                if saved { Button("Проверить") { model.checkKey(.groq) }.buttonStyle(.borderless) }
             }
             Link(destination: URL(string: "https://console.groq.com/keys")!) {
                 Label("Получить ключ на console.groq.com", systemImage: "arrow.up.right.square").font(.system(size: 13))
