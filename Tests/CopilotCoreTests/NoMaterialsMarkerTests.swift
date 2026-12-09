@@ -30,6 +30,40 @@ struct NoMaterialsMarkerTests {
         #expect(PromptBuilder.splitNoMaterials("\(m)\n**Ізоляція**\n- Read Committed").marked)
     }
 
+    @Test("marker in or after the title line is stripped, never becomes the heading (AC-04 fix)")
+    func markerNearTitle() {
+        #expect(PromptBuilder.splitNoMaterials("**\(m)** **Kafka**\n- пункт") == (true, "**Kafka**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("**\(m) Kafka**\n- пункт") == (true, "**Kafka**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("**Kafka**\n\(m)\n- пункт") == (true, "**Kafka**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("**Kafka**\n  **\(m)**\n- пункт") == (true, "**Kafka**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("**Kafka** \(m)\n- пункт") == (true, "**Kafka**\n- пункт"))
+        #expect(PromptBuilder.splitNoMaterials("\n\n  \(m)\n**Kafka**") == (true, "**Kafka**"))
+        // far below the title the text is the model's own: untouched
+        let late = "**Kafka**\n- а\n- б\n- в \(m)"
+        #expect(PromptBuilder.splitNoMaterials(late) == (false, late))
+        for full in ["**\(m)** **Kafka**\n- Read Committed", "**\(m) Kafka**\n- Read", "**Kafka**\n\(m)\n- Read Committed",
+                     "**Kafka**\n  **\(m)**\n- Read", "**Kafka** \(m)\n- Read"] {
+            let final = PromptBuilder.splitNoMaterials(full)
+            let chars = Array(full)
+            for i in 0...chars.count {
+                let partial = PromptBuilder.splitNoMaterials(String(chars[0..<i])).rest
+                #expect(!partial.contains("⟦") && !partial.contains("no-mat"), "prefix \(i) of \(full.debugDescription) shows \(partial.debugDescription)")
+                // a title may be shown early; once the marker line is complete the rest never contradicts the final text
+                if i >= chars.count - 1 { #expect(final.rest.hasPrefix(partial) || partial.hasPrefix(final.rest)) }
+            }
+        }
+    }
+
+    @Test("the marker rule is an explicit decision protocol the model cannot read as optional (AC-04 c)")
+    func ruleWording() {
+        let rule = PromptBuilder.noMaterialsRule
+        #expect(rule.contains(m))
+        #expect(rule.contains("MUST"))
+        #expect(rule.contains("very first line"))
+        #expect(rule.contains("do NOT") || rule.contains("do not"))
+        #expect(rule.contains("never write that line"))
+    }
+
     @Test("verdict: model marker or code case only on strict levels with sources")
     func verdict() {
         for level in [AdherenceLevel.strict, .materialsOnly] {

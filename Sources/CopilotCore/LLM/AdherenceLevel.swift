@@ -97,24 +97,46 @@ extension PromptBuilder {
     }
 
     /// COPILOT-36 R-05: asked of the model only on strict levels and only when the prompt carries materials, cards or a topic.
-    static let noMaterialsRule = "If the <materials>, <cards> and <active_topic> given above do not support your answer, write the exact line \(noMaterialsMarker) as the very first line of the output (before the bold title line), then the answer as usual; otherwise never write that line."
+    static let noMaterialsRule = "Output protocol — decide first: do the facts in <materials>, <cards> and <active_topic> above actually answer THIS question? If they are empty, about other topics, or only loosely related, they do NOT: then the very first line of your output MUST be exactly \(noMaterialsMarker) on a line of its own (the app removes it before display), followed by the bold title line and a short useful answer from general knowledge as usual. If they do answer it, never write that line."
 
-    /// COPILOT-36 R-05: strips the marker line from a (possibly partial) streamed answer. A text that so far is only the start
-    /// of the marker yields an empty `rest`, so no piece of it is ever shown. Tolerates leading spaces and `**` / `_` framing.
+    /// COPILOT-36 R-05: strips the marker from a (possibly partial) streamed answer. The marker is looked for on the first two
+    /// non-blank lines (the model may put it before the bold title, after it, or inside it): a line that is only the marker
+    /// (framing `**` / `_` and spaces tolerated) is dropped, a marker inside a line is cut out. A text that so far is only the
+    /// start of the marker yields an empty `rest`, and a partial marker at the end of the last line is held back, so no piece
+    /// of it is ever shown.
     public static func splitNoMaterials(_ text: String) -> (marked: Bool, rest: String) {
-        let t = text.drop { $0.isWhitespace }
-        let nl = t.firstIndex(where: \.isNewline)
-        let first = nl.map { t[..<$0] } ?? t
         let deco: Set<Character> = ["*", "_"]
-        var body = String(first.drop { deco.contains($0) || $0.isWhitespace })
-        while let last = body.last, deco.contains(last) || last.isWhitespace { body.removeLast() }
-        if body == noMaterialsMarker {
-            guard let nl else { return (true, "") }
-            return (true, String(t[nl...]).trimmingCharacters(in: .whitespacesAndNewlines))
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var out: [String] = []
+        var marked = false, changed = false, seen = 0
+        for (i, line) in lines.enumerated() {
+            if line.allSatisfy(\.isWhitespace) { if !(out.isEmpty && !marked) || i > 0 { out.append(line) }; continue }
+            guard seen < 2 else { out.append(line); continue }
+            seen += 1
+            let isLast = i == lines.count - 1
+            var body = String(line.drop { deco.contains($0) || $0.isWhitespace })
+            while let last = body.last, deco.contains(last) || last.isWhitespace { body.removeLast() }
+            if body == noMaterialsMarker { marked = true; changed = true; continue }
+            if line.contains(noMaterialsMarker) {
+                marked = true; changed = true
+                out.append(line.replacingOccurrences(of: "\\s*\(noMaterialsMarker)\\s*", with: "", options: .regularExpression)
+                    .replacingOccurrences(of: "\\*\\*\\s+", with: "**")
+                    .replacingOccurrences(of: "^\\s*\\*\\*\\*\\*\\s*", with: "", options: .regularExpression))
+                continue
+            }
+            if isLast {
+                // Still arriving: the whole text so far is a prefix of the marker (or only framing) → hold it back.
+                if seen == 1, noMaterialsMarker.hasPrefix(body) { return (false, "") }
+                if body.isEmpty || noMaterialsMarker.hasPrefix(body) { changed = true; continue }
+                if let k = (1..<noMaterialsMarker.count).reversed().first(where: { line.hasSuffix(String(noMaterialsMarker.prefix($0))) }) {
+                    out.append(String(line.dropLast(k))); changed = true; continue
+                }
+            }
+            out.append(line)
         }
-        // Still arriving: the whole text so far is a prefix of the marker (or only framing) → hold it back.
-        if nl == nil, noMaterialsMarker.hasPrefix(body) { return (false, "") }
-        return (false, text)
+        guard changed else { return (false, text) }
+        let rest = out.joined(separator: "\n")
+        return marked ? (true, rest.trimmingCharacters(in: .whitespacesAndNewlines)) : (false, rest)
     }
 
     /// COPILOT-36 R-05: a source reached the hint prompt — a material at the prompt gate, a base card, a card above the
