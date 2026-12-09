@@ -1,7 +1,7 @@
 # COPILOT-35: Handoff
 
 ID: COPILOT-35-handoff · Branch: `feat/copilot-35-hint-facts` (from `main` `52a2012`, owner's instruction) ·
-Status: **H-01 approved 2026-12-09 (defaults + amendment A1); plan.md written; P-01 next**
+Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01 done; P-02 next**
 
 ## Identity
 - Base: `main` `52a2012` (COPILOT-33 + 34 merged, PR #14). Tree clean at the start. Not pushed.
@@ -19,6 +19,26 @@ COPILOT-24 D1 (material is a guide) kept.
 - `intent.md`, `spec.md` written from reading `PromptBuilder` (`examSystem`, `regularSystem`, `system`, user part with
   `compactBudget`), `MaterialIndex`, `RecognitionVocabulary.keywords` / `mergedTerms` / `topMaterialTerms`, `TermBank`,
   `App.swift` term wiring, `SessionWizard` terms field, `evals/materials`.
+
+## P-01 result
+- **P-01 (2026-12-09, `73ad127`)** — retrieval measured, report-only, no production change. New `evals/materials-law/` (4 docs
+  uk/ru, 18 chunks; 18 clean + 7 garbled + 8 unrelated cases) and `evals/materials-tech/` (5 docs uk/ru/en, 17 chunks;
+  16 + 7 + 8), optional case fields `stt`, `number`. `copilot-eval materials --set it|law|tech` (default `it`, its PASS line
+  unchanged) prints extra `materials-gate` lines at 0.47 and at the hint gate 0.52 with `number_kept` (copy of
+  `PromptBuilder.clipped`, 280 chars, kept in the eval so production code is untouched). `scripts/run-evals.sh` knows
+  `materials-law`, `materials-tech` (not in the default list; exit 0). Table and proposed thresholds: `evals/README.md`.
+  Checks: `swift build` PASS; `scripts/run-evals.sh materials materials-law materials-tech` PASS (exit 0) — `it` 23/24, 2/8
+  as baseline; `scripts/secret-scan.sh` PASS (0 findings); `swift test` NOT RUN (no production change).
+  | Set | thr | clean | garbled | unrelated w/ chunk | number_kept |
+  |---|---:|---:|---:|---:|---:|
+  | it | 0.47 / 0.52 | 23/24 / 21/24 | – | 2/8 / 2/8 | – |
+  | law | 0.47 / 0.52 | 18/18 / 18/18 | 7/7 / 7/7 | 2/8 (0.51, 0.47) / 0/8 | 18/18 / 18/18 |
+  | tech | 0.47 / 0.52 | 16/16 / 15/16 | 7/7 / 7/7 | 1/8 (0.48) / 0/8 | 11/14 / 10/13 |
+  **R-07 verdict:** (1) clip defect CONFIRMED — tech `number_kept` 11/14: ISO A.8.28, RFC 9457, DP-POL-04 sit deep in a chunk and
+  the head clip drops them → fix candidate «clip around the sentence with the number / best match». (2) Unrelated at the
+  gate (0.52): the invented sets give 0/8, only the `it` set has the two known hits (0.52, 0.55); a gate raise (e.g. 0.56)
+  would cost `it` found 21/24 → fewer; evidence for the gate defect is the `it` set only — weak, decide in P-05. (3) Garbled
+  questions: no misses on either set (14/14) — no defect, so no «corrected-question query» fix. Caveat: small invented sets.
 
 ## Baseline (2026-12-09, `scripts/run-evals.sh`, exit 0)
 | Suite | Result |
@@ -53,4 +73,5 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-01: legal and tech materials eval sets, report-only (plan.md). Tier standard.
+- P-02: citation detector (`Citation.references` / `unsupported`, `CitationTests` red first), plan.md. Tier standard, new session.
+- P-05 will take only the clip fix (and maybe the gate) from the P-01 numbers above.
