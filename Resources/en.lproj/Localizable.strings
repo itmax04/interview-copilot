@@ -1144,3 +1144,4 @@
 "Не склеивать отдельные вопросы в один" = "Do not glue separate questions into one";
 "Законченный вопрос со знаком «?» начинает новый ход, а не дописывается к прошлому. Выключите, если вопрос часто разрывается паузой посередине." = "A complete question ending with «?» starts a new turn instead of being appended to the previous one. Turn off if a question is often split by a pause in the middle.";
 "Проверка «вопрос или нет» стартует по строке «Слышу», пока облачное распознавание ещё доделывает фразу. Ответ строится по итоговому тексту: если он отличается, проверка повторяется." = "The «question or not» check starts from the \"Heard\" line while cloud recognition is still finishing the phrase. The answer is built from the final text: if it differs, the check runs again.";
+"Модель не дала ответа" = "The model gave no answer";

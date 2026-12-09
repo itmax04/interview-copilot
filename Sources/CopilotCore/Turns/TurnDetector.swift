@@ -36,7 +36,7 @@ public struct Turn: Sendable, Equatable {
     /// check that failed open) — the hint model gets no «—» option. Set only by `QuestionGate`.
     public var mustAnswer = false
     /// COPILOT-34 F-1: the hint prompt has no «—» option — the owner asked (forced) or the gate decided to answer.
-    public var answerRequired: Bool { forced }
+    public var answerRequired: Bool { forced || mustAnswer }
     /// Текст вопроса для ответа, заголовка, поиска по базе и памяти: чистый, если есть, иначе распознанный.
     public var question: String { cleanQuestion ?? text }
 

@@ -233,7 +233,8 @@ final class AnswerController {
         // COPILOT-04 R-01: опережающий запрос забираем только на обычном (не follow-up) вопросе.
         // COPILOT-22 R-04: черновик начат без ручной просьбы и может ответить «—» — ручной ход его не забирает.
         // R-08: черновик продолжения построен по тому же склеенному тексту, поэтому текст совпадает и ход его забирает.
-        if !isFollowUp, !turn.forced, let d = draft, draftMatches, !d.declined {
+        // H-02 audit 2 F-1: a turn the question gate decided to answer (`mustAnswer`) does not take an unforced draft either.
+        if !isFollowUp, !turn.answerRequired, let d = draft, draftMatches, !d.declined {
             adopt(d, turn: turn, slot: slot, genID: genID)
             return
         }
@@ -435,7 +436,7 @@ final class AnswerController {
                 }.value
                 let (memory, chain) = await (memoryTask, chainTask)
                 let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
-                                               materials: materials, isFollowUp: isFollowUp, forced: turn.forced)
+                                               materials: materials, isFollowUp: isFollowUp, forced: turn.answerRequired)
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
                               label: label, genID: genID, expectedLanguage: expectedLang) { [weak self] answer in
@@ -669,6 +670,13 @@ final class AnswerController {
                             let restored = UnderstoodLine.answer(previous)
                             if !restored.isEmpty { self.onGlueRestored?(turn, restored) }
                         }
+                        return
+                    }
+                    if turn.mustAnswer {
+                        // H-02 audit 2 F-1: the gate decided to answer; a «—» despite the forced prompt never removes the
+                        // question silently — it stays with «Повторить».
+                        Log.metrics.notice("no_answer_kept turn=\(turn.id)")
+                        self.panel.history.update(entry: slot.entry, version: slot.version) { $0.status = .failed(L("Модель не дала ответа")) }
                         return
                     }
                     if versionCount == 1 { self.panel.history.remove(entry: slot.entry) }

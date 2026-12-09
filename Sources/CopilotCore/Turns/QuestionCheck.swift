@@ -384,6 +384,10 @@ public final class QuestionGate {
     private var token = 0
     /// Текст хода, чья проверка ещё идёт: если придёт следующий ход, он станет частью ожидающего текста.
     private var inFlight: String?
+    /// H-02 audit 2 F-2: the in-flight text is a tail glued to this answered turn id (nil — not a tail of an answered question).
+    private var inFlightChain: Int?
+    /// H-02 audit 2 F-2: `pending` holds tails of this answered turn id; a turn that does not continue it drops them.
+    private var tailChain: Int?
     private let sleep: @Sendable (TimeInterval) async -> Void
     /// P-07: ожидание после `incomplete`; ответ — только если за это время ничего не изменилось (тот же `waitToken`).
     public private(set) var autoAnswerWait: Task<Void, Never>?
@@ -421,6 +425,8 @@ public final class QuestionGate {
         cancelPrecheck()
         token += 1
         inFlight = nil
+        inFlightChain = nil
+        tailChain = nil
         pending.clear()
         answered.removeAll()
         autoAnsweredChains.removeAll()
@@ -436,10 +442,25 @@ public final class QuestionGate {
         }
         guard let checker else {
             Log.metrics.notice("question_check turn=\(turn.id) verdict=fail_open reason=no_key model=- ms=0 pending_words=0 clean_words=0")
+            // No gate at all (no key): the hint model's «—» stays the only filter, so no `mustAnswer`.
             deliver(turn, clean: nil, outcome: "fail_open")
             return
         }
-        if let previous = inFlight { pending.append(previous, at: now()) }
+        // H-02 audit 2 F-2: tails glued to an already answered question belong to that chain only. A turn that does not
+        // continue that chain drops them (and a superseded tail check), so a new topic is checked without the old one.
+        let continuesTailChain = turn.isContinuation && turn.id == tailChain
+        if let chain = tailChain, !continuesTailChain {
+            let dropped = QuestionGate.words(pending.text(at: now()))
+            Log.metrics.notice("pending_dropped turn=\(turn.id) chain=\(chain) words=\(dropped)")
+            pending.clear()
+            tailChain = nil
+        }
+        if let previous = inFlight, inFlightChain == nil || inFlightChain == turn.id && turn.isContinuation {
+            pending.append(previous, at: now())
+            if let c = inFlightChain { tailChain = c }
+        }
+        inFlight = nil
+        inFlightChain = nil
         token += 1
         let mine = token
 
@@ -449,6 +470,7 @@ public final class QuestionGate {
         let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
                                        subject: ctx.subject, terms: ctx.terms)
         inFlight = newText
+        inFlightChain = answeredContext == nil ? nil : turn.id
         onStatus(.checking)
         let reusable = precheckState.flatMap { p in
             checkOnPartial && answeredContext == nil && p.words == Self.normalizedWords(newText) && p.pending == input.pending ? p : nil
@@ -464,6 +486,7 @@ public final class QuestionGate {
         if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }
         guard mine == token else { return }   // пришёл следующий ход или Clear
         inFlight = nil
+        inFlightChain = nil
 
         let pendingWords = QuestionGate.words(input.pending + " " + newText)
         switch outcome.result {
@@ -473,7 +496,7 @@ public final class QuestionGate {
             // Review P-06: the pending lead-in (or a turn whose check was superseded) is answered with the new text,
             // never dropped. A continuation of an answered question keeps its glue heading.
             let merged = answeredContext == nil && !input.pending.isEmpty ? input.pending + " " + newText : nil
-            deliver(asAnswered(turn, context: answeredContext), clean: merged, outcome: "fail_open")
+            deliver(asAnswered(turn, context: answeredContext), clean: merged, outcome: "fail_open", mustAnswer: true)
         case .verdict(let r):
             Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
             switch r.verdict {
@@ -482,6 +505,8 @@ public final class QuestionGate {
                 deliver(asAnswered(turn, context: answeredContext), clean: r.clean, outcome: "question")
             case .incomplete, .notQuestion:
                 pending.append(newText, at: now())
+                // F-2: a tail of an answered question waits only for its own chain's continuation.
+                if answeredContext != nil { tailChain = turn.id }
                 onStatus(r.verdict == .incomplete ? .incomplete : .notQuestion)
                 onNoAnswer()
                 // P-08 (option 2): a long `not_question` may be a real question judged wrong — same 4 s safety net.
@@ -519,7 +544,8 @@ public final class QuestionGate {
             guard !text.isEmpty else { return }
             Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")
             self.onStatus(.question)
-            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil, outcome: "auto_after_wait")
+            self.deliver(self.asAnswered(turn, context: answeredContext), clean: answeredContext == nil ? text : nil, outcome: "auto_after_wait",
+                         mustAnswer: true)
         }
     }
 
@@ -532,13 +558,16 @@ public final class QuestionGate {
         return t
     }
 
-    private func deliver(_ turn: Turn, clean: String?, outcome: String?) {
+    /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
+    private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false) {
         var t = turn
         t.cleanQuestion = clean
+        t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
         t.checkOutcome = outcome
         t.checkedAt = outcome == nil ? nil : stamp()
         pending.clear()
+        tailChain = nil
         answered[t.id] = t.question
         onAnswer(t)
     }
