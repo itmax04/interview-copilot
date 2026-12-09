@@ -410,7 +410,8 @@ final class AnswerController {
                                   memory: memory, generalInstructions: bank.generalInstructions,
                                   materials: (settings.useProfile || isRegularCall || isExamCall) ? materials : [],
                                   session: sessionPrompt,
-                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced)
+                                  followUp: followUpContext(for: question, explicitFollowUp: isFollowUp), forced: forced,
+                                  strictCitations: settings.strictCitations)
     }
 
     private func route(_ turn: Turn, match: BankMatch, settings: AppSettings, materials: [MaterialHit] = [],
@@ -525,7 +526,7 @@ final class AnswerController {
             onReject = nil
         }
         let consume = makeConsumer(turn: turn, purpose: request.purpose, fallbackTop: fallbackTop, slot: slot, label: label,
-                                   requestedAt: Self.now(),
+                                   requestedAt: Self.now(), citationSources: Self.citationSources(of: request),
                                    genID: effectiveGenID, sanityGuard: guardCfg.map { OutputSanityGuard(config: $0) },
                                    onReject: onReject, refine: refine, onComplete: onComplete)
         generation = Task { [weak self] in
@@ -574,10 +575,20 @@ final class AnswerController {
         onTopicReconstructed?(rawQuestion, heading)
     }
 
+    /// COPILOT-35 R-03: everything the model saw — system part (profile, instructions) and the user part (materials, cards,
+    /// topic, transcript, question). A citation number found in none of them is «unsupported».
+    nonisolated static func citationSources(of request: LLMRequest) -> [String] {
+        // The previous answer of a refine is the thing being audited, not a source.
+        let strip = try? NSRegularExpression(pattern: "<previous_answer>.*?</previous_answer>", options: [.dotMatchesLineSeparators])
+        return [request.system] + request.messages.map { m in
+            strip?.stringByReplacingMatches(in: m.text, range: NSRange(m.text.startIndex..., in: m.text), withTemplate: "") ?? m.text
+        }
+    }
+
     /// Вывод ответа в его версию истории (S-03, S-04, R-10; COPILOT-09 R-08). `speculative` — ответ начат опережающим
     /// запросом (метрика COPILOT-04). `genID` изолирует поток от старых генераций; `sanityGuard` отсекает мусор и смесь языков.
     private func makeConsumer(turn: Turn, purpose: LLMPurpose, fallbackTop: [CardScore], slot: Slot, label: String,
-                              requestedAt: Double, speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
+                              requestedAt: Double, citationSources: [String] = [], speculative: Bool = false, genID: UInt64? = nil, sanityGuard: OutputSanityGuard? = nil,
                               onReject: (@MainActor (OutputSanityGuard.Issue, ProviderID?) -> Void)? = nil,
                               refine: RefineKind? = nil, onComplete: ((String) -> Void)? = nil) -> @MainActor (ChainEvent) -> Void {
         var text = ""
@@ -705,6 +716,10 @@ final class AnswerController {
                     // Строка «понял вопрос» (COPILOT-15 R-10) — только для владельца на панели: в память и историю идёт ответ.
                     let answer = UnderstoodLine.answer(text)
                     Log.metrics.notice("understood_line turn=\(turn.id) state=\(UnderstoodLine.state(text), privacy: .public)")
+                    // COPILOT-35 R-03: numbers only (cited / not found in the prompt); the answer text is never logged.
+                    if purpose == .hint {
+                        Log.metrics.notice("\(Citation.logLine(turn: turn.id, answer: answer, sources: citationSources), privacy: .public)")
+                    }
                     onComplete?(answer)
                     self.onAnswer?(AnswerRecord(turn: turn, source: provider?.rawValue ?? "?", model: actualModel, cardID: nil,
                                                 text: answer, firstTokenMs: firstMs, cardShownMs: nil, usage: usage, refine: refine))
@@ -865,7 +880,7 @@ final class AnswerController {
             }
         }
         d.attach(makeConsumer(turn: turn, purpose: .hint, fallbackTop: d.fallbackTop, slot: slot, label: "generated",
-                              requestedAt: d.startedAt, speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
+                              requestedAt: d.startedAt, citationSources: d.request.map(Self.citationSources(of:)) ?? [], speculative: true, genID: genID, sanityGuard: sanityGuard, onReject: onReject))
     }
 
     /// Подпись вида ответа рядом с моделью — на языке интерфейса (COPILOT-12: раньше «generated» было по-английски
@@ -929,7 +944,8 @@ final class AnswerController {
                                                   answerLanguage: PromptBuilder.answerLanguage(setting: settings.language.whisperCode, question: turn.text),
                                                   memory: memory, generalInstructions: bank.generalInstructions,
                                                   materials: settings.useProfile || isRegularCall ? lastMaterials : [],
-                                                  session: sessionPrompt, followUp: followUpContext(for: turn.text))
+                                                  session: sessionPrompt, followUp: followUpContext(for: turn.text),
+                                                  strictCitations: settings.strictCitations)
         // Задержка для сильной модели считаем от нажатия.
         let manual = Turn(id: turn.id, text: turn.text, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
         guard let slot = entry(for: turn, kind: .strong) else { return }
@@ -1019,7 +1035,8 @@ final class AnswerController {
             let memory = await self.memoryContext(for: entry.question, turnID: entry.turnID)
             let request = PromptBuilder.refine(self.hintRequest(question: entry.question, base: nil, top: [], settings: settings,
                                                                 memory: memory, materials: self.lastMaterials, forced: turn.forced),
-                                               previousAnswer: previous, instruction: instruction)
+                                               previousAnswer: previous, instruction: instruction,
+                                               strictCitations: settings.strictCitations)
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
             self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind)

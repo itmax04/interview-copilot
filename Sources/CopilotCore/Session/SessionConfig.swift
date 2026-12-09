@@ -31,6 +31,8 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     public var subject = ""
     /// Термины на эту сессию (COPILOT-32 R-17): через запятую или с новой строки; в профиль не записываются.
     public var terms = ""
+    /// COPILOT-35 R-05: `terms` were pre-filled from the materials (marked «из материалов»), not typed; not carried into the next session.
+    public var termsAuto = false
     public var company = ""
     public var jobDescription = ""
     public var language: RecognitionLanguage = .uk
@@ -62,6 +64,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
         c.company = ""
         c.jobDescription = ""
         c.instructions = ""
+        if c.termsAuto { c.terms = ""; c.termsAuto = false }
         c.style = nil
         c.plannedMinutes = min(max(c.plannedMinutes, Self.plannedMinutesRange.lowerBound), Self.plannedMinutesRange.upperBound)
         return c
@@ -83,6 +86,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
         profileID = v(.profileID, d.profileID)
         subject = v(.subject, d.subject)
         terms = v(.terms, d.terms)
+        termsAuto = v(.termsAuto, d.termsAuto)
         company = v(.company, d.company)
         jobDescription = v(.jobDescription, d.jobDescription)
         language = v(.language, d.language)
@@ -96,7 +100,7 @@ public struct SessionConfig: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case type, profileID, subject, terms, company, jobDescription, language, firstProvider, instructions
+        case type, profileID, subject, terms, termsAuto, company, jobDescription, language, firstProvider, instructions
         /// Raw key `autoAnswerV2` (COPILOT-27 R-07); legacy `autoGenerate` and `autoAnswer` keys are ignored so Auto Answer On is default.
         case autoGenerate = "autoAnswerV2"
         case saveTranscript, reviewAfterEnd, plannedMinutes, style

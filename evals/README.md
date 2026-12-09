@@ -247,6 +247,32 @@ LocalVQE ~48 ms per 1 s of audio (M1, CPU).
 
 The miss at 0.47 is "реентерабельность" (ru) vs "реентрантність" (uk) in the notes: a rare term in different languages.
 
+### `materials --set law|tech` (COPILOT-35 R-06, report-only)
+- `evals/materials-law/` — invented labour-law, civil-procedure and limitation notes (uk, ru; 18 chunks, article numbers
+  inside the text); `evals/materials-tech/` — invented security / standards, auth protocols, engineering process, API and
+  data-protection notes (uk, ru, en; 17 chunks, ISO / RFC / CVE numbers inside). `cases.jsonl` as for `it`, plus optional
+  `"stt": true` (garbled variant) and `"number"` (expected citation number); `"unrelated": true` is informative only.
+- Run: `copilot-eval materials --set it|law|tech [--verbose]` or `scripts/run-evals.sh materials-law materials-tech`.
+  `it` is the default and keeps its PASS/FAIL line; `law` and `tech` print `REPORT-ONLY` and never fail the run.
+  Each set also prints two `materials-gate` lines: at the search threshold 0.47 and at the hint gate 0.52
+  (`PromptBuilder`, `compactBudget`): clean / garbled found in top 4, unrelated with a fragment, and `number_kept` — the
+  expected number is still in the fragment text after the 280-character clip (a copy of `PromptBuilder.clipped` in the eval).
+
+| Date | Set | Threshold | Clean | Garbled | Unrelated with a chunk | number_kept |
+|---|---|---:|---:|---:|---:|---:|
+| 2026-12-09 | it (24 / 8) | 0.47 | 23/24 | – | 2/8 | – |
+| 2026-12-09 | it | 0.52 (hint gate) | 21/24 | – | **2/8** (0.52, 0.55) | – |
+| 2026-12-09 | law (18 + 7 / 8) | 0.47 | 18/18 | 7/7 | 2/8 (0.51, 0.47) | 18/18 |
+| 2026-12-09 | law | 0.52 (hint gate) | 18/18 | 7/7 | 0/8 | 18/18 |
+| 2026-12-09 | tech (16 + 7 / 8) | 0.47 | 16/16 | 7/7 | 1/8 (0.48) | **11/14** |
+| 2026-12-09 | tech | 0.52 (hint gate) | 15/16 | 7/7 | 0/8 | **10/13** (1 not found) |
+
+Thresholds set from this first measurement (not enforced by the script yet; P-05 decides after R-07): found in top 4 ≥ 90%
+(clean + garbled together), unrelated with a chunk ≤ 3/8 at 0.47 and ≤ 2/8 at the hint gate (the `it` set sits exactly on
+it), `number_kept` — regression floor = measured (law 18/18, tech 11/14), target ≥ 90% (tech misses it: three numbers deep
+in a chunk — ISO A.8.28, RFC 9457, DP-POL-04 — are cut by the 280-character head clip). Garbled questions did not miss on
+these sets; the sets are small and invented, so this is a floor for regressions, not a field accuracy estimate.
+
 ## `bank --first-only` (COPILOT-08 AC-04): why "Prepare" matters
 Each card of the example keeps only its first phrasing — as the owner's question before preparation.
 

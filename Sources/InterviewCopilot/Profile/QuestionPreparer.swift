@@ -191,7 +191,8 @@ final class QuestionPreparer {
                 if !items.isEmpty {
                     let request = QuestionPreparation.draftsRequest(items, profile: self.bank.profile,
                                                                     generalInstructions: self.bank.generalInstructions,
-                                                                    redactPII: settings.piiFilterEnabled)
+                                                                    redactPII: settings.piiFilterEnabled,
+                                                                    strictCitations: settings.strictCitations)
                     let result = await ChainText.collect(chain, request)
                     guard self.isCurrent(run), self.sameProfile(profileID) else { return }
                     switch result {

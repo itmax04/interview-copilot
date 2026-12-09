@@ -106,6 +106,24 @@ final class SessionWizardModel {
         self.model = model
         self.bank = bank
         self.listening = listening
+        refreshAutoTerms()
+    }
+
+    /// COPILOT-35 R-05: «Термины на эту сессию» — пусто → подставить термины из материалов профиля (и вакансии), пометка «из материалов».
+    /// Поле, которое владелец набрал сам, не перезаписывается. Вызывается при смене профиля, типа и после загрузки вакансии.
+    func refreshAutoTerms() {
+        var extracted: [String] = []
+        if model.settings.autoSessionTerms, let id = config.profileID, bank.profiles.contains(where: { $0.id == id }) {
+            let p = bank.library.load(id)
+            let withJob = config.type == .interview || config.type == .mock
+            extracted = MaterialTerms.extract(materials: bank.library.materialTexts(id).map(\.text), subject: "",
+                                              jobDescription: withJob ? config.applyingJob(to: p).job : "",
+                                              language: config.language, ownerTerms: p.terms)
+        }
+        let r = SessionTerms.prefill(text: config.terms, isAuto: config.termsAuto, extracted: extracted,
+                                     enabled: model.settings.autoSessionTerms)
+        config.terms = r.text
+        config.termsAuto = r.isAuto
     }
 
     var errors: [String] {
@@ -206,6 +224,7 @@ final class SessionWizardModel {
                 if !info.company.isEmpty { config.company = info.company }
                 config.jobDescription = (info.title.isEmpty ? "" : info.title + "\n\n") + info.description
                 importMessage = "Вакансия загружена — проверьте и поправьте текст"
+                refreshAutoTerms()
                 Log.app.info("job import ok chars=\(info.description.count)")
             case .failure(let e):
                 failImport(e.description)
@@ -380,7 +399,7 @@ struct SessionWizardView: View {
         HStack(spacing: 4) {
             ForEach(SessionType.allCases) { t in
                 let selected = state.config.type == t
-                Button { state.config.type = t } label: {
+                Button { state.config.type = t; state.refreshAutoTerms() } label: {
                     Label(t.title, systemImage: t == .interview ? "person.fill" : t == .exam ? "graduationcap" : t == .regular ? "phone" : "sparkles")
                         .font(.system(size: 14, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? .white : IC.ink)
@@ -409,7 +428,7 @@ struct SessionWizardView: View {
             typePicker
             Text(typeHint).font(.system(size: 12)).foregroundStyle(IC.secondary).fixedSize(horizontal: false, vertical: true)
             field("Профиль") {
-                Picker("Профиль", selection: Binding(get: { state.config.profileID ?? "" }, set: { state.config.profileID = $0 })) {
+                Picker("Профиль", selection: Binding(get: { state.config.profileID ?? "" }, set: { state.config.profileID = $0; state.refreshAutoTerms() })) {
                     ForEach(state.bank.profiles) { Text($0.name).tag($0.id) }
                 }
                 .labelsHidden()
@@ -431,8 +450,12 @@ struct SessionWizardView: View {
             }
             // COPILOT-32 R-17: термины только на эту сессию — в профиль не записываются.
             field("Термины на эту сессию") {
-                TextField("Через запятую: Kubernetes, судочинство, CQRS", text: $state.config.terms)
+                TextField("Через запятую: Kubernetes, судочинство, CQRS",
+                          text: Binding(get: { state.config.terms }, set: { state.config.terms = $0; state.config.termsAuto = false }))
                     .textFieldStyle(.roundedBorder)
+                if state.config.termsAuto {
+                    Label("из материалов", systemImage: "sparkles").font(.system(size: 11)).foregroundStyle(IC.secondary)
+                }
                 Text("Помогают проверке вопроса узнать термин, который распознался с ошибкой. Постоянные термины — в профиле, раздел «Термины».")
                     .font(.system(size: 11)).foregroundStyle(IC.secondary).fixedSize(horizontal: false, vertical: true)
             }

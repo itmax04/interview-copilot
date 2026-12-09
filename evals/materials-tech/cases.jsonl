@@ -1,0 +1,31 @@
+{"q": "За яким стандартом ви будуєте систему управління інформаційною безпекою?", "expect": "Систему управління інформаційною безпекою", "number": "ISO 27001"}
+{"q": "Який стандарт застосовуєте для безпеки хмарних сервісів?", "expect": "Контролі хмарних сервісів", "number": "ISO 27017"}
+{"q": "Як ви відстежуєте відомі вразливості в залежностях?", "expect": "Відомі вразливості ми відстежуємо", "number": "CVE-2031-40012"}
+{"q": "Як швидко патчите критичні вразливості?", "expect": "Відомі вразливості ми відстежуємо", "number": "CVSS"}
+{"q": "Як часто проводите тестування на проникнення?", "expect": "Тестування на проникнення проводить"}
+{"q": "Какой RFC описывает OAuth 2.0 и какой flow у мобильных клиентов?", "expect": "Авторизацию делегируем по OAuth 2.0", "number": "RFC 6749"}
+{"q": "Зачем нужен PKCE для публичных клиентов?", "expect": "Авторизацию делегируем по OAuth 2.0", "number": "RFC 7636"}
+{"q": "Как проверяется подпись ID-токена в OpenID Connect?", "expect": "Идентификацию поверх OAuth выполняет", "number": "RFC 7519"}
+{"q": "Какую версию TLS вы требуете для взаимной аутентификации сервисов?", "expect": "Для служебного взаимодействия сервисов", "number": "RFC 8446"}
+{"q": "Какой второй фактор вы используете для сотрудников?", "expect": "Двухфакторную аутентификацию сотрудников", "number": "RFC 6238"}
+{"q": "What does your code review process look like for payment changes?", "expect": "Every change goes through a pull request", "number": "A.8.28"}
+{"q": "How do you roll out changes to production?", "expect": "We deploy with a canary release"}
+{"q": "How are incidents classified and who writes the post-mortem?", "expect": "Incidents are classified from SEV-1", "number": "ENG-STD-17"}
+{"q": "What do you do when a scanner reports a known vulnerability?", "expect": "Dependency updates run through a bot", "number": "CVE-2031-40012"}
+{"q": "What standard do your public APIs follow for error bodies?", "expect": "Public APIs follow the HTTP semantics", "number": "RFC 9457"}
+{"q": "За який час ви повідомляєте регулятора про витік даних?", "expect": "Персональні дані ми обробляємо", "number": "DP-POL-04"}
+{"q": "За яким стандартом ви будуєте систему управління інформаційної безпеки ISO двадцять сім тисяч один?", "expect": "Систему управління інформаційною безпекою", "stt": true}
+{"q": "Як ви відстежуєте вразливості по СВЕ ідентифікаторам?", "expect": "Відомі вразливості ми відстежуємо", "stt": true}
+{"q": "Какой флоу OAuth у мобильных клиентов и зачем нужен ПКСЕ?", "expect": "Авторизацию делегируем по OAuth 2.0", "stt": true}
+{"q": "Как проверяют подпись ай-ди токена через ЖВКС?", "expect": "Идентификацию поверх OAuth выполняет", "stt": true}
+{"q": "Какая версия ТЛС нужна для мутуал аутентификации?", "expect": "Для служебного взаимодействия сервисов", "stt": true}
+{"q": "How do you do a canary relies and automatic roll back?", "expect": "We deploy with a canary release", "stt": true}
+{"q": "How are the incidents sorted and who writes the post mortem templates?", "expect": "Incidents are classified from SEV-1", "stt": true}
+{"q": "Розкажіть про себе і про вашу останню роботу.", "unrelated": true}
+{"q": "Какие у вас зарплатные ожидания?", "unrelated": true}
+{"q": "Tell me about a conflict with your manager.", "unrelated": true}
+{"q": "Де ви бачите себе через п'ять років?", "unrelated": true}
+{"q": "Почему вы хотите работать именно у нас?", "unrelated": true}
+{"q": "What is your biggest strength?", "unrelated": true}
+{"q": "Як ви справляєтесь зі стресом?", "unrelated": true}
+{"q": "Расскажите про вашу самую большую ошибку и чему она научила.", "unrelated": true}

@@ -71,7 +71,8 @@ final class StylePreview {
         let request = PromptBuilder.hintRequest(
             question: questionText, transcript: [], cards: [], baseCard: nil, profile: context.profile,
             redactPII: context.settings.piiFilterEnabled, answerLanguage: language, generalInstructions: context.generalInstructions,
-            session: SessionPrompt(type: context.sessionType, instructions: context.sessionInstructions, style: style))
+            session: SessionPrompt(type: context.sessionType, instructions: context.sessionInstructions, style: style),
+            strictCitations: context.settings.strictCitations)
         let settings = context.settings, secrets = context.secrets, providers = providers
         task = Task { [weak self] in
             try? await Task.sleep(for: delay)
