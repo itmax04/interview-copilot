@@ -74,8 +74,16 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
   Keychain behaviour at launch.
 - Live smokes and the R-09 live check (quit during a review, relaunch, look for `review_resume`): NOT RUN (Keychain prompt, owner).
 
+## Checks (session 3, HEAD `c46d584`)
+- `swift test`: **PASS**, 1162 tests in 175 suites (the known `resetDropsThePrecheck` flake did not occur).
+- `scripts/run-evals.sh`: **PASS** — turn 36/49/21 cases, premature 0, missed 0; bank top1 94.9 %, top3 100 %, false 0/12;
+  filter-text 254/254; exam-followup 58/58; memory 8/8, 0/2; materials found_in_top4 23/24, unrelated 2/8.
+- `scripts/secret-scan.sh`: **PASS**, 0 findings.
+- `scripts/check-localization.sh`: **PASS**, 1055 keys, 0 missing, 0 format mismatches.
+- `scripts/build-app.sh`: **PASS**, build 37.607 (`c46d5843387c`), signed «InterviewCopilot».
+- No code changed in this session, so no new review.
+- Live smokes and the R-09 live check: **NOT RUN** (Keychain prompt, owner; commands above).
+
 ## Next
-1. Full checks on HEAD (background); fix failures.
-2. Re-review is done (approve); no new review needed unless step 1 forces code changes.
-3. Update this file and `.relay/handoff.md`, push `feat/copilot-38-question-continuation`, open a PR to `main` (owner's
-   standing permission; never merge, never force-push). PR body: R-01…R-09, checks, NOT RUN live items.
+1. Branch pushed, PR to `main` opened (owner's standing permission); never merged by Claude.
+2. Owner: live smokes after allowing Keychain access, review and merge decision.
