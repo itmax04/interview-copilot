@@ -1,7 +1,7 @@
 # COPILOT-35: Handoff
 
 ID: COPILOT-35-handoff · Branch: `feat/copilot-35-hint-facts` (from `main` `52a2012`, owner's instruction) ·
-Status: **H-01 approved 2026-12-09 (defaults + amendment A1); P-01, P-02, P-03 done; P-04 next**
+Status: **P-01…P-07 done; waiting for H-02 (owner calls on the Desktop build)**
 
 ## Identity
 - Base: `main` `52a2012` (COPILOT-33 + 34 merged, PR #14). Tree clean at the start. Not pushed.
@@ -90,6 +90,46 @@ COPILOT-24 D1 (material is a guide) kept.
   with the previous commit on 3 runs each: «стиль» 3/12 vs 3/12, «границы: склеенный» 3/6 vs 4/6 — no regression from this change.
 - AC-04 status: NOT fully met (2 of 11 scenarios). Options for H-02: accept (famous standard IDs), a third wording attempt, or R-04 strip
   limited to ISO/RFC-style IDs.
+
+## P-07 result (2026-12-09)
+- **Full checks on `0e8490b`** (before review fixes): `swift test --no-parallel` PASS (1069 tests, 160 suites); `scripts/run-evals.sh` PASS
+  exit 0, every line equal to the baseline; `scripts/secret-scan.sh` PASS (0 findings); `scripts/check-localization.sh` PASS (1023 keys,
+  0 missing, 0 format mismatches); `scripts/build-app.sh` PASS (`OK: dist/InterviewCopilot.app`, signed `com.itmax04.interviewcopilot`).
+- **Independent review** (relay-review): standard tier (no security / data-loss / concurrency reason for strong), one pass, fresh
+  subagent on Sonnet 5.5 medium, ~6 tool calls, over `git diff 52a2012..0e8490b` (Swift code). Verdict: **approve with fixes**
+  (2 medium, 3 low). Handling:
+  1. Medium, CONFIRMED — flag off still put `citationRule` into card drafts (`QuestionPreparation.draftsRequest`) and the answer-style
+     preview (`AnswerStyleEditor` → `hintRequest`). **Fixed** in `b4651b8`: `draftsRequest(strictCitations:)`, both callers pass
+     `settings.strictCitations`; test `draftRequestFollowsStrictCitations`. `SmokeTest` / `PromptScenarios` keep the default (on) on
+     purpose: they test the rule.
+  2. Medium — `PromptBuilder.excerpt` (R-07) is not gated by `strictCitations`. **Not changed, by design**: R-07 is a retrieval fix
+     (keep the number the excerpt is about), independent of the citation rule. Carve-out to AC-01 «flag off → equal to `52a2012`»:
+     a material chunk over the clip limit with a document number past the head is clipped around the number even with the flag off.
+  3. Low, CONFIRMED — `excerpt` trapped when `maxChars < 2 × numbers` (unreachable: limits 280/360). **Fixed**: `guard share > 0`; test `tinyLimit`.
+  4. Low, PLAUSIBLE — a number that is a prefix of an earlier one («ст. 25» inside «ст. 257») was located at the wrong place. **Fixed**:
+     search resumes after the previous match; test `prefixNumber`.
+  5. Low, PLAUSIBLE, not measured — `MaterialTerms.extract` runs on the main actor (wizard refresh, session start) with an O(B×T) bigram
+     filter; large materials may stall the UI. **Not changed** (owner's materials are small notes); follow-up candidate if H-02 shows a lag.
+- **Full checks on `b4651b8`** (final code): `swift test --no-parallel` PASS (1072 tests, 160 suites); `scripts/run-evals.sh` PASS exit 0,
+  every line equal to the baseline (materials it 23/24, 2/8); `scripts/run-evals.sh materials-law materials-tech` PASS exit 0 (law 25/25,
+  2/8 at 0.47, number_kept 18/18; tech 23/23, 1/8, number_kept 13/14 / 12/13 at 0.52); `scripts/secret-scan.sh` PASS (0 findings);
+  `scripts/check-localization.sh` PASS (0 missing); `scripts/build-app.sh` PASS.
+- **Desktop:** app not running → `~/Desktop/InterviewCopilot.app` replaced from `dist/` of `b4651b8` via `ditto --noextattr --noqtn`;
+  `codesign --verify --deep --strict` OK.
+- **For the owner:** prompt-size guards raised — `PromptBuilderTests` 8_600 → 9_500 chars, `SlurredSpeechAccuracyTests` 8_400 → 8_900
+  (rule ≈ +520 chars, reminder ≈ +450 chars ≈ +240 tokens per hint turn in total; Groq TPM budget — owner may veto).
+
+### Acceptance criteria (spec.md)
+| AC | Status | Evidence |
+|---|---|---|
+| AC-01 rule in every hint prompt, flag off = base | PASS (one carve-out) | `CitationRulePromptTests` (P-03): exam/regular/interview/AI interview/refine contain `citationRule`, exam lacks «and you are uncertain», D1 wording present, sha256 goldens for flag off; card drafts and style preview follow the flag since `b4651b8`. Carve-out: R-07 excerpt clip is always on (review item 2). |
+| AC-02 `CitationTests` ≥ 30 strings | PASS | 37 test functions + 14-string no-false-hit list uk/ru/en (P-02); green in the final `swift test`. |
+| AC-03 session terms | PASS (unit) | `MaterialTermsTests` (19, legal and tech note + job description, owner terms win, typed field kept, empty → empty, flag off → old); wizard UI not launched — H-02. |
+| AC-04 live citation scenarios | **Accepted residual** (owner, 2026-12-09) | 11 scenarios, live ×3: 9 of 11 PASS (26/33 runs), both «number in a material» kept. Still failing, accepted as is: `цитаты: техн. интервью uk, без материала` (ISO/IEC 27001, 0/3) and `… ru, без номера в материале` (RFC 7807, 1/3). R-04 (strip) NOT implemented by owner decision. D1 / existing scenarios: only one full smoke run 49/57, failures = known flaky style/limits ones, no regression on 3-run comparison (P-06 follow-up); not re-run in P-07 (owner's key, flaky). |
+| AC-05 evals and checks | PASS | Baseline lines equal; `materials-law`, `materials-tech` at recorded numbers; full checks PASS on `b4651b8` (above). |
+| AC-06 owner calls on the Desktop build | NOT RUN | H-02: owner's calls, log `session_terms auto>0`, `hint_citation unsupported=0`. |
+
+Unverified: AC-06 (owner calls), wizard «из материалов» label in the running app, live AC-04 runs after the review fixes (fixes do not touch hint prompts with the flag on), UI lag of term extraction on large materials.
 
 ## P-02 result
 - **P-02 (2026-12-09, red `2455cd0`, green `677810d`)** — `Citation.references(in:)` and `Citation.unsupported(answer:sources:)` in
@@ -181,8 +221,7 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-06 done at `d38b62b` (branch `feat/copilot-35-hint-facts`, working tree clean, not pushed). AC-04 met for 9 of 11 live scenarios;
-  open: tech interview uk (ISO) and ru (RFC) — see «P-06 follow-up». **Owner decision (2026-12-09): accept as is** — the two tech-interview scenarios (famous standard IDs) stay open; no further wording attempt, R-04 not implemented. List them as unverified AC-04 items in P-07.
-- Next action: P-07 — full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`),
-  independent review (relay-review, standard), AC table in this file. Then H-02 (owner calls; R-04 decision closed: accepted as is).
-- Not run yet in this task: secret-scan / l10n / build-app after P-05/P-06; AC-04 «D1 exam scenario still passes» only via flaky full smoke 49/57.
+- P-07 done (`b4651b8` code, handoff commit after it; branch `feat/copilot-35-hint-facts`, not pushed). **H-02 (owner):** calls on
+  `~/Desktop/InterviewCopilot.app` per AC-06 — one interview and one legal session (exam or regular), session terms left empty, profile with
+  materials; then send the log lines `session_terms`, `hint_citation`. Owner also decides on the raised prompt-size guards (9_500 / 8_900).
+- After H-02: push and PR to `main` (owner's decision).
