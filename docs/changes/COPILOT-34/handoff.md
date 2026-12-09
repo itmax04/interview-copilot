@@ -153,5 +153,35 @@ no speech text copied here. 12 turns, 9 hints shown, total p50 2599 / p90 6898 m
 - **F-4 (known, out of scope):** STT garbles the branch-of-law term (turns 1–2, the owner repeated the question 3×);
   session `terms` empty. Hint facts cite wrong articles/codes (seen in turns 6, 9, 10) — hint-model facts, separate task.
 
+## Audit 2 fixes — F-1 and F-2 (2026-12-09)
+- **Done:** red tests `c6b9651` (`QuestionGateAuditFixTests`, 8 cases, synthetic; 3 red as intended: auto_after_wait /
+  fail_open still unforced, stale tail in `pending`), fix `8b6dc68`.
+  - F-1: `QuestionGate.deliver(mustAnswer:)` marks `auto_after_wait` and check-failure `fail_open` turns `Turn.mustAnswer`;
+    `Turn.answerRequired = forced || mustAnswer`. `AnswerController` builds the hint with `forced: turn.answerRequired`
+    (forced prompt: no «—» option, `forcedRule`), does not adopt an unforced draft for such a turn, and if the model still
+    replies «—» the entry stays with status «Модель не дала ответа» + Retry (log `no_answer_kept`) instead of being removed.
+  - F-2: a tail checked `incomplete`/`not_question` as a continuation of an answered question tags `pending` with its chain
+    (`tailChain`); the next turn that does not continue that chain clears `pending` first (log `pending_dropped turn= chain=
+    words=`). A superseded in-flight tail check of an answered chain is not carried into another turn either.
+- **Verified:** `swift build` PASS; `swift test --no-parallel` 997 tests PASS; `run-evals.sh turn turn-glue turn-manual`
+  PASS (36/49/21 cases, premature 0, missed 0); `check-localization.sh` 0 missing; `secret-scan.sh` 0 findings;
+  `build-app.sh` EXIT=0. Desktop: app not running → `~/Desktop/InterviewCopilot.app` replaced from `dist/` of `8b6dc68`
+  (`ditto --noextattr --noqtn`), `codesign --verify --deep --strict` PASS, `cmp` binary PASS. Groq check eval and full
+  `run-evals.sh`: NOT RUN. Review: self-review of the diff only (not independent).
+- **Executor decisions:**
+  - Veto removed only for `auto_after_wait` and `fail_open` with a checker (timeout / rate limit / http / parse). A plain
+    `question` verdict keeps the «—» option (the gate said «question», the hint model's «—» there is a rare second
+    opinion, no audit evidence against it). `fail_open reason=no_key` keeps the veto: without a key there is no gate and
+    «—» is the only filter (otherwise every utterance would get a hint).
+  - Forced prompt reused for `mustAnswer` (its `forcedRule` text says the candidate asked; acceptable wording, no new prompt).
+  - A glue rebuild (continuation with an earlier version) that gets «—» keeps the old COPILOT-22 behaviour (previous version
+    restored), also for `mustAnswer` — nothing is lost there.
+  - Manual / forced turns unchanged (forced «—» still removes the entry, as before). No existing test changed.
+  - F-2 edge kept: if an unanswered lead-in and an answered-chain tail were both pending, a new turn drops both (rare).
+
 ## Next
-Fix F-1 (auto-answer must not be vetoed by «—») and F-2 (stale tail of an answered chain mixed into the next question) on this branch: red tests first, then code, `swift test --no-parallel`, turn evals; then owner retest. No push.
+Owner retest (new Desktop build): 1) a question that the check calls `not_question`/`incomplete` and that waits 4 s must
+get a hint, never appear and vanish (log `auto_after_wait`, no `not_a_question` on that turn; `no_answer_kept` if the model
+still refused); 2) ask a question, add a short tail («и ещё…»), then switch to a new topic — the new heading must not carry
+the old topic (log `pending_dropped`, check `pending_words` = new turn only); 3) a lead-in + continuation of a new question
+still merges. Then audit by numbers. No push.
