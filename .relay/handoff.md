@@ -1,5 +1,7 @@
 # Handoff pointer
 
+- Newest: COPILOT-33 owner report «не распознаёт / нет ответа» (2026-12-09 07:4x) diagnosed: network outage via iPhone hotspot from 07:39:31 (all Groq/Gemini calls timed out), not branch code — details in COPILOT-33 handoff «Owner report». Open: `precheck_start` logged for <3 words (inflates report `starts`), fix offered to owner. Next: owner retest on stable network / H-03 call. No push.
+
 - Newest: COPILOT-33 P-06 done: full checks PASS on `b7084d7` (970 tests, evals, secret-scan, l10n, build); review (Sonnet, approve with fixes) — unused partial check now cancelled; `LatencyReport` counts `precheck` lines; Desktop copy + codesign PASS. Next: owner H-03 call with `speculativeAnswers` + `checkOnPartial` on, then audit by numbers. No push.
 
 - Newest: COPILOT-33 P-04 (retired Groq backup model replaced by `openai/gpt-oss-20b`, `5b65363`) and P-05 (R-10 `checkOnPartial` wired: gate, trigger, App, Settings toggle, 967 tests PASS) done; flags `speculativeAnswers` / `checkOnPartial` off by default. Next: P-06 full checks + review, then H-03 owner call with both flags on. No push.
