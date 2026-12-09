@@ -62,6 +62,16 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
     public var review: SessionReview?
     /// Предложения переноса в профиль после ИИ-собеседования (COPILOT-20 R-13); у прежних сессий — nil.
     public var carryover: SessionCarryover?
+    /// COPILOT-37 R-13: во время звонка был выбран «Без профиля» — поздний разбор не добавляет резюме и вакансию,
+    /// даже если глобальный выбор потом вернули. nil — у сессий до 37 (решает текущая настройка).
+    public var profileDisabled: Bool?
+
+    /// Можно ли передать профиль в разбор этой сессии: решение, принятое во время звонка, важнее текущего меню.
+    public func allowsProfileInReview(currentUseProfile: Bool) -> Bool {
+        guard config?.type != .regular else { return false }
+        if let profileDisabled { return !profileDisabled && currentUseProfile }
+        return currentUseProfile
+    }
 
     public init(id: String, startedAt: Date, source: String?) {
         self.id = id
@@ -69,7 +79,7 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         self.source = source
     }
 
-    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review, carryover }
+    enum CodingKeys: String, CodingKey { case id, startedAt, endedAt, source, utterances, turns, exchanges, config, ownerUtterances, micMutedIntervals, pausedIntervals, review, carryover, profileDisabled }
 
     // Старые файлы истории без новых полей читаются (COPILOT-06).
     public init(from decoder: Decoder) throws {
@@ -89,6 +99,7 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         review = try? c.decodeIfPresent(SessionReview.self, forKey: .review)
         // То же для переноса в профиль: повреждённый блок пропадает, расшифровка открывается.
         carryover = try? c.decodeIfPresent(SessionCarryover.self, forKey: .carryover)
+        profileDisabled = try? c.decodeIfPresent(Bool.self, forKey: .profileDisabled)
     }
 }
 

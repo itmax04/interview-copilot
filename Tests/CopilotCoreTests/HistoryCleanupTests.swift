@@ -107,3 +107,41 @@ struct HistoryCleanupTests {
         #expect(f.store.load(old.id) == nil)
     }
 }
+
+/// COPILOT-37 R-13: «Без профиля» во время звонка сохраняется в записи и действует при позднем разборе.
+@MainActor
+@Suite("Без профиля и поздний разбор — COPILOT-37 R-13")
+struct ReviewProfileDecisionTests {
+    @Test func recordDecisionOutranksCurrentMenu() throws {
+        var r = SessionRecord(id: "2026-01-01T10-00-00", startedAt: Date(), source: nil)
+        var c = SessionConfig(); c.type = .interview; r.config = c
+        #expect(r.allowsProfileInReview(currentUseProfile: true))          // старые записи — по текущей настройке
+        #expect(!r.allowsProfileInReview(currentUseProfile: false))
+        r.profileDisabled = true
+        #expect(!r.allowsProfileInReview(currentUseProfile: true))         // профиль вернули после звонка — всё равно без резюме
+        r.profileDisabled = false
+        #expect(r.allowsProfileInReview(currentUseProfile: true) && !r.allowsProfileInReview(currentUseProfile: false))
+        c.type = .regular; r.config = c
+        #expect(!r.allowsProfileInReview(currentUseProfile: true))
+        // Сохраняется и читается; старые файлы без поля — nil.
+        r.profileDisabled = true
+        let data = try JSONEncoder().encode(r)
+        #expect(try JSONDecoder().decode(SessionRecord.self, from: data).profileDisabled == true)
+        let legacy = #"{"id":"x","startedAt":0}"#
+        #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(legacy.utf8)).profileDisabled == nil)
+    }
+
+    @Test func turningProfileOffOnceSticks() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sessions = SessionController(store: SessionStore(directory: dir),
+                                         questionAudio: QuestionAudioStore(directory: dir.appendingPathExtension("a")),
+                                         sttBakeoff: dir.appendingPathExtension("b"))
+        sessions.start(source: nil, retentionDays: 30)
+        sessions.profileUseChanged(true)
+        #expect(sessions.current?.profileDisabled == false)
+        sessions.profileUseChanged(false)
+        sessions.profileUseChanged(true)
+        #expect(sessions.current?.profileDisabled == true)
+    }
+}

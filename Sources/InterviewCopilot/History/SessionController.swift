@@ -121,6 +121,19 @@ final class SessionController {
     }
 
     /// «Микрофон выкл.» нажат или отпущен (COPILOT-18 D7): отрезок отмечается в сессии — разбор не примет молчание за отсутствие ответа.
+    /// COPILOT-37 R-13: «Без профиля» хоть раз за сессию — запоминается в записи; возврат профиля это не отменяет.
+    func profileUseChanged(_ use: Bool) {
+        guard current != nil else { return }
+        if !use {
+            guard current?.profileDisabled != true else { return }
+            current?.profileDisabled = true
+        } else {
+            guard current?.profileDisabled == nil else { return }
+            current?.profileDisabled = false
+        }
+        scheduleSave()
+    }
+
     func micMuteChanged(off: Bool, at now: Date = Date()) {
         guard current != nil else { return }
         MicMutedInterval.apply(muted: off, at: now, to: &current!.micMutedIntervals)

@@ -415,9 +415,18 @@ final class AnswerController {
     }
 
     /// A material above the prompt gate (0.52), a base card, a card above the card gate (0.62) or a topic reached the hint prompt.
-    private func gatesPassed(base: BankCard?, top: [CardScore], materials: [MaterialHit], compactBudget: Bool = true) -> Bool {
+    /// COPILOT-37 R-14: тема засчитывается, только если она попадает в запрос этого вопроса (`promptTopic`).
+    private func gatesPassed(question: String, isFollowUp: Bool? = nil, base: BankCard?, top: [CardScore], materials: [MaterialHit],
+                             compactBudget: Bool = true) -> Bool {
         PromptBuilder.anySourceReachedPrompt(materialScores: materials.map(\.score), hasBaseCard: base != nil,
-                                             cardScores: top.map(\.score), hasTopic: activeTopic != nil, compactBudget: compactBudget)
+                                             cardScores: top.map(\.score),
+                                             hasTopic: promptTopic(for: question, explicitFollowUp: isFollowUp) != nil,
+                                             compactBudget: compactBudget)
+    }
+
+    private func promptTopic(for question: String, explicitFollowUp: Bool? = nil) -> ActiveTopic? {
+        FollowUpContext.promptTopic(question: question, isFollowUp: explicitFollowUp ?? FollowUpDetector.isFollowUp(question),
+                                    active: activeTopic, previous: previousTopic)
     }
 
     private func hintRequest(question: String, base: BankCard?, top: [CardScore], settings: AppSettings,
@@ -460,7 +469,8 @@ final class AnswerController {
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,
                               label: label, genID: genID, expectedLanguage: expectedLang,
-                              noMaterials: self.noMaterialsContext(settings, passed: self.gatesPassed(base: base, top: top, materials: materials))) { [weak self] answer in
+                              noMaterials: self.noMaterialsContext(settings, passed: self.gatesPassed(question: turn.text, isFollowUp: isFollowUp,
+                                                                                                    base: base, top: top, materials: materials))) { [weak self] answer in
                     self?.activeTopic?.lastShownHint = answer
                 }
             }
@@ -866,7 +876,7 @@ final class AnswerController {
             let request = self.hintRequest(question: text, base: base, top: top, settings: settings, memory: memory,
                                            materials: d.materials)
             d.fallbackTop = top
-            d.noMaterials = self.noMaterialsContext(settings, passed: self.gatesPassed(base: base, top: top, materials: d.materials))
+            d.noMaterials = self.noMaterialsContext(settings, passed: self.gatesPassed(question: text, base: base, top: top, materials: d.materials))
             d.request = request
             d.expectedLanguage = expectedLang
             let chain = await Task.detached { ChainFactory.chain(settings: settings, secrets: secrets, providers: providers) }.value
@@ -996,7 +1006,7 @@ final class AnswerController {
         let manual = Turn(id: turn.id, text: turn.text, speechEndedAt: Self.now(), firedAt: Self.now(), forced: true)
         guard let slot = entry(for: turn, kind: .strong) else { return }
         generate(turn: manual, chain: chain, request: request, fallbackTop: lastMatch?.top ?? [], slot: slot, label: "strong",
-                 noMaterials: noMaterialsContext(settings, passed: gatesPassed(base: settings.useProfile ? lastMatch?.matched?.card : nil,
+                 noMaterials: noMaterialsContext(settings, passed: gatesPassed(question: turn.text, base: settings.useProfile ? lastMatch?.matched?.card : nil,
                                                                               top: settings.useProfile ? lastMatch?.top ?? [] : [],
                                                                               materials: settings.useProfile || isRegularCall ? lastMaterials : [],
                                                                               compactBudget: false)))
@@ -1054,7 +1064,7 @@ final class AnswerController {
         let isFollowUp = explicitFollowUp ?? FollowUpDetector.isFollowUp(question)
         let active = tasks.active()
         if active != nil, isFollowUp { tasks.touch() }
-        let contextTopic = isFollowUp ? activeTopic : (FollowUpDetector.isShortQuestion(question) ? previousTopic : nil)
+        let contextTopic = promptTopic(for: question, explicitFollowUp: isFollowUp)
         return FollowUpContext(activeTask: active?.promptSummary, isFollowUp: isFollowUp,
                                activeTopic: contextTopic,
                                transcriptUnclear: TranscriptSanityCheck.looksUnclear(question))
@@ -1093,7 +1103,7 @@ final class AnswerController {
             guard !Task.isCancelled, self.activeGenerationID == genID else { return }
             self.generate(turn: turn, chain: chain, request: request, fallbackTop: [], slot: slot, label: "уточнение", genID: genID, refine: kind,
                           noMaterials: self.noMaterialsContext(settings, passed: previousGrounded
-                                                                   || self.gatesPassed(base: nil, top: [], materials: self.lastMaterials)))
+                                                                   || self.gatesPassed(question: entry.question, base: nil, top: [], materials: self.lastMaterials)))
         }
     }
 

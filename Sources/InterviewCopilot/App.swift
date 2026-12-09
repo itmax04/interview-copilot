@@ -502,6 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = model.settings
         let old = lastSettings ?? s
         sessions.retentionDays = s.historyRetentionDays
+        if liveSession.isActive, s.useProfile != old.useProfile { sessions.profileUseChanged(s.useProfile) }   // COPILOT-37 R-13
         // COPILOT-26 R-07: смена клавиши ответа во время сессии — монитор ⌥ ставится или снимается сразу.
         if liveSession.isActive, force || s.answerKeyChoice != old.answerKeyChoice {
             installAnswerKeyMonitor(for: liveSession.config)
@@ -910,6 +911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessions.start(source: listening.source.displayName, retentionDays: model.settings.historyRetentionDays, config: c)
         // COPILOT-37 R-10: имена файлов аудио — от того же времени начала, что и запись истории (удаление одной сессии).
         if let started = sessions.current?.startedAt { listening.sessionStartedAt = started }
+        sessions.profileUseChanged(model.settings.useProfile)   // R-13
         turns.autoEnabled = c.autoGenerate   // COPILOT-26: выключено = ручной режим (press)
         panelModel.history.clear()
         panelModel.detection = panelModel.detection.next(on: .reset)
