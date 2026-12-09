@@ -285,3 +285,12 @@ History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red t
 - Checks: `swift test --no-parallel` 1104 PASS; `run-evals.sh exam-followup` 58/58; secret-scan 0 findings; l10n PASS
   (no strings changed).
 - AC-04 row: c PASS (18/18); a partly (strict ≥ standard not met for «Коротко:» by 1 case, noise); b PASS; d not re-run.
+
+## Owner decision on AC-04 residuals (2026-12-09)
+- Owner: «Принимаю, звоню» — accepts the AC-04 residuals (a: «Коротко:» strict 2/3 vs standard 3/3; «без латиницы» 0/12 on
+  every level because of technology names; b: 3 `gemini-flash-lite` number drops, same on standard; d not re-run) and
+  goes to the H-02 call.
+- Desktop copy refreshed from `609d651` (contains the ⚠ fix `bf95318`): `scripts/build-app.sh` PASS, `ditto --noextattr
+  --noqtn` to `~/Desktop/InterviewCopilot.app`, `codesign --verify --deep --strict` OK (18:31).
+- Next: owner H-02 call on «Строго», session language «Українська» (checklist above); then audit by numbers (standard, new
+  session) and the push / PR decision.
