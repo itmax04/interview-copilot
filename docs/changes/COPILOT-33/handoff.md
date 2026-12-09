@@ -246,6 +246,9 @@ read locally on the owner's request; not copied here (Ukrainian law practice que
 - Also open: `precheck_start` counted for < 3 words (see above).
 
 ## Next
+**Owner decision 2026-12-09: fix the gluing of separate questions first** → new task COPILOT-34 (branch
+`feat/copilot-34-<short-name>` from `feat/copilot-33-hint-latency`; intent → spec → plan). Evidence: PID 62089 turns 1
+and 3 (`turn_glued gap_ms=3637/3485`, 4 fragments glued with 2× `auto_after_wait`). Earlier note:
 Owner decides from «Owner run PID 62089»: (a) `checkOnPartial` stays off / is reworked; (b) which confusion to fix
 first (gluing of separate questions, STT terms, hint facts, screenshot prompt) — likely a new task. Small fixes on this
 branch: `models` count in timing mode, `precheck_start` < 3 words. Previous plan:
