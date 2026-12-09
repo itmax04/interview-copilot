@@ -281,3 +281,170 @@ struct TurnGlueTests {
         #expect(d.gluePrefix == nil)   // нечего клеить: pending пуст
     }
 }
+
+/// COPILOT-34 P-01a: separate complete questions must not be glued (R-01, R-02, R-05, R-07). Red until P-01b.
+/// «Answered» = the delivered text was set (`setDeliveredText`), as `TurnController` does after the hint starts.
+@Suite("TurnDetector glue — COPILOT-34 separate questions")
+struct SeparateQuestionsTests {
+    func detector(separate: Bool = true) -> TurnDetector {
+        var cfg = TurnDetector.Config()
+        cfg.separateQuestions = separate
+        return TurnDetector(config: cfg)
+    }
+
+    func say(_ d: inout TurnDetector, _ text: String, _ start: Double, _ end: Double) {
+        d.interviewerStartedSpeaking(at: start)
+        d.interviewerStoppedSpeaking(at: end)
+        d.phraseFinal(text, speechEnd: end)
+    }
+
+    /// Fires the next turn; `answered` marks it as delivered (the hint started).
+    func fireNext(_ d: inout TurnDetector, from: Double, until: Double, answered: Bool = true) -> Turn? {
+        var t = from
+        while t <= until {
+            if let turn = d.tick(at: t) {
+                if answered { d.setDeliveredText(turn.text, forTurn: turn.id) }
+                return turn
+            }
+            t += 10
+        }
+        return nil
+    }
+
+    static let q1 = "Как вы настраиваете репликацию в Postgres?"
+    static let q2 = "Чем отличаются транзакции от блокировок?"
+    static let q3 = "Что такое составной индекс в базе данных?"
+
+    // MARK: R-01
+
+    @Test func threeCompleteQuestions35SecondsApartAreThreeTurns() {
+        var d = detector()
+        say(&d, Self.q1, 0, 2500)
+        let a = fireNext(&d, from: 2500, until: 5000)
+        say(&d, Self.q2, (a?.firedAt ?? 0) + 3500, (a?.firedAt ?? 0) + 6000)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 6000, until: (a?.firedAt ?? 0) + 9000)
+        say(&d, Self.q3, (b?.firedAt ?? 0) + 3500, (b?.firedAt ?? 0) + 6000)
+        let c = fireNext(&d, from: (b?.firedAt ?? 0) + 6000, until: (b?.firedAt ?? 0) + 9000)
+        #expect([a?.id, b?.id, c?.id] == [1, 2, 3])
+        #expect([a?.isContinuation, b?.isContinuation, c?.isContinuation] == [false, false, false])
+        #expect(b?.text == Self.q2)
+        #expect(c?.text == Self.q3)
+    }
+
+    @Test func completeQuestionInsideTheWindowStartsANewTurn() {
+        var d = detector()
+        say(&d, Self.q1, 0, 2500)
+        let a = fireNext(&d, from: 2500, until: 5000)
+        say(&d, Self.q2, (a?.firedAt ?? 0) + 1000, (a?.firedAt ?? 0) + 3000)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3000, until: (a?.firedAt ?? 0) + 6000)
+        #expect(b?.isContinuation == false)
+        #expect(b?.id == (a?.id ?? 0) + 1)
+        #expect(b?.text == Self.q2)
+    }
+
+    // MARK: R-02
+
+    @Test func questionAfterAnsweredTurnWithFourWordsAndMarkIsANewTurn() {
+        var d = detector()
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000)   // answered
+        say(&d, "А как вы их мониторите?", (a?.firedAt ?? 0) + 1500, (a?.firedAt ?? 0) + 3000)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3000, until: (a?.firedAt ?? 0) + 6000)
+        #expect(b?.isContinuation == false)
+        #expect(b?.id == (a?.id ?? 0) + 1)
+    }
+
+    @Test func leadInWithTwoWordTailTwoSecondsLaterStillGlues() {
+        var d = detector()
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000)   // answered
+        say(&d, "в продакшене?", (a?.firedAt ?? 0) + 2000, (a?.firedAt ?? 0) + 3200)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3200, until: (a?.firedAt ?? 0) + 6000)
+        #expect(b?.isContinuation == true)
+        #expect(b?.id == a?.id)
+        #expect(b?.text == "Расскажите про ваш опыт с очередями сообщений. в продакшене?")
+    }
+
+    @Test func danglingLeadInWithLongTailGlues() {
+        var d = detector()
+        say(&d, "Розкажіть мені про сервіс, який", 0, 2000)
+        let a = fireNext(&d, from: 2000, until: 6000)
+        #expect(a != nil)
+        say(&d, "використовує черги повідомлень для платежів?", (a?.firedAt ?? 0) + 1500, (a?.firedAt ?? 0) + 4000)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 4000, until: (a?.firedAt ?? 0) + 8000)
+        #expect(b?.isContinuation == true)
+        #expect(b?.id == a?.id)
+    }
+
+    @Test func unansweredLeadInKeepsGluingLongerTails() {
+        var d = detector()
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000, answered: false)
+        say(&d, "Особенно про надёжность доставки.", (a?.firedAt ?? 0) + 1500, (a?.firedAt ?? 0) + 3500)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3500, until: (a?.firedAt ?? 0) + 7000)
+        #expect(b?.isContinuation == true)
+        #expect(b?.id == a?.id)
+    }
+
+    @Test func backchannelIsStillDroppedWithTheFlagOn() {
+        var d = detector()
+        say(&d, Self.q1, 0, 2500)
+        let a = fireNext(&d, from: 2500, until: 5000)
+        say(&d, "Хорошо, спасибо.", (a?.firedAt ?? 0) + 800, (a?.firedAt ?? 0) + 1300)
+        #expect(d.pendingText.isEmpty)
+        #expect(fireNext(&d, from: (a?.firedAt ?? 0) + 1300, until: (a?.firedAt ?? 0) + 9000) == nil)
+    }
+
+    // MARK: R-05
+
+    /// Lead-in (not answered), then `count` two-word fragments 300 ms apart; returns the next turn.
+    func fragmentPile(count: Int) -> (first: Turn?, next: Turn?) {
+        var d = detector()
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000, answered: false)
+        let fragments = ["про черги", "в Kafka", "и Rabbit", "у проді"]
+        var t = (a?.firedAt ?? 0) + 1000
+        for f in fragments.prefix(count) {
+            say(&d, f, t, t + 700)
+            t += 1000
+        }
+        return (a, fireNext(&d, from: t, until: t + 6000))
+    }
+
+    @Test func threeFragmentsStillGlue() {
+        let r = fragmentPile(count: 3)
+        #expect(r.next?.isContinuation == true)
+        #expect(r.next?.id == r.first?.id)
+    }
+
+    @Test func fourConsecutiveFragmentsAreNotGlued() {
+        let r = fragmentPile(count: 4)
+        #expect(r.next != nil)
+        #expect(r.next?.isContinuation == false)
+        #expect(r.next?.id == (r.first?.id ?? 0) + 1)
+    }
+
+    // MARK: R-07
+
+    @Test func flagOffKeepsGluingSeparateQuestions() {
+        var d = detector(separate: false)
+        say(&d, Self.q1, 0, 2500)
+        let a = fireNext(&d, from: 2500, until: 5000)
+        say(&d, Self.q2, (a?.firedAt ?? 0) + 3500, (a?.firedAt ?? 0) + 6000)
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 6000, until: (a?.firedAt ?? 0) + 9000)
+        #expect(b?.isContinuation == true)
+        #expect(b?.id == a?.id)
+        #expect(b?.text == Self.q1 + " " + Self.q2)
+    }
+
+    @Test func flagOffKeepsGluingFourFragments() {
+        var d = detector(separate: false)
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000, answered: false)
+        var t = (a?.firedAt ?? 0) + 1000
+        for f in ["про черги", "в Kafka", "и Rabbit", "у проді"] { say(&d, f, t, t + 700); t += 1000 }
+        let b = fireNext(&d, from: t, until: t + 6000)
+        #expect(b?.isContinuation == true)
+        #expect(b?.id == a?.id)
+    }
+}

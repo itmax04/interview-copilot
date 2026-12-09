@@ -97,6 +97,14 @@ public struct TurnDetector: Sendable {
         /// COPILOT-32 P-08: включена проверка вопроса (Groq) — реплика из 2 слов (не бэкченнел) тоже становится ходом
         /// после паузы, и вопрос/не вопрос решает проверка, а не `minWords`. Одно слово по-прежнему не ход.
         public var shortTurnsToCheck = false
+        /// COPILOT-34 R-07 (P-01a stub, no effect yet): separate complete questions are not glued into one turn.
+        public var separateQuestions = false
+        /// COPILOT-34 R-01 (stub): a phrase with «?» and at least this many words is a complete question on its own.
+        public var glueNewQuestionMinWords = 4
+        /// COPILOT-34 R-02 (stub): after an answered turn only a tail of at most this many words glues.
+        public var glueTailMaxWords = 3
+        /// COPILOT-34 R-05 (stub): more consecutive fragments than this are not glued onto one turn.
+        public var fragmentGlueMax = 3
 
         public init(thresholdMs: Double = 1000) {
             self.thresholdMs = thresholdMs

@@ -388,6 +388,10 @@ public final class QuestionGate {
     /// P-07: ожидание после `incomplete`; ответ — только если за это время ничего не изменилось (тот же `waitToken`).
     public private(set) var autoAnswerWait: Task<Void, Never>?
     private var waitToken = 0
+    /// COPILOT-34 R-04/R-07 (P-01a stub, no effect yet): limit auto-answers per chain and on fragments.
+    public var separateQuestions = false
+    /// COPILOT-34 R-04 (stub): no auto-answer when the pending text has fewer words in total.
+    public var autoAnswerMinWords = 4
 
     public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
                 sleep: (@Sendable (TimeInterval) async -> Void)? = nil) {
