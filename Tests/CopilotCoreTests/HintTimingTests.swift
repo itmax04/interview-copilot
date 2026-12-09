@@ -127,6 +127,29 @@ import Testing
         #expect(r.stats["redecode_ms"]?.p50 == 1400)
         #expect(r.stats["check_ms"] == LatencyReport.Stats(count: 1, p50: 500, p90: 500, max: 500))   // auto_after_wait excluded
     }
+
+    @Test func precheckLinesGiveHitRate() {
+        // COPILOT-33 R-10 / AC-08: `precheck_start` = checks started on the partial, `precheck turn=` = finals that met one.
+        let log = """
+        x [metrics] precheck_start words=6 silence_ms=610
+        x [metrics] precheck turn=1 reused=1 partial_words=6 final_words=6
+        x [metrics] precheck_start words=5 silence_ms=640
+        x [metrics] precheck_start words=7 silence_ms=600
+        x [metrics] precheck turn=2 reused=0 partial_words=7 final_words=8
+        x [metrics] precheck turn=3 reused=1 partial_words=4 final_words=4
+        """
+        let r = LatencyReport.parse(log)
+        #expect(r.precheckStarts == 3)
+        #expect(r.prechecks == 3)
+        #expect(r.precheckReused == 2)
+        #expect(r.render().contains("precheck: starts=3 finals=3 reused=2 (67%)"))
+    }
+
+    @Test func noPrecheckLineWithoutPrechecks() throws {
+        let r = LatencyReport.parse(try fixture())
+        #expect(r.precheckStarts == 0 && r.prechecks == 0 && r.precheckReused == 0)
+        #expect(!r.render().contains("precheck"))
+    }
 }
 
 @MainActor

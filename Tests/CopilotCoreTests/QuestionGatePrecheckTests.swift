@@ -57,6 +57,32 @@ import Testing
         #expect(sink.answered[0].cleanQuestion == "Что такое составной индекс?")
     }
 
+    /// The partial's check hangs until cancelled; the final's check answers at once.
+    final class HangingPartialChecker: QuestionChecking, @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome {
+            if !input.turnText.contains("составной") {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                lock.withLock { cancelled = Task.isCancelled }
+            }
+            return QuestionCheckOutcome(result: .verdict(.init(verdict: .question, clean: "Что такое составной индекс?")), model: "stub", ms: 1)
+        }
+        var partialCancelled: Bool { lock.withLock { cancelled } }
+    }
+
+    @Test func unusedPartialCheckIsCancelledWhenTheFinalDiffers() async {
+        // Review P-06: a partial check the final cannot reuse must not keep running (a wasted Groq call / TPM).
+        let checker = HangingPartialChecker()
+        let sink = Sink()
+        let g = gate(checker, sink: sink, enabled: true)
+        g.precheck(partial: "что такое индекс в базе")
+        await g.submit(turn("Что такое составной индекс в базе данных"))
+        for _ in 0..<100 where !checker.partialCancelled { try? await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(checker.partialCancelled)
+        #expect(sink.answered.count == 1)
+    }
+
     @Test func flagOffIgnoresPrecheck() async {
         let checker = ScriptedChecker([question])
         let sink = Sink()
