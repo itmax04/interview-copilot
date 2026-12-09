@@ -136,8 +136,8 @@ final class TurnController {
     }
 
     /// COPILOT-34 R-02: the gate answered (`true`) or held back (`false`) the last turn.
-    func markAnswered(_ answered: Bool) {
-        detector.markAnswered(answered)
+    func markAnswered(_ answered: Bool, turnID: Int? = nil) {
+        detector.markAnswered(answered, turnID: turnID)
     }
 
     /// COPILOT-34 R-06: why the continuation glued (`tail|unfinished|window`) — for the `turn_glued` log line.

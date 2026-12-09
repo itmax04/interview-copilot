@@ -203,7 +203,11 @@ public struct TurnDetector: Sendable {
     }
 
     /// COPILOT-34 R-02: the question gate answered (`true`) or held back (`false`) the last fired turn.
-    public mutating func markAnswered(_ answered: Bool) { glueAnswered = answered && glueTurnID != nil }
+    /// With `turnID` the verdict applies only if that turn is still the open glue turn (a late verdict of an earlier turn is ignored).
+    public mutating func markAnswered(_ answered: Bool, turnID: Int? = nil) {
+        if let turnID, turnID != glueTurnID { return }
+        glueAnswered = answered && glueTurnID != nil
+    }
 
     /// Итоговый (повторно распознанный) текст хода `id` доставлен: к нему клеится продолжение, его повторяет ⌃⌥↩.
     public mutating func setDeliveredText(_ text: String, forTurn id: Int) {

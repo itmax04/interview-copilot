@@ -411,6 +411,20 @@ struct SeparateQuestionsTests {
         }
     }
 
+    /// A late `question` verdict of turn N must not mark turn N+1 as answered (review finding 4).
+    @Test func lateVerdictOfAnEarlierTurnDoesNotMarkTheNewTurn() {
+        var d = detector()
+        say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+        let a = fireNext(&d, from: 3000, until: 5000)
+        d.markAnswered(false)
+        say(&d, "Особенно про надёжность доставки.", (a?.firedAt ?? 0) + 1500, (a?.firedAt ?? 0) + 3500)
+        d.markAnswered(true, turnID: (a?.id ?? 0) - 1)   // verdict of some other, earlier turn
+        let unglue = d.takeUnglue()
+        let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3500, until: (a?.firedAt ?? 0) + 7000)
+        #expect(unglue == nil)
+        #expect(b?.isContinuation == true)
+    }
+
     @Test func unglueIsReportedWithNumbersOnly() {
         var d = detector()
         say(&d, Self.q1, 0, 2500)
