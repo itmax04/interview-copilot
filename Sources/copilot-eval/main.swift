@@ -765,7 +765,8 @@ case "question-check":
 case "latency":
     // COPILOT-33 R-02: per-stage hint latency from a unified-log export (numbers-only lines; `hint_timing`, or older
     // `turn_end` / `redecode` / `question_check` / `first_token`). Usage: copilot-eval latency [--log <file>]
-    // (default evals/latency/fixture.log). Export a call: log show --predicate 'subsystem BEGINSWITH "com.itmax04"'
+    // (default evals/latency/fixture.log). Export a call with the WHOLE subsystem (provider 429 lines are not in the
+    // `metrics` category): /usr/bin/log show --info --predicate 'subsystem == "com.itmax04.interviewcopilot"'
     // --start '…' --end '…' > evals/results/<name>.log (git-ignored).
     args.removeFirst()
     let path = option("--log") ?? "evals/latency/fixture.log"

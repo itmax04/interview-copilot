@@ -135,7 +135,22 @@ call). My P-01b `hint_timing` already logs the draft path (`path=draft`, `reques
 by numbers whether TPM allows it; real new work = R-10 (P-05) and R-07 (P-04). AC-07/AC-09 hold: the flag stays off
 by default until the owner switches it on.
 
+## P-04 — R-07 backup model and 429 in the report
+- Checked 2026-12-09 against console.groq.com/docs/deprecations (+ models page): `llama-3.3-70b-versatile` and
+  `llama-3.1-8b-instant` shut down 2026-08-16 (the models page still lists them — conflict, deprecations page wins);
+  `qwen/qwen3.6-27b` shut down 2026-09-14 (replacement `qwen/qwen3.8-27b`, preview). So the old backup default was a dead
+  model: every 429 of `gpt-oss-120b` fell through to a failing step.
+- `bf6ac83` red tests `GroqBackupMigrationTests`; fix: `ModelIDs.groqBackup` default **`openai/gpt-oss-20b`** (Production,
+  250K TPM listed per model id, own row = own bucket as far as the page shows), saved retired IDs migrated on decode
+  (`retiredGroqBackup`), owner-chosen IDs and empty (= off) kept. Existing expectations updated
+  (`SettingsStoreTests`, `LLMTests`, AGENTS.md). `swift test --no-parallel` **PASS 956 tests / 149 suites**, EXIT=0, no crash.
+- Executor decision: `openai/gpt-oss-20b` rather than preview `qwen/qwen3.8-27b` (preview may vanish at short notice).
+  It is also the question-check model — shares a bucket with the check (tiny requests, 250K TPM): note for H-03.
+- 429 in the report: the parser already counts provider 429 lines of any category; my P-02 export filtered on
+  `category == "metrics"` and missed them → export the whole subsystem (comment + `evals/latency/README.md` updated).
+  Backup HTTP status: `hint_timing` carries `model=`, so a backup hint is visible; failed-step status is already in the
+  provider error lines. No extra log line added (not needed).
+
 ## Next
-Re-scope confirmed. P-03 closed as «no new code»: the flag is measured at H-03. Next P-04 (R-07: verify Groq backup model, 429 lines into the report, backup status
-log) and P-05 (R-10 partial check, flag `checkOnPartial`, off by default), P-06 checks + review, H-03 owner call with
+Re-scope confirmed. P-03 closed as «no new code»: the flag is measured at H-03. Next P-05 (R-10 partial check, flag `checkOnPartial`, off by default), P-06 checks + review, H-03 owner call with
 `speculativeAnswers` on for the measurement. No push.

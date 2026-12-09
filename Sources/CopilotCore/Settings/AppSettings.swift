@@ -58,7 +58,10 @@ public struct ModelIDs: Codable, Equatable, Sendable {
     /// Groq: gpt-oss-120b — бесплатный тариф 1000 запросов в день (console.groq.com/docs/rate-limits, 2026-10-23).
     public var groq = "openai/gpt-oss-120b"
     /// Запасная модель Groq со своей отдельной корзиной TPM на бесплатном ключе (COPILOT-27 R-10); пусто — выключено.
-    public var groqBackup = "llama-3.3-70b-versatile"
+    /// COPILOT-33 R-07: `llama-3.3-70b-versatile` и `qwen/qwen3.6-27b` сняты Groq (console.groq.com/docs/deprecations,
+    /// проверено 2026-12-09); сохранённый снятый ID заменяется при чтении настроек.
+    public var groqBackup = "openai/gpt-oss-20b"
+    static let retiredGroqBackup: Set<String> = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3.6-27b"]
     public var cerebras = "gpt-oss-120b"
     /// Свой API (COPILOT-04 R-06): ID модели у провайдера, например `openai/gpt-4o-mini` в OpenRouter. По умолчанию пусто.
     public var custom = ""
@@ -80,7 +83,8 @@ public struct ModelIDs: Codable, Equatable, Sendable {
         deepseek = (try? c.decodeIfPresent(String.self, forKey: .deepseek)) ?? d.deepseek
         anthropic = (try? c.decodeIfPresent(String.self, forKey: .anthropic)) ?? d.anthropic
         groq = (try? c.decodeIfPresent(String.self, forKey: .groq)) ?? d.groq
-        groqBackup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
+        let backup = (try? c.decodeIfPresent(String.self, forKey: .groqBackup)) ?? d.groqBackup
+        groqBackup = Self.retiredGroqBackup.contains(backup.trimmingCharacters(in: .whitespacesAndNewlines)) ? d.groqBackup : backup
         cerebras = (try? c.decodeIfPresent(String.self, forKey: .cerebras)) ?? d.cerebras
         custom = (try? c.decodeIfPresent(String.self, forKey: .custom)) ?? d.custom
         let check = (try? c.decodeIfPresent(String.self, forKey: .groqCheck)) ?? d.groqCheck

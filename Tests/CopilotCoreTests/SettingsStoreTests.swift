@@ -20,7 +20,7 @@ struct SettingsStoreTests {
         #expect(s.chain == [.groq, .cerebras, .gemini, .deepseek, .anthropic, .custom])   // R-09, R-36: быстрые первыми; COPILOT-04 R-06
         #expect(s.hedgeAfter == 1.2)                           // COPILOT-27 R-10
         #expect(!s.speculativeAnswers)                         // COPILOT-27 R-10: экономия Groq TPM
-        #expect(s.modelIDs.groqBackup == "llama-3.3-70b-versatile")
+        #expect(s.modelIDs.groqBackup == "openai/gpt-oss-20b")
         #expect(s.firstTokenTimeout == 4)                      // R-09
         #expect(s.pauseThresholdMs == 1000)                    // R-05, COPILOT-15 R-09
         #expect(s.questionPauseMs == 600)
