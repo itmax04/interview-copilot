@@ -1,7 +1,7 @@
 # COPILOT-33: Handoff
 
 ID: COPILOT-33-handoff · Branch: `feat/copilot-33-hint-latency` (from `main` `7bfe82d`, COPILOT-32 merged via PR #13) ·
-Status: **P-01 closed (crash root-caused and fixed in P-01c); P-02 baseline done; waiting for owner H-02**
+Status: **P-06 done (full checks PASS on `b7084d7`, review fixed, signed app on the Desktop); waiting for owner H-03 call** — history below
 
 ## Identity
 - Base: `main` `7bfe82d`. Intent + handoff commit: see `git log`.
@@ -174,10 +174,41 @@ by default until the owner switches it on.
   `total_ms` p50/p90 via `copilot-eval latency`; `LatencyReport` does not parse `precheck` lines yet) and the Groq
   question-check eval (NOT RUN, no key). Full pipeline (evals, secret-scan, build-app) NOT RUN — P-06.
 
+## P-06 — full checks, independent review, Desktop (2026-12-09)
+- Full pipeline on `f8c4f73` (before fixes): `swift test --no-parallel` 967 tests / 151 suites, `run-evals.sh`,
+  `secret-scan.sh` (0 findings), `check-localization.sh` (1019 keys, 0 missing), `build-app.sh` — all EXIT=0.
+- Independent review (relay-review): standard tier (no named strong reason; flag-gated change, off by default), one
+  fresh subagent on Sonnet medium, 3 tool calls, whole diff `main...f8c4f73`. Verdict **approve with fixes**, 0
+  critical/major. Findings and outcome:
+  1. Unused partial check not cancelled when the final differs → a second Groq call per turn (TPM). **Fixed:**
+     `a4b71d5` red test `unusedPartialCheckIsCancelledWhenTheFinalDiffers` (FAIL), `b7084d7` cancel in `submit`.
+  2. Reuse on identical *normalised* words keeps the partial's `clean` heading (case/punctuation from the partial).
+     **Kept — executor decision:** spec R-10 says «same normalised words → reuse the verdict»; the words are identical,
+     only case/punctuation differ, and the checker writes its own clean heading. Watch headings at H-03; if a heading
+     looks off, switch reuse to verdict-only + clean from the final (small change).
+  3. Model ID with a space would break the `key=value` parser — not a privacy issue; IDs have no spaces. Not changed.
+  4. Saved `llama-3.3-70b-versatile` backup is migrated even if chosen on purpose — intended by R-07 (model is shut down).
+  - Nits not changed: checker re-assigned on each `onPrecheck` (cheap); draft `queue_ms` clamped to 0 (lead time is in
+    `draft_used`). Reviewer's unchecked item — `hint_timing` twice for one turn — has the same trigger as the existing
+    `first_token kind=hint` line (one per stream), so parity with the baseline holds.
+- `LatencyReport` now counts `precheck_start` / `precheck turn= reused=` and renders
+  `precheck: starts=… finals=… reused=… (…%)` (AC-08 hit rate); README updated. Red tests in `a4b71d5`, green `b7084d7`.
+- Full pipeline on `b7084d7`: 970 tests / 151 suites, evals, secret-scan 0, l10n 0 missing, build — all EXIT=0.
+- Desktop: app not running (`pgrep -x InterviewCopilot` empty) → `~/Desktop/InterviewCopilot.app` replaced via
+  `ditto --noextattr --noqtn`; `codesign --verify --deep --strict` PASS.
+- NOT RUN: Groq question-check eval (no `GROQ_API_KEY`), AC-04/AC-05/AC-08 live numbers (need H-03 call).
+
+## H-03 — owner call (prepared 2026-12-09)
+Owner, in the Desktop app → Settings: switch **on** «Начинать ответ заранее, не дожидаясь паузы» (`speculativeAnswers`)
+and «Проверять вопрос по черновому тексту, не дожидаясь итога распознавания» (`checkOnPartial`); hold a normal practice
+call (≥ 10 questions); tell the executor the approximate start/end time. Then the executor:
+1. Exports the whole subsystem log into git-ignored `evals/results/` and runs `copilot-eval latency --log …`.
+2. Compares `total_ms` p50/p90 with the baseline (p50 2.6–2.9 s; AC-05 target −400 ms), counts 429s, `paths: draft=`,
+   discarded drafts, and the `precheck` hit rate.
+3. Asks the owner: forced key presses vs PID 22089 (0), wrong or odd hints/headings.
+4. Per AC-07/AC-09 proposes per flag: keep on (change default) or keep off, with the numbers.
+
 ## Next
-P-06 (standard): full checks (`swift test --no-parallel && scripts/run-evals.sh && scripts/secret-scan.sh &&
-scripts/check-localization.sh && scripts/build-app.sh`), independent review (relay-review, standard, fresh subagent),
-Desktop copy + codesign when the app is not running. Then H-03: owner call with `speculativeAnswers` **and**
-`checkOnPartial` on (both off by default), export the whole subsystem log, `copilot-eval latency` + `precheck reused`
-count → decide per AC-07/AC-09 whether to keep each flag on. Optionally teach `LatencyReport` the `precheck` lines first.
-No push.
+H-03 (owner): call on the Desktop build with both flags on (checklist in «H-03» above). After it — audit by numbers
+(standard), decision per flag, then the owner decides on push/PR. Optional before the call: Groq question-check eval
+if the owner gives `GROQ_API_KEY`. No push.
