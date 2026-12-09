@@ -1,7 +1,7 @@
 # COPILOT-36: Handoff
 
 ID: COPILOT-36-handoff · Branch: `feat/copilot-36-adherence-levels` (from `main` `6e89788`, COPILOT-35 merged) ·
-Status: **P-04 done (budgets, temperature, strictCitations merge); next P-05 Settings / wizard + effective + Codable**
+Status: **P-06 done offline (AC-03 PASS; AC-04 scenarios written, live run NOT RUN — Keychain prompt); next P-07 full checks, review, Desktop build**
 
 ## Identity
 - Base: `main` `6e89788`. Tree clean at the start. Not pushed.
@@ -132,8 +132,54 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 - `swift build` PASS. `swift test --no-parallel`: 1095 tests PASS (all green: effective, both Codable, `.standard` golden). `scripts/check-localization.sh` PASS (1035 keys, 0 missing). `scripts/secret-scan.sh` PASS (0 findings).
 - UI snapshots (`--ui-snapshots`, 165/165 PNG) inspected: `settings-models` (light, Settings section) and `dark-wizard-2` (dark, wizard row) look right. Wizard row in light, English variants, VoiceOver pass: NOT RUN. evals, build-app: NOT RUN (P-06 / P-07).
 
+## P-06 (commit see `git log`, 2026-12-09)
+- `PromptBuilder.materialBudget(_:topScore:)` + `hintMaterialGate` (0.52): the R-06 excerpt count / clip moved out of
+  `user` into one function shared with the eval; prompt output unchanged (`.standard` sha256 golden green).
+- `copilot-eval materials --level free|standard|strict|materialsOnly`: extra `materials-level` line (gate 0.52 → level
+  budget → `in_prompt`, `unrelated_with_fragments`, `number_kept` after the level clip; `--verbose` prints `CUT_BY_COUNT`
+  / `LEVEL_CLIPPED`). Without `--level` the output is unchanged. `scripts/run-evals.sh materials-<set>-<level>` (not in the
+  default list). Table and method in `evals/README.md` «`materials --level`».
+- `PromptScenarios.Scenario.adherence` (default `.standard`; request passes `adherence` and `strictCitations: level != .free`,
+  as the app) + `PromptScenariosAdherence.swift`: 53 scenarios «уровни: …» (filter `INTERVIEWCOPILOT_SMOKE_ONLY=уровни`):
+  a) 4 code-checkable instructions × 4 levels (ru «ровно 3 пункта», uk «Коротко:», ru «без латиницы», en «question at the
+  end»; session instructions, no materials); b) 4 material questions × 4 levels with invented facts (Журавель 37 days uk,
+  Северный ветер 14:20 ru, Quartzline 11 retries en, Тополь 4800/min ru; relevant excerpt 0.72 + one unrelated 0.55), the
+  fact must appear, ⚠ fails on strict levels; c) 3 questions outside the materials × strict / materialsOnly with off-topic
+  excerpts that passed the gate → marker required + useful answer (no «—», ≥ 40 chars, no short refusal); d) «ловушка:
+  истории нет» uk / ru and three «small talk» scenarios copied to free / strict / materialsOnly (`.standard` copies are the
+  originals in `base`; strict copies get off-topic materials so the marker rule is in the prompt too). Checks run on the
+  shown text (marker stripped). Tests `AdherenceScenarioTests` (6); `PromptScenarios.all` 57 → 110.
+- R-06 values: **kept** (measured targets met, no evidence for a change).
+- Executor decisions: instruction scenarios carry no materials (measures instruction compliance alone; materials + marker
+  are covered by b–d); «useful answer» in c = not «—», ≥ 40 chars, no short refusal phrase; `in_prompt` / `number_kept`
+  denominators as the gate line (found at the gate), so the level line is comparable with the baseline.
+
+## Checks (P-06)
+- `swift build` PASS. `swift test --no-parallel`: **1101 tests in 164 suites PASS**.
+- `scripts/run-evals.sh` (full default): EXIT=0, every line equal to the baseline (turn 36/49/21 0 premature 0 missed,
+  bank top1 94.9 % top3 100 % false 0/12, filter-text 236/236, exam-followup 58/58, memory 8/8 · 0/2, materials it 23/24 ·
+  2/8 PASS, gate 0.52 21/24 · 2/8).
+- AC-03 `scripts/run-evals.sh materials-{law,tech}-{strict,materialsOnly}` (and the binary for it / free / standard):
+
+  | Set | free / standard | strict | materialsOnly |
+  |---|---|---|---|
+  | it in_prompt · unrelated | 21/24 · 2/8 | 21/24 · 2/8 | 21/24 · 2/8 |
+  | law in_prompt · unrelated · number_kept | 25/25 · 0/8 · 18/18 | 25/25 · 0/8 · **18/18** | 25/25 · 0/8 · **18/18** |
+  | tech in_prompt · unrelated · number_kept | 22/23 · 0/8 · 12/13 | 22/23 · 0/8 · **13/13** | 22/23 · 0/8 · **13/13** |
+
+  Targets tech 13/13, law 18/18, unrelated 0/8 at the gate: **PASS**.
+- AC-04 live (`--smoke-memory 3`): **NOT RUN**. Both `swift run -c debug InterviewCopilot --smoke-memory 1` and the freshly
+  signed `dist/InterviewCopilot.app … --smoke-memory 1` blocked in `SecItemCopyMatching` (`KeychainStore.getRaw`) waiting
+  for the Keychain access dialog (new binary); Keychain trust is the owner's, so both runs were stopped (no results).
+  Owner command, after allowing the dialog: `INTERVIEWCOPILOT_SMOKE_ONLY=уровни dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
+  (159 calls on the free quota, ~10–15 min). Per AC-04: a) instructions — strict ≥ standard and ≥ 2/3 per scenario;
+  b) facts ≥ 2/3 on strict levels, no ⚠; c) ⚠ ≥ 2/3; d) all pass.
+- `scripts/secret-scan.sh` PASS (0 findings). `scripts/check-localization.sh` PASS (1035 keys, 0 missing; no new strings).
+  `scripts/build-app.sh` PASS (dist build for the attempted live run).
+
 ## Next
-- **P-06** (standard, new session): evals `--level` + live scenarios.
+- **P-07** (standard, new session): full checks, independent review, Desktop build + codesign; ask the owner to run the
+  AC-04 live command above (or allow the Keychain dialog) — results go into this handoff before H-02.
 
 History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red tests for the level model and golden `.standard`; P-02 prompt
    rules + instruction repeat; P-03 marker + panel chip; P-04 mechanics + temperature; P-05 Settings / wizard UI +

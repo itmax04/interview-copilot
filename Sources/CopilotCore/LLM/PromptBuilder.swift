@@ -241,6 +241,16 @@ public enum PromptBuilder {
     /// COPILOT-35 R-07: clip of a material excerpt that keeps the document numbers (a head clip dropped «RFC 9457», «A.8.28»
     /// that sit deep in a chunk). Up to 3 windows of equal share around the first numbers, merged when they touch;
     /// no numbers, or all of them inside the head clip — the plain head clip.
+    /// COPILOT-36 R-06: hint (compactBudget) material excerpts per level after the 0.52 gate — count by today's rule
+    /// (3 if the top score ≥ 0.64, else 2) + 1 on strict levels, and the clip length. Shared with `copilot-eval materials --level`.
+    public static let hintMaterialGate = 0.52
+    public static func materialBudget(_ adherence: AdherenceLevel, topScore: Double) -> (count: Int, chars: Int) {
+        let strictLevel = adherence == .strict || adherence == .materialsOnly
+        let count = (topScore >= 0.64 ? 3 : 2) + (strictLevel ? 1 : 0)
+        let chars = adherence == .strict ? 450 : adherence == .materialsOnly ? 600 : 280
+        return (count, chars)
+    }
+
     public static func excerpt(_ text: String, maxChars: Int) -> String {
         guard text.count > maxChars, maxChars > 1 else { return text }
         let head = clipped(text, maxChars: maxChars)
@@ -536,9 +546,9 @@ public enum PromptBuilder {
         }
         // COPILOT-08 R-06 / COPILOT-28 R-08: гейтинг нерелевантных кусков конспекта (score >= 0.52 в compactBudget).
         let gatedMaterials = compactBudget ? materials.filter { $0.score >= 0.52 } : materials
-        let strictLevel = adherence == .strict || adherence == .materialsOnly
-        let maxMatCount = compactBudget ? ((gatedMaterials.first?.score ?? 0) >= 0.64 ? 3 : 2) + (strictLevel ? 1 : 0) : 3
-        let matCharLimit = compactBudget ? (adherence == .strict ? 450 : adherence == .materialsOnly ? 600 : 280) : 360
+        let hintBudget = materialBudget(adherence, topScore: gatedMaterials.first?.score ?? 0)
+        let maxMatCount = compactBudget ? hintBudget.count : 3
+        let matCharLimit = compactBudget ? hintBudget.chars : 360
         let topMaterials = Array(gatedMaterials.prefix(maxMatCount))
         if !topMaterials.isEmpty {
             parts.append("<materials>\n" + topMaterials.map {
