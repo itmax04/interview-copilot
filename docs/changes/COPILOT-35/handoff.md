@@ -181,4 +181,8 @@ description; R-06 has a `tech` set beside `law`; AC-04 and AC-06 include intervi
 - `<profile>` (resume, job description) counts as a source for citation numbers in the interview prompt.
 
 ## Next
-- P-05 done (clip fix). Next: see plan.md after P-05.
+- P-06 done at `d38b62b` (branch `feat/copilot-35-hint-facts`, working tree clean, not pushed). AC-04 met for 9 of 11 live scenarios;
+  open: tech interview uk (ISO) and ru (RFC) — see «P-06 follow-up». Owner choice pending: accept / third wording attempt / R-04 limited to ISO/RFC IDs.
+- Next action: P-07 — full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`),
+  independent review (relay-review, standard), AC table in this file. Then H-02 (owner calls; R-04 decision).
+- Not run yet in this task: secret-scan / l10n / build-app after P-05/P-06; AC-04 «D1 exam scenario still passes» only via flaky full smoke 49/57.
