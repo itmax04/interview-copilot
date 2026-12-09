@@ -32,6 +32,11 @@ public struct Turn: Sendable, Equatable {
     public var redecodedAt: Double?
     public var checkedAt: Double?
     public var checkOutcome: String?
+    /// COPILOT-34 F-1: the question gate decided to answer without a `question` verdict (`auto_after_wait`, or a failed
+    /// check that failed open) — the hint model gets no «—» option. Set only by `QuestionGate`.
+    public var mustAnswer = false
+    /// COPILOT-34 F-1: the hint prompt has no «—» option — the owner asked (forced) or the gate decided to answer.
+    public var answerRequired: Bool { forced }
     /// Текст вопроса для ответа, заголовка, поиска по базе и памяти: чистый, если есть, иначе распознанный.
     public var question: String { cleanQuestion ?? text }
 
