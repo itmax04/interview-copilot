@@ -43,3 +43,13 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
   `INTERVIEWCOPILOT_SMOKE_ONLY="COPILOT-38" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`.
 - Evidence of the model behaviour before the fix: the call log itself (lead-in `question`, mid-sentence tail
   `incomplete` / `not_question`); the eval cases reproduce those inputs.
+
+## Next (handoff 2026-12-09, context limit)
+1. Results of the full checks and the Sonnet review started in the previous session are unknown: rerun
+   `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
+   and review `ac91744..HEAD` (relay-review, standard).
+2. Owner addition (via the parent session): the session of 2026-12-09 22:12 («Microphone», 4 min) shows «Review not
+   finished / Review interrupted» with Retry (`reviewAfterEnd: true`). Diagnose from the log (numbers only) and
+   `ReviewController` / `SessionController`; if it is a bug, add R-09 to `spec.md`, a red test, the fix.
+3. Owner confirmed items 1–2 (item 2 high priority); live confirmation needs the owner's Keychain approval (Checks).
+4. Push + PR to `main` when the checks pass (owner's standing permission for itmax04/*).
