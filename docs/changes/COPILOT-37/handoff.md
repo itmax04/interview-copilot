@@ -196,7 +196,11 @@ Tests: `QuestionGateLatencyTests` (12, synthetic) + targeted `QuestionGate|Quest
   mid-speech (as the old 4 s did). Targeted suites after the fix: 95 PASS.
 - `scripts/run-evals.sh`, `scripts/build-app.sh`: NOT RUN in this session.
 
+## Secret scan (full history, 2026-12-09)
+- `scripts/secret-scan.sh` (working tree + index + full Git history) on `29e1ea6`: **PASS**, 0 findings, exit 0.
+
 ## Next
+Secret-scan done (above); remaining: push + PR (done in the delivery commit's session), H-01 (R-22) awaits owner.
 Remaining order: (1) R-23 (P-05) — done; (2) clean-clone checks and R-23 review — done (above);
 (3) full-history `secret-scan.sh` — started, result NOT RECORDED, rerun; then push + PR listing R-01…R-23 and H-01;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
