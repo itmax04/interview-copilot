@@ -395,6 +395,31 @@ struct SeparateQuestionsTests {
         #expect(fireNext(&d, from: (a?.firedAt ?? 0) + 1300, until: (a?.firedAt ?? 0) + 9000) == nil)
     }
 
+    /// R-02 with the gate signal: after a `question` verdict a 4+ word phrase without «?» is a new turn; a held-back
+    /// (`incomplete`) lead-in keeps gluing it. Without any signal the detector keeps the old behaviour.
+    @Test func gateVerdictDecidesWhetherALongerTailGlues() {
+        for (answered, glued) in [(true, false), (false, true)] {
+            var d = detector()
+            say(&d, "Расскажите про ваш опыт с очередями сообщений.", 0, 3000)
+            let a = fireNext(&d, from: 3000, until: 5000)
+            d.markAnswered(answered)
+            say(&d, "Особенно про надёжность доставки.", (a?.firedAt ?? 0) + 1500, (a?.firedAt ?? 0) + 3500)
+            let unglue = d.takeUnglue()
+            let b = fireNext(&d, from: (a?.firedAt ?? 0) + 3500, until: (a?.firedAt ?? 0) + 7000)
+            #expect(b?.isContinuation == glued)
+            #expect(unglue?.reason == (glued ? nil : "answered"))
+        }
+    }
+
+    @Test func unglueIsReportedWithNumbersOnly() {
+        var d = detector()
+        say(&d, Self.q1, 0, 2500)
+        let a = fireNext(&d, from: 2500, until: 5000)
+        say(&d, Self.q2, (a?.firedAt ?? 0) + 1000, (a?.firedAt ?? 0) + 3000)
+        #expect(d.takeUnglue() == TurnDetector.Unglue(reason: "new_question", gapMs: 1000, words: 5))
+        #expect(d.takeUnglue() == nil)
+    }
+
     // MARK: R-05
 
     /// Lead-in (not answered), then `count` two-word fragments 300 ms apart; returns the next turn.

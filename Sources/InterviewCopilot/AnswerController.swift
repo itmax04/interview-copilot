@@ -47,6 +47,8 @@ final class AnswerController {
     var onGlueRestored: ((Turn, String) -> Void)?
     /// COPILOT-22 R-13: действие владельца (уточнение, «Повторить», сильная модель, скриншот, голос) заканчивает склейку.
     var onEndGlue: (() -> Void)?
+    /// COPILOT-34 R-06: why the last continuation glued (`tail|unfinished|window`), for the log.
+    var glueReason: (() -> String)?
     /// COPILOT-28 R-07: чисто восстановленный заголовок темы из первой жирной строки ответа: (сырой вопрос STT, чистый заголовок).
     var onTopicReconstructed: ((String, String) -> Void)?
     /// Настройки текущей сессии из мастера (COPILOT-09): тип звонка, вакансия, указания, первая модель.
@@ -197,7 +199,7 @@ final class AnswerController {
                 activeTopic?.rootQuestion = turn.text
                 activeTopic?.rootTitle = AnswerHistory.title(for: turn.text)
             }
-            Log.metrics.notice("turn_glued turn=\(turn.id) gap_ms=\(Int(turn.glueGapMs)) words_prev=\(TurnDetectorWords.count(turn.previousText)) words_added=\(TurnDetectorWords.count(turn.newPartText)) rebuild=\(rebuild.code, privacy: .public)")
+            Log.metrics.notice("turn_glued turn=\(turn.id) reason=\(self.glueReason?() ?? "window", privacy: .public) gap_ms=\(Int(turn.glueGapMs)) words_prev=\(TurnDetectorWords.count(turn.previousText)) words_added=\(TurnDetectorWords.count(turn.newPartText)) rebuild=\(rebuild.code, privacy: .public)")
         }
 
         let slot: Slot

@@ -364,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // COPILOT-22 R-13: действия владельца заканчивают склейку; R-09: «—» на новой версии возвращает прежнюю подсказку в память.
         answers.onEndGlue = { [weak self] in self?.turns.endGlue() }
+        answers.glueReason = { [weak self] in self?.turns.glueReason ?? "window" }
         answers.onGlueRestored = { [weak self] turn, hint in
             guard let self else { return }
             self.memory.setHint(hint, forTurn: turn.id)
@@ -527,6 +528,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         turns.draftsEnabled = s.speculativeAnswers
         turns.precheckEnabled = s.checkOnPartial
         questionGate.checkOnPartial = s.checkOnPartial
+        turns.setSeparateQuestions(s.separateQuestions)
+        questionGate.separateQuestions = s.separateQuestions
         if !s.checkOnPartial { questionGate.cancelPrecheck() }
         CustomEndpoint.shared.update(from: s)   // адрес своего API для «Проверить» (COPILOT-04 R-06)
         if !s.speculativeAnswers { answers.cancelDraft() }
@@ -778,9 +781,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gate = QuestionGate(checker: nil, context: { [weak self] in
             self?.questionCheckContext() ?? QuestionCheckContext(subject: "", terms: [])
         })
-        gate.onAnswer = { [weak self] turn in self?.answerTurn(turn) }
+        gate.onAnswer = { [weak self] turn in self?.turns.markAnswered(true); self?.answerTurn(turn) }
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
-        gate.onNoAnswer = { [weak self] in self?.answers.cancelDraft() }   // R-02: черновик не забирается
+        gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
         return gate
     }()
     private var cachedQuestionChecker: QuestionChecker?

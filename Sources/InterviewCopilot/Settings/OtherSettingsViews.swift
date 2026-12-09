@@ -199,6 +199,9 @@ struct AudioSettingsView: View {
             Toggle("Проверять вопрос по черновому тексту, не дожидаясь итога распознавания", isOn: $model.settings.checkOnPartial)
             Text("Проверка «вопрос или нет» стартует по строке «Слышу», пока облачное распознавание ещё доделывает фразу. Ответ строится по итоговому тексту: если он отличается, проверка повторяется.")
                 .font(.footnote).foregroundStyle(.secondary)
+            Toggle("Не склеивать отдельные вопросы в один", isOn: $model.settings.separateQuestions)
+            Text("Законченный вопрос со знаком «?» начинает новый ход, а не дописывается к прошлому. Выключите, если вопрос часто разрывается паузой посередине.")
+                .font(.footnote).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }

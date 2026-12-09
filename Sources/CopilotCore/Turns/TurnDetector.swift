@@ -97,13 +97,13 @@ public struct TurnDetector: Sendable {
         /// COPILOT-32 P-08: включена проверка вопроса (Groq) — реплика из 2 слов (не бэкченнел) тоже становится ходом
         /// после паузы, и вопрос/не вопрос решает проверка, а не `minWords`. Одно слово по-прежнему не ход.
         public var shortTurnsToCheck = false
-        /// COPILOT-34 R-07 (P-01a stub, no effect yet): separate complete questions are not glued into one turn.
-        public var separateQuestions = false
-        /// COPILOT-34 R-01 (stub): a phrase with «?» and at least this many words is a complete question on its own.
+        /// COPILOT-34 R-07: separate complete questions are not glued into one turn (off == the COPILOT-22 behaviour).
+        public var separateQuestions = true
+        /// COPILOT-34 R-01: a phrase with «?» and at least this many words is a complete question on its own.
         public var glueNewQuestionMinWords = 4
-        /// COPILOT-34 R-02 (stub): after an answered turn only a tail of at most this many words glues.
+        /// COPILOT-34 R-02: after an answered turn only a tail of at most this many words glues.
         public var glueTailMaxWords = 3
-        /// COPILOT-34 R-05 (stub): more consecutive fragments than this are not glued onto one turn.
+        /// COPILOT-34 R-05: more consecutive fragments than this are not glued onto one turn.
         public var fragmentGlueMax = 3
 
         public init(thresholdMs: Double = 1000) {
@@ -147,6 +147,14 @@ public struct TurnDetector: Sendable {
     /// Накопленный `pending` — кандидат на продолжение (первая фраза началась в окне).
     private var continuing = false
     private var phraseStarts: [Double] = []
+    /// COPILOT-34 R-02: the question gate answered the last fired turn with a `question` verdict (`markAnswered`).
+    /// Without that signal (detector alone, evals, manual mode) the lead-in counts as not answered: old behaviour.
+    private var glueAnswered = false
+    /// COPILOT-34 R-06: why the current continuation candidate glues (`tail|unfinished|window`).
+    public private(set) var glueReason = "window"
+    /// COPILOT-34 R-06: last decision NOT to glue a phrase that arrived inside the window; numbers only, read once by the controller.
+    public struct Unglue: Sendable, Equatable { public var reason: String; public var gapMs: Int; public var words: Int }
+    private var unglue: Unglue?
     /// Начало первой фразы кандидата на продолжение — для `Turn.glueGapMs`.
     private var continuationStartedAt: Double = 0
 
@@ -187,6 +195,15 @@ public struct TurnDetector: Sendable {
         glueOpen = false
         continuing = false
     }
+
+    /// COPILOT-34 R-06: reads and clears the last «not glued» decision (reason, gap, words).
+    public mutating func takeUnglue() -> Unglue? {
+        defer { unglue = nil }
+        return unglue
+    }
+
+    /// COPILOT-34 R-02: the question gate answered (`true`) or held back (`false`) the last fired turn.
+    public mutating func markAnswered(_ answered: Bool) { glueAnswered = answered && glueTurnID != nil }
 
     /// Итоговый (повторно распознанный) текст хода `id` доставлен: к нему клеится продолжение, его повторяет ⌃⌥↩.
     public mutating func setDeliveredText(_ text: String, forTurn id: Int) {
@@ -245,6 +262,15 @@ public struct TurnDetector: Sendable {
             if inWindow, Self.isBackchannel(trimmed) { return }
             continuing = inWindow
             if inWindow { continuationStartedAt = start }
+            if inWindow, config.separateQuestions {
+                let gap = Int(max(0, start - glueFiredAt))
+                if let reason = unglueReason(for: trimmed) {
+                    continuing = false
+                    unglue = Unglue(reason: reason, gapMs: gap, words: Self.wordCount(trimmed))
+                } else {
+                    glueReason = Self.looksUnfinished(glueText) ? "unfinished" : (isTail(trimmed) ? "tail" : "window")
+                }
+            }
         }
         // В активном диалоге пустой бэкченнел («ага», «хорошо», «дякую») не копим в `pending`,
         // чтобы он не склеивался потом со следующим вопросом в обрывочную кашу.
@@ -253,6 +279,11 @@ public struct TurnDetector: Sendable {
         }
         pending.append(trimmed)
         if let utterance { pendingUtterances.append(utterance) }
+        // COPILOT-34 R-05: a pile of more than `fragmentGlueMax` short fragments is not glued onto the turn.
+        if config.separateQuestions, continuing, trailingFragments() > config.fragmentGlueMax {
+            continuing = false
+            unglue = Unglue(reason: "fragments", gapMs: Int(max(0, continuationStartedAt - glueFiredAt)), words: Self.wordCount(pendingText))
+        }
         if manual { capManualPending() }
         lastFinalText = trimmed
         lastSpeechEnd = speechEnd
@@ -492,6 +523,7 @@ public struct TurnDetector: Sendable {
         glueFiredAt = t
         glueOpen = fromPending && !byManual
         glueDelivered = false
+        glueAnswered = false
         ownerSpokeSinceFire = false
         continuing = false
         if !used.isEmpty { lastUtterances = used }
@@ -503,6 +535,38 @@ public struct TurnDetector: Sendable {
 
     static func wordCount(_ text: String) -> Int {
         text.split { $0.isWhitespace }.filter { $0.contains { $0.isLetter || $0.isNumber } }.count
+    }
+
+    /// COPILOT-34 R-05: number of trailing phrases in `pending` shorter than 3 words.
+    private func trailingFragments() -> Int {
+        var n = 0
+        for p in pending.reversed() { if Self.wordCount(p) < 3 { n += 1 } else { break } }
+        return n
+    }
+
+    /// Lowercase first word that is a conjunction/preposition/hesitation: mid-sentence continuation, not a new question.
+    static func startsWithContinuationOpener(_ text: String) -> Bool {
+        guard let first = text.split(whereSeparator: \.isWhitespace).first,
+              let ch = first.first, ch.isLowercase else { return false }
+        return continuationWords.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters))
+    }
+
+    /// COPILOT-34 R-01: ends with «?», has enough words and does not open like a continuation.
+    func isNewCompleteQuestion(_ text: String) -> Bool {
+        text.hasSuffix("?") && Self.wordCount(text) >= config.glueNewQuestionMinWords && !Self.startsWithContinuationOpener(text)
+    }
+
+    /// COPILOT-34 R-02: short phrase or a continuation opener.
+    func isTail(_ text: String) -> Bool {
+        Self.wordCount(text) <= config.glueTailMaxWords || Self.startsWithContinuationOpener(text)
+    }
+
+    /// Reason NOT to glue the first phrase inside the window, or nil (glue). Unfinished previous text always glues.
+    private func unglueReason(for text: String) -> String? {
+        if Self.looksUnfinished(glueText) { return nil }
+        if isNewCompleteQuestion(text) { return "new_question" }
+        if glueAnswered, !isTail(text) { return "answered" }
+        return nil
     }
 
     /// Служебные слова и хезитации, после которых фраза обычно продолжается (uk / ru / en).

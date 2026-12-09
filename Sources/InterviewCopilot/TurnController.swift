@@ -130,6 +130,19 @@ final class TurnController {
         detector.config.shortTurnsToCheck = on
     }
 
+    /// COPILOT-34 R-07: separate complete questions are not glued (flag `separateQuestions`).
+    func setSeparateQuestions(_ on: Bool) {
+        detector.config.separateQuestions = on
+    }
+
+    /// COPILOT-34 R-02: the gate answered (`true`) or held back (`false`) the last turn.
+    func markAnswered(_ answered: Bool) {
+        detector.markAnswered(answered)
+    }
+
+    /// COPILOT-34 R-06: why the continuation glued (`tail|unfinished|window`) — for the `turn_glued` log line.
+    var glueReason: String { detector.glueReason }
+
     func start() {
         guard timer == nil else { return }
         let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
@@ -219,6 +232,9 @@ final class TurnController {
             finalsSinceTurn += 1
             lastFinalAt = Self.now()
             detector.phraseFinal(text, speechEnd: Double(phraseEnd) / 1e6, utterance: utterance > 0 ? utterance : nil)
+            if let u = detector.takeUnglue() {
+                Log.metrics.notice("turn_unglued reason=\(u.reason, privacy: .public) gap_ms=\(u.gapMs) words=\(u.words)")
+            }
             if let turn = detector.takeRequestedForce(at: Self.now()) { emit(turn) }
         }
     }

@@ -168,6 +168,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// COPILOT-33 R-10: проверка вопроса стартует по потоковому тексту до облачного финала; по умолчанию выключено
     /// (включается владельцем после доказательств в handoff, AC-07/AC-09).
     public var checkOnPartial = false
+    /// COPILOT-34 R-07: separate complete questions are not glued into one turn, auto-answer limited to once per chain.
+    /// On by default (the old gluing is the defect); off restores the COPILOT-22 behaviour exactly.
+    public var separateQuestions = true
     /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
     public var languageFilter = false
     /// «Точный вопрос (+2 с)» (COPILOT-17 R-06): ждать Whisper перед подсказкой; auto — только экзамен; только для украинского.
@@ -376,6 +379,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         questionPauseMs = v(.questionPauseMs, d.questionPauseMs)
         speculativeAnswers = v(.speculativeAnswers, d.speculativeAnswers)
         checkOnPartial = v(.checkOnPartial, d.checkOnPartial)
+        separateQuestions = v(.separateQuestions, d.separateQuestions)
         languageFilter = v(.languageFilter, d.languageFilter)
         preciseQuestion = v(.preciseQuestion, d.preciseQuestion)
         saveQuestionAudio = v(.saveQuestionAudio, d.saveQuestionAudio)
