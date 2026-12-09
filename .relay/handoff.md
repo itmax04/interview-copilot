@@ -1,5 +1,6 @@
 # Handoff pointer
 
+- Newest: COPILOT-34 P-01b + P-02 done: separate complete questions no longer glue (`TurnDetector` R-01/R-02/R-05, flag `separateQuestions` default on, `turn_unglued` / `turn_glued reason` logs), auto-answer once per chain and not under 4 words (`QuestionGate`), `copilot-eval latency` counts glue lines. `swift test --no-parallel` 988 PASS, evals turn/turn-glue/turn-manual PASS, l10n PASS; full pipeline NOT RUN. Old tests/evals changed only where they contradicted the spec (list in COPILOT-34 handoff). Next: P-04 full checks + review + Desktop copy. No push.
 - Newest: COPILOT-34 P-01a done (red tests): `SeparateQuestionsTests` + `QuestionGateChainTests`, 7 synthetic cases in `evals/turn/glue.jsonl`, compile-only Config/QuestionGate stubs. 6 new tests + 5 new eval cases red as intended; all others PASS (985 tests). Next: P-01b (TurnDetector rules; Config default `separateQuestions` must become true). No push.
 
 - Newest: COPILOT-34 (branch `feat/copilot-34-question-glue` from `feat/copilot-33-hint-latency` `9086213`) started 2026-12-09: `docs/changes/COPILOT-34/` intent + spec + plan + handoff written (glue decided in `TurnDetector.phraseFinal` before any check; new-question/tail rule + auto-answer limits). H-01 approved by the owner (all defaults, 2026-12-09). Next: P-01a red tests. No code yet. No push.

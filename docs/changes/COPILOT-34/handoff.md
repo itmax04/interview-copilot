@@ -46,6 +46,34 @@ Status: **H-01 approved 2026-12-09 (all defaults); P-01a red tests done, product
 3. Auto-answer on `incomplete`: once per chain, not under 4 words total — OK? Fragment cap 3?
 4. Flag `separateQuestions` on by default (recommended) or off like COPILOT-33 flags?
 
+## P-01b / P-02 (done)
+Code: `TurnDetector` (R-01 `isNewCompleteQuestion`, R-02 tail rule, R-05 `trailingFragments`, `takeUnglue()`, `markAnswered`, `glueReason`),
+`AppSettings.separateQuestions` (default on, Settings toggle + English string), `TurnController`/`App`/`AnswerController` wiring and logs
+(`turn_unglued reason= gap_ms= words=`, `turn_glued reason=tail|unfinished|window`), `QuestionGate.armAutoAnswer` limits (R-04),
+`LatencyReport` counts glue lines (`glue: glued=N [...] unglued=N [...]`).
+
+### Executor decisions (P-01b / P-02)
+- **«Answered» for R-02** = the gate answered the turn with a `question` verdict: `App` calls `turns.markAnswered(true)` in `gate.onAnswer`
+  and `markAnswered(false)` in `gate.onNoAnswer`. The detector alone (evals, tests, manual mode) has no verdict, so R-02 stays inactive
+  there (old behaviour); R-01 and R-05 do not need it. `setDeliveredText` is NOT the signal in production (it fires before the check).
+- **Continuation opener** (R-01/R-02) = first word is a continuation word **and starts lowercase** («и как…», «and when…»);
+  a capitalised «А как вы их мониторите?» is a new question (P-01a test requires it).
+- R-01/R-02 never apply when the previous text `looksUnfinished` (dangling «який» always glues, AC-01).
+- R-05 un-glue reason is logged as `turn_unglued reason=fragments`; unglue reasons: `new_question|answered|fragments`.
+- `QuestionGate.separateQuestions` default flipped to true (stub was false); `App` sets it from the setting. Per-chain limit keyed by turn id.
+- **Old tests/evals changed because they contradict the approved spec (R-01 / R-04b):**
+  `GlueRebuildTests.draftTurnID…` (continuation phrase now lowercase «и как…»: a capitalised complete question is a new turn);
+  `QuestionCheckTests.incompleteThenSilenceAnswersThePendingTextOnce` and `resetCancelsTheAutoAnswer` (3-/2-word pending → 5 words,
+  since < 4 words no longer arms); evals `preamble-pause-ru/uk/en` in `evals/turn/glue.jsonl` (statement preamble + complete question
+  after a pause: turn 2 is now the question alone, `glued=false`; the gate's `pending` still carries the preamble to the check).
+- Added tests: `gateVerdictDecidesWhetherALongerTailGlues`, `unglueIsReportedWithNumbersOnly` (TurnGlueTests),
+  `glueLinesAreCountedByReason` (HintTimingTests).
+
+### Verified (P-01b / P-02)
+- `swift build && swift test --no-parallel`: PASS, 988 tests (P-01a red tests all green).
+- `scripts/run-evals.sh turn turn-glue turn-manual`: PASS (turn 36 cases, turn-glue 49 cases, turn-manual 21 cases; premature 0, missed 0).
+- `scripts/check-localization.sh`: PASS (0 missing, 0 format mismatches).
+- Full pipeline, secret-scan, build-app, independent review, Desktop copy: NOT RUN (P-04).
+
 ## Next
-P-01b (standard, new session): `TurnDetector` new-question / tail / fragment-cap rules, `turn_unglued` / `turn_glued reason`,
-`AppSettings.separateQuestions` wiring; make the red tests and `turn-glue` green. Then P-02 (`QuestionGate`). No push.
+P-04 (standard, new session): full checks, independent review (relay-review), Desktop copy + codesign; then H-02 owner call. No push.
