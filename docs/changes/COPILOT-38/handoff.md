@@ -45,9 +45,17 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
   `incomplete` / `not_question`); the eval cases reproduce those inputs.
 
 ## Next (handoff 2026-12-09, context limit)
-1. Results of the full checks and the Sonnet review started in the previous session are unknown: rerun
+1. Review of `ac91744..07b05f7` (relay-review, standard: Sonnet medium, fresh, 5 calls): **approve with fixes**, no P0/P1.
+   To fix: **F-1 P2** `closesGlue` is false for every `fail_open`, so with no Groq key (`reason=no_key`) the glue never
+   closes and a new statement in the window rebuilds the old hint — treat no-key / no-check as closed (a separate signal
+   from the gate), keep only `auto_after_wait` and checker-failure `fail_open` open; test. **F-3 P3** add a test: two
+   ≥ 8-word incomplete tails in one answered chain give exactly one answer each. **F-4 P3** `Copilot38PromptBaseline`
+   undoes the current constants — pin literal copies of the added strings. Optional: **F-2 P3** `lastAnswered` never
+   expires (clear it with `pending_dropped` / reset); **F-5 P3** confirm live that real terms do not get «(?)».
+   Not reviewed: onboarding diff, eval cases, test bodies, AnswerController glue path.
+   Full checks result of the previous session is unknown: rerun
    `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
-   and review `ac91744..HEAD` (relay-review, standard).
+   after the fixes; re-review only the fix diff.
 2. Owner addition (via the parent session): the session of 2026-12-09 22:12 («Microphone», 4 min) shows «Review not
    finished / Review interrupted» with Retry (`reviewAfterEnd: true`). Diagnose from the log (numbers only) and
    `ReviewController` / `SessionController`; if it is a bug, add R-09 to `spec.md`, a red test, the fix.
