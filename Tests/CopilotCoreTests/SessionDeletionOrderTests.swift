@@ -89,6 +89,20 @@ struct SessionDeletionOrderTests {
         }
     }
 
+    /// «Удалить всё» сразу после End тоже закрывает запись аудио: запись, поставленная в очередь до End, не появится.
+    @Test func deleteAllAfterEndStopsAudioSaving() throws {
+        let f = Fixture()
+        defer { try? FileManager.default.removeItem(at: f.base) }
+        let sessions = f.controller()
+        sessions.start(source: nil, retentionDays: 30)
+        sessions.addOwnerUtterance("Synthetic")
+        sessions.finish()
+        var stopped = false
+        sessions.onStopAudioSaving = { stopped = true }
+        try sessions.deleteAll()
+        #expect(stopped)
+    }
+
     /// Закрытый затвор останавливает и уже поставленные в очередь записи; у новой сессии затвор новый.
     @Test func gateStopsQueuedWrites() {
         let f = Fixture()

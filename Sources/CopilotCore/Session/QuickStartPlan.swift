@@ -49,4 +49,3 @@ public struct MicrophoneFallback: Equatable, Sendable {
         return previous
     }
 }
-

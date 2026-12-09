@@ -42,7 +42,7 @@ final class SessionController {
     /// а не тихий успех.
     func deleteAll() throws {
         persist = false
-        if current != nil { onStopAudioSaving() }
+        onStopAudioSaving()   // и сразу после End: запись, поставленная в очередь до End, не появится после удаления
         var left: [String] = []
         do { try questionAudio.deleteAll() } catch { left.append(L("аудио вопросов")) }      // COPILOT-17 R-10
         do { try StoreDirectory.deleteAll(sttBakeoff) } catch { left.append(L("записи сравнения распознавания")) }   // COPILOT-19 R-02

@@ -138,8 +138,26 @@ running; P-05 (R-23), H-01 (R-22) open; push + PR after review fixes.** Not push
 - Next commit: F5 (`MicrophoneFallback` + `QuickStartPlanTests` 2 tests, alert string ru+en), N3 (spec R-13 AC names the
   real tests). `check-localization.sh` PASS (1055 keys, 0 missing, 0 mismatches).
 
+- `1dc3a8c` F5 + N3 (above). Re-review of `a2ae753..1dc3a8c` (relay-review, standard: Sonnet medium, fresh, 5 calls):
+  **approve**; F1, N2, F2, F5, N3 confirmed closed, no deadlock/strict-concurrency issue in `stopSavingAudio()`. Notes:
+  (1) low: after the staging rename, if `profile/` gets a new file or its removal fails, the next launch migrates again
+  into `<id>-2` (no loss) — accepted, documented; (2) low: «Удалить всё» right after End could race a write queued before
+  End — FIXED in the next commit (`deleteAll` always calls `onStopAudioSaving`, test `deleteAllAfterEndStopsAudioSaving`);
+  (3) uncertain: an explicit «Микрофон» chosen in Settings/wizard mid-call (not panel/menu) is reverted at End by
+  `MicrophoneFallback` — accepted (rare; any other source is kept), documented; (4) nit trailing blank line — fixed.
+- Full `swift test` in a clean clone of `1dc3a8c` (scratch `INTERVIEWCOPILOT_HOME`, installed models): see Verified
+  when it finishes (started in this session; result recorded by the next step if missing).
+
+## R-23 baseline (P-05, not started beyond measurement)
+`copilot-eval latency` on the owner's real metrics lines of 2026-12-09 (numbers only, `log show` category `metrics`,
+kept in scratch, not committed): turns=89; pause p50 1341 / p90 3066 ms; check p50 436 / p90 4502 ms; queue p50 192;
+first_token p50 502 / p90 879 ms; total p50 2660 / p90 7209 / max 14231 ms; paths auto 65, auto_after_wait 11,
+forced 8, glued 5; precheck reused 39 %. Model first token is not the problem: check p90 (≈4.5 s, the
+`auto_after_wait` path) and end-of-phrase pause p90 (≈3 s) dominate. Next: compare check/pause on the same utterances
+(auto vs auto_after_wait turns), then reduce the check wait / raise precheck reuse.
+
 ## Next
-Remaining order: (1) full `swift test` in a clean copy, re-review of the fix diff (standard); (2) R-23 (P-05);
+Remaining order: (1) record the clean-clone `swift test` result; (2) R-23 (P-05) from the baseline above;
 (3) full-history `secret-scan.sh`; (4) H-01 question to the owner (R-22, do not read the p08 files); (5) push + PR.
 Old plan:
 P-06 first part — run the full checks on the branch tip: `swift test` in a clean clone, `scripts/run-evals.sh`,
