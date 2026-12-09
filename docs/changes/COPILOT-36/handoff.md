@@ -218,7 +218,7 @@ All listed as «Defaults proposed for H-01» in `spec.md`.
 | AC-04 live level scenarios | **NOT RUN** | 53 scenarios + `AdherenceScenarioTests` (P-06). Live `--smoke-memory 3` blocked by the Keychain dialog (owner's); owner command below. |
 | AC-05 UI picker, wizard override, persistence, caption, chip | PASS (snapshots + unit) | Codable tests; snapshots `settings-models`, `dark-wizard-2`, `panel-answer-not-from-materials` inspected (P-03/P-05); l10n PASS. Not checked: wizard row light, English UI, VoiceOver, live persistence click-through — H-02. |
 | AC-06 full checks, review, Desktop + codesign | PASS | Full checks on `b47fda0` (above); review request changes → fixed → re-review approve; Desktop copy + codesign OK. |
-| AC-07 owner call on «Строго» | **Pending (H-02)** | Checklist below. |
+| AC-07 owner call on «Строго» | **PARTIAL (see «H-02 audit»)** | One ~2 min call, 6 strict hints, ⚠ 1 (model marker, no leak, no unsupported citations); owner's judgement and «Только по материалам» not covered. |
 
 AC-04 owner run 2026-12-09 17:12–17:51 (PID 81423, unified log only; PASS/FAIL lines go to stdout and were not available):
 calls disturbed — 326 «The Internet connection appears to be offline» (17:21, 17:38, 17:45–17:46), 27 timeouts, 4 other network
@@ -294,3 +294,27 @@ History: H-01 done (2026-12-09); `plan.md` written (steps: P-01 baseline + red t
   --noqtn` to `~/Desktop/InterviewCopilot.app`, `codesign --verify --deep --strict` OK (18:31).
 - Next: owner H-02 call on «Строго», session language «Українська» (checklist above); then audit by numbers (standard, new
   session) and the push / PR decision.
+
+## H-02 audit (2026-12-09, call 18:34–18:36, `~/Desktop` build of `609d651`)
+Source: session `2026-12-09T18-34-05` + unified log from 18:31 (numbers only; speech not copied). Session language `uk`, profile
+`tsyvilne-pravo-repetytsiia` (exam, own instructions), level «Строго».
+- **Hints:** 6 hint results (turns 2, 3, 5, 6, 7, 8), all `level=strict`; `hint_level` present for each. Turn 4 produced a
+  `hint_timing` but no hint (no `hint_level`/citation line); turn 5 has two timings (auto + glued).
+- **⚠ share:** 1/6 (turn 8): `no_materials=1 marker=model`; code-driven ⚠ 0. Turns 2–7 `no_materials=0 marker=none`. Whether turn 8
+  was really off-material and turns 2–7 on-material: not judged here (owner's call).
+- **Marker leak:** `⟦` in no stored answer/hint text (turns 2, 3, 5–8; exchange hints): 0.
+- **Citations:** `hint_citation unsupported=0` on all 6 (cited=2 on turn 2, 0 on others).
+- **Latency (`hint_timing`, n=8):** first token p50 581 ms / p90 1212; total p50 2487 / p90 5530 (forced turn 2 on gpt-oss-120b 5530,
+  rest gpt-oss-20b 2.1–3.7 s). Earlier strict-build sessions: 17:57 first token p50 620, total p50 2363; 17:07 first token p50 646,
+  total p50 4431. **No «По умолчанию» session with this build in the log → the +300 ms criterion vs default is NOT MEASURED**;
+  strict is not slower than the earlier strict runs.
+- **STT noise:** 9 utterances, all `uk`, none ≤ 2 chars (shortest 16 chars): 0 % noise (language fixed to Українська fixes the
+  earlier «auto» garbage).
+- **Instructions:** profile instructions ask for point-by-point answers with ЦК references/example/distinction/consequences;
+  global instructions ask for a direct one-phrase answer then 2–3 details. Format check: every answer has a bold title line and
+  3–5 bullets (4 on turn 2, 3 on turns 3/5/7/8, 5 on turn 6); no placeholders. Content quality (articles not invented) is the
+  owner's judgement — not verified.
+- **Network:** 8 offline / 429 / timeout lines in the log after 18:31 (lighter than the AC-04 run); all hints still arrived.
+- **Verdict AC-07: PARTIAL PASS** — mechanics (`hint_level`, marker stripped, no leak, citations, latency) PASS on one short call;
+  ⚠ correctness, instruction-following judgement, «Только по материалам» and «Опережающие ответы» (speculative=0 on all) not covered.
+- **Unverified:** the above plus H1 speculative path live, review lows L1–L6, +300 ms vs «По умолчанию».
