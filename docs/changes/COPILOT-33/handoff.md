@@ -115,7 +115,16 @@ init body (`sleep ?? { … }`), so it exists only in CopilotCore. Scan of every 
 
 P-01 (R-01, R-02; AC-01, AC-02) is **closed**: P-01a red tests, P-01b timing + report, P-01c crash fix.
 
+## H-02 decision (2026-12-09, owner: «По рекомендации», relayed by the parent session)
+- Build: R-04 + R-05 (parallel check, early hint on `question`), R-07 (429 path: verify the Groq backup model against
+  the live model list — `llama-3.3-70b-versatile` reportedly retired — replace if so, put 429 lines of any log
+  category into the report, log backup HTTP status), new R-10 (check on the streaming partial before the cloud final).
+- Not built: R-06. Detector pause 1 s stays.
+- Each cut behind its own settings flag, **off by default** (AC-07, AC-09); on only with evidence in the handoff.
+- Crash: tests fixed on the branch in `7da66d5` (see git log); P-01 closed by that.
+
 ## Next
-1. **H-02 (owner):** baseline table above. Recommended cuts: R-04/R-05 (overlap the 0.5 s check), R-07 (429 + retired
-   backup model check, 429 lines into the report), new candidate «check on the streaming partial before the cloud
-   final»; drop R-06 (redecode happens once per call). All behind flags per AC-07. No push.
+P-03 (standard, new session): R-04 + R-05 red tests first (provisional = final reuse, provisional ≠ final re-check,
+cancel/restart on re-check, fail-open and COPILOT-32 auto-answer unchanged, flag off == today), then implementation
+behind flag `parallelQuestionCheck`; keep `Turn` layout unchanged (see `7da66d5` and the bisect notes in git history of
+this file). Then P-04 (R-07), P-05 (R-10), P-06 checks + review, H-03 owner call. No push.

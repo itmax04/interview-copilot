@@ -44,6 +44,13 @@ Steps 2 and 3 never overlap; the hint request cannot start before both are done.
   and stored settings (as COPILOT-32 did for `groqCheck`), and log the backup's HTTP status
   (`hint_backup status=… model=…`) so a dead backup is visible in the report.
 
+- **R-10 Check on the streaming partial (added at H-02, 2026-12-09).** Baseline shows ≈ 0.4 s of the pause stage is the
+  cloud STT final (`cloud_stt stt_ms` p50 416–487). Start the question check on the last streaming partial of the
+  closing turn while the cloud final is still pending; when the final arrives: same normalised words → reuse the
+  verdict; differs by more than 2 words → re-check on the final. Verdict / `clean` heading used for the answer must be
+  the one on the final text whenever they differ (never answer from a stale partial verdict). Flag off by default.
+- **R-06 dropped at H-02:** redecode happens once per call (baseline), nothing to win.
+
 ### Quality guard
 - **R-08** Question-check verdicts, COPILOT-32 auto-answer (4 s), manual/forced bypass and fail-open stay as they are;
   all existing tests and evals pass.
@@ -66,6 +73,11 @@ Steps 2 and 3 never overlap; the hint request cannot start before both are done.
   with the redecode; R-04/R-05 (check / hint on provisional text) — verdicts and clean headings from provisional text
   vs final text on the same cases (question-check eval, turn evals, owner clips locally) not worse. No evidence or a
   regression → the flag stays off and the handoff records why.
+- **AC-08** R-10: unit tests (partial = final reuse, partial ≠ final re-check on final text, cancel on new speech,
+  fail-open unchanged); before/after on the question-check eval and the turn evals with the flag on vs off — verdicts
+  and clean headings on final text not worse; stage report shows the check overlapping the STT final.
+- **AC-09** Every flag (R-04/R-05, R-07 path, R-10) exists in settings, defaults to off, and has a test that off ==
+  current behaviour; turning on is the owner's decision after the evidence in the handoff.
 - **AC-06** Full checks PASS: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh &&
   scripts/check-localization.sh && scripts/build-app.sh`; signed app on the Desktop (codesign PASS).
 
