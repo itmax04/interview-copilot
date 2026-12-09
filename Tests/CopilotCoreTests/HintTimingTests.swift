@@ -145,6 +145,22 @@ import Testing
         #expect(r.render().contains("precheck: starts=3 finals=3 reused=2 (67%)"))
     }
 
+    @Test func glueLinesAreCountedByReason() {
+        // COPILOT-34 R-06: numbers only; `turn_glued` without a reason (old logs) counts under «-».
+        let log = """
+        x [metrics] turn_glued turn=2 reason=tail gap_ms=1500 words_prev=6 words_added=2 rebuild=replaced
+        x [metrics] turn_glued turn=3 reason=unfinished gap_ms=900 words_prev=5 words_added=7 rebuild=replaced
+        x [metrics] turn_glued turn=4 gap_ms=900 words_prev=5 words_added=7 rebuild=replaced
+        x [metrics] turn_unglued reason=new_question gap_ms=3500 words=6
+        x [metrics] turn_unglued reason=new_question gap_ms=2100 words=5
+        x [metrics] turn_unglued reason=fragments gap_ms=1000 words=9
+        """
+        let r = LatencyReport.parse(log)
+        #expect(r.glued == ["tail": 1, "unfinished": 1, "-": 1])
+        #expect(r.unglued == ["new_question": 2, "fragments": 1])
+        #expect(r.render().contains("glue: glued=3 [-=1 tail=1 unfinished=1] unglued=3 [fragments=1 new_question=2]"))
+    }
+
     @Test func noPrecheckLineWithoutPrechecks() throws {
         let r = LatencyReport.parse(try fixture())
         #expect(r.precheckStarts == 0 && r.prechecks == 0 && r.precheckReused == 0)

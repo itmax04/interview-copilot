@@ -388,10 +388,12 @@ public final class QuestionGate {
     /// P-07: ожидание после `incomplete`; ответ — только если за это время ничего не изменилось (тот же `waitToken`).
     public private(set) var autoAnswerWait: Task<Void, Never>?
     private var waitToken = 0
-    /// COPILOT-34 R-04/R-07 (P-01a stub, no effect yet): limit auto-answers per chain and on fragments.
-    public var separateQuestions = false
-    /// COPILOT-34 R-04 (stub): no auto-answer when the pending text has fewer words in total.
+    /// COPILOT-34 R-04/R-07: limit auto-answers per chain and on fragments (off == the COPILOT-32 behaviour).
+    public var separateQuestions = true
+    /// COPILOT-34 R-04: no auto-answer when the pending text has fewer words in total.
     public var autoAnswerMinWords = 4
+    /// COPILOT-34 R-04: turn ids (chains) that already got an `auto_after_wait` answer.
+    private var autoAnsweredChains: Set<Int> = []
 
     public init(checker: QuestionChecking?, context: @escaping () -> QuestionCheckContext, now: @escaping () -> Date = { Date() },
                 sleep: (@Sendable (TimeInterval) async -> Void)? = nil) {
@@ -421,6 +423,7 @@ public final class QuestionGate {
         inFlight = nil
         pending.clear()
         answered.removeAll()
+        autoAnsweredChains.removeAll()
     }
 
     public func submit(_ turn: Turn) async {
@@ -499,6 +502,10 @@ public final class QuestionGate {
     /// на начало фразы, чем потерять вопрос). Продолжение уже отвеченного вопроса сохраняет склеенный заголовок, как fail-open.
     private func armAutoAnswer(_ turn: Turn, answeredContext: String?) {
         cancelAutoAnswer()
+        if separateQuestions {
+            // R-04: once per chain (a continuation keeps the turn id) and never on a fragment pile under N words in total.
+            guard !autoAnsweredChains.contains(turn.id), Self.words(pending.text(at: now())) >= autoAnswerMinWords else { return }
+        }
         let mine = waitToken
         let wait = PendingQuestionText.autoAnswerAfter
         let sleep = sleep
@@ -507,6 +514,7 @@ public final class QuestionGate {
             guard let self, mine == self.waitToken, !Task.isCancelled else { return }
             self.autoAnswerWait = nil
             self.waitToken += 1   // один раз
+            self.autoAnsweredChains.insert(turn.id)
             let text = self.pending.text(at: self.now())
             guard !text.isEmpty else { return }
             Log.metrics.notice("question_check turn=\(turn.id) verdict=auto_after_wait reason=- model=- ms=\(Int(wait * 1000)) pending_words=\(QuestionGate.words(text)) clean_words=\(QuestionGate.words(answeredContext == nil ? text : turn.text))")

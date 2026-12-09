@@ -79,6 +79,10 @@ public struct LatencyReport: Equatable, Sendable {
     public var precheckStarts = 0
     public var prechecks = 0
     public var precheckReused = 0
+    /// COPILOT-34 R-06: `turn_glued` lines by reason (`tail|unfinished|window`; none when the line has no reason).
+    public var glued: [String: Int] = [:]
+    /// COPILOT-34 R-06: `turn_unglued` lines by reason (`new_question|answered|fragments`).
+    public var unglued: [String: Int] = [:]
 
     /// `key=value` pairs after `event ` in a log line; nil if the event is not in the line.
     static func fields(_ line: Substring, event: String) -> [String: String]? {
@@ -119,6 +123,8 @@ public struct LatencyReport: Equatable, Sendable {
                 continue
             }
             if isRateLimit(line) { r.rateLimits += 1 }
+            if let f = fields(line, event: "turn_glued") { r.glued[f["reason"] ?? "-", default: 0] += 1; continue }
+            if let f = fields(line, event: "turn_unglued") { r.unglued[f["reason"] ?? "-", default: 0] += 1; continue }
             if fields(line, event: "precheck_start") != nil { r.precheckStarts += 1; continue }
             if let f = fields(line, event: "precheck") {
                 r.prechecks += 1
@@ -167,6 +173,10 @@ public struct LatencyReport: Equatable, Sendable {
         if precheckStarts > 0 || prechecks > 0 {
             let rate = prechecks > 0 ? Int((Double(precheckReused) * 100 / Double(prechecks)).rounded()) : 0
             lines.append("precheck: starts=\(precheckStarts) finals=\(prechecks) reused=\(precheckReused) (\(rate)%)")
+        }
+        if !glued.isEmpty || !unglued.isEmpty {
+            func part(_ d: [String: Int]) -> String { d.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ") }
+            lines.append("glue: glued=\(glued.values.reduce(0, +)) [\(part(glued))] unglued=\(unglued.values.reduce(0, +)) [\(part(unglued))]")
         }
         return lines.joined(separator: "\n")
     }
