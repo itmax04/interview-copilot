@@ -165,6 +165,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var questionPauseMs: Int = 600
     /// Опережающий запрос (COPILOT-04 R-01, COPILOT-27 R-10): по умолчанию выключен, чтобы не сжигать бесплатный TPM-лимит Groq на отменённые черновики.
     public var speculativeAnswers = false
+    /// COPILOT-33 R-10: проверка вопроса стартует по потоковому тексту до облачного финала; по умолчанию выключено
+    /// (включается владельцем после доказательств в handoff, AC-07/AC-09).
+    public var checkOnPartial = false
     /// Фильтр языка (COPILOT-27 R-03): выключен по умолчанию, чтобы украинские/смешанные реплики не пропадали серыми строками.
     public var languageFilter = false
     /// «Точный вопрос (+2 с)» (COPILOT-17 R-06): ждать Whisper перед подсказкой; auto — только экзамен; только для украинского.
@@ -372,6 +375,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         pauseThresholdMs = v(.pauseThresholdMs, d.pauseThresholdMs)
         questionPauseMs = v(.questionPauseMs, d.questionPauseMs)
         speculativeAnswers = v(.speculativeAnswers, d.speculativeAnswers)
+        checkOnPartial = v(.checkOnPartial, d.checkOnPartial)
         languageFilter = v(.languageFilter, d.languageFilter)
         preciseQuestion = v(.preciseQuestion, d.preciseQuestion)
         saveQuestionAudio = v(.saveQuestionAudio, d.saveQuestionAudio)

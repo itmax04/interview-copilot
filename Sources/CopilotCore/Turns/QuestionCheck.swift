@@ -338,6 +338,40 @@ public final class QuestionGate {
     public var onStatus: (QuestionCheckStatus?) -> Void = { _ in }
     /// Вердикт «не отвечать»: начатый черновик отменяется (R-02, R-06).
     public var onNoAnswer: () -> Void = {}
+    /// COPILOT-33 R-10: start the check on the streaming partial before the cloud final (flag `checkOnPartial`, default off).
+    /// The verdict is reused only when the final has exactly the same words (so the heading is always the final text's);
+    /// anything else is checked again on the final.
+    public var checkOnPartial = false
+    private struct Precheck {
+        let words: [String]
+        let pending: String
+        let task: Task<QuestionCheckOutcome, Never>
+    }
+    private var precheckState: Precheck?
+
+    static func normalizedWords(_ text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    /// The partial text of a closing phrase: ≥ 3 words, same text twice is one check, no-op when off or without a checker.
+    public func precheck(partial: String) {
+        guard checkOnPartial, let checker else { return }
+        let words = Self.normalizedWords(partial)
+        guard words.count >= 3, precheckState?.words != words else { return }
+        precheckState?.task.cancel()
+        let ctx = context()
+        let pendingText = pending.text(at: now())
+        let input = QuestionCheckInput(pending: pendingText, turnText: partial, answeredContext: nil,
+                                       subject: ctx.subject, terms: ctx.terms)
+        precheckState = Precheck(words: words, pending: pendingText, task: Task { await checker.check(input) })
+    }
+
+    /// New speech or a pause reset: an unused partial check is dropped.
+    public func cancelPrecheck() {
+        precheckState?.task.cancel()
+        precheckState = nil
+    }
+
     /// COPILOT-33 R-01: monotonic ms clock for `Turn.checkedAt` (same clock as `TurnController.now()`).
     public var stamp: () -> Double = { Double(DispatchTime.now().uptimeNanoseconds) / 1e6 }
 
@@ -378,6 +412,7 @@ public final class QuestionGate {
     /// Clear, пауза, новая сессия (сдвиг `generation`): ожидающий текст и незавершённая проверка забываются.
     public func reset() {
         cancelAutoAnswer()
+        cancelPrecheck()
         token += 1
         inFlight = nil
         pending.clear()
@@ -408,7 +443,12 @@ public final class QuestionGate {
                                        subject: ctx.subject, terms: ctx.terms)
         inFlight = newText
         onStatus(.checking)
-        let outcome = await checker.check(input)
+        let reusable = precheckState.flatMap { p in
+            checkOnPartial && answeredContext == nil && p.words == Self.normalizedWords(newText) && p.pending == input.pending ? p : nil
+        }
+        precheckState = nil
+        let outcome: QuestionCheckOutcome
+        if let reusable { outcome = await reusable.task.value } else { outcome = await checker.check(input) }
         guard mine == token else { return }   // пришёл следующий ход или Clear
         inFlight = nil
 

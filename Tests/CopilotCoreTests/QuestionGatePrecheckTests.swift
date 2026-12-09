@@ -21,6 +21,18 @@ import Testing
         Turn(id: 1, text: text, speechEndedAt: 0, firedAt: 0, forced: false)
     }
 
+    /// Verdict depends on the checked text, not on call order (the partial check runs as a separate task).
+    final class TextChecker: QuestionChecking, @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var texts: [String] = []
+        func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome {
+            lock.withLock { texts.append(input.turnText) }
+            let clean = input.turnText.contains("составной") ? "Что такое составной индекс?" : "СТАРЫЙ ЗАГОЛОВОК"
+            return QuestionCheckOutcome(result: .verdict(.init(verdict: .question, clean: clean)), model: "stub", ms: 1)
+        }
+        var recorded: [String] { lock.withLock { texts } }
+    }
+
     private let question = QuestionCheckOutcome.Result.verdict(.init(verdict: .question, clean: "Что такое индекс?"))
 
     @Test func partialVerdictIsReusedWhenFinalHasTheSameWords() async {
@@ -35,8 +47,7 @@ import Testing
     }
 
     @Test func differentFinalIsCheckedAgainAndUsesTheFinalVerdict() async {
-        let checker = ScriptedChecker([.verdict(.init(verdict: .question, clean: "СТАРЫЙ ЗАГОЛОВОК")),
-                                       .verdict(.init(verdict: .question, clean: "Что такое составной индекс?"))])
+        let checker = TextChecker()
         let sink = Sink()
         let g = gate(checker, sink: sink, enabled: true)
         g.precheck(partial: "что такое индекс в базе")

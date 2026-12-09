@@ -151,6 +151,24 @@ by default until the owner switches it on.
   Backup HTTP status: `hint_timing` carries `model=`, so a backup hint is visible; failed-step status is already in the
   provider error lines. No extra log line added (not needed).
 
+## P-05 — R-10 check on the streaming partial (gate part done, wiring open)
+- `dc68d1d` red tests `QuestionGatePrecheckTests` (6: same words reused → 1 checker call; different final re-checked and
+  the final's verdict/heading used; flag off ignores `precheck`; `reset` drops it; fail-open of the partial reused as
+  fail-open; < 3 words / empty never start a check).
+- Implementation (commit after this note): `QuestionGate.checkOnPartial` (default off), `precheck(partial:)`,
+  `cancelPrecheck()` (also in `reset()`), reuse in `submit` only when the normalised words of the final are **identical**
+  and the pending text is the same (stricter than the spec default «> 2 words differ → re-check»: guarantees the heading
+  always comes from the final text, per AC-07); `AppSettings.checkOnPartial` (default `false`, decoded with default).
+  `swift test --no-parallel` **PASS 962 tests / 150 suites**, EXIT=0.
+- **Not done (next):** (1) trigger: nothing calls `precheck(partial:)` yet. `TurnDetector.tick` fires at `end +
+  waitMs` once the *final* text is there; baseline pause p50 1.4 s vs 1.0 s threshold suggests the final often arrives
+  after `end + 1 s`. Add a signal «silence ≥ threshold reached, final still pending» (detector/`TurnController`) that
+  passes the last streaming partial (`heardPartial`) to `App.questionGate.precheck`, and call `cancelPrecheck()` when new
+  speech starts. (2) set `questionGate.checkOnPartial = model.settings.checkOnPartial` in `App` (and a Settings toggle
+  with L10n string, en translation, `scripts/check-localization.sh`). (3) AC-08 evidence: question-check eval on
+  partial vs final text and the turn evals with the flag on/off; stage report showing the overlap. Verify first how
+  often the partial exists before the final (new log field), because the premise («≈ 0.4 s overlap») is unverified.
+
 ## Next
 Re-scope confirmed. P-03 closed as «no new code»: the flag is measured at H-03. Next P-05 (R-10 partial check, flag `checkOnPartial`, off by default), P-06 checks + review, H-03 owner call with
 `speculativeAnswers` on for the measurement. No push.
