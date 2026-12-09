@@ -12,6 +12,7 @@ Status: approved by the owner's request (2026-12-09). Evidence per AC in `handof
 | R-06 | The hint heading names only what the current utterance asks; a statement with a generic object does not take its topic from `<active_topic>` or history | prompt rule unit test; smoke scenario (live) |
 | R-07 | Broken or garbled words are restored to real established words (check `clean`, hint); the hint never invents a term; a guessed heading ends with «(?)» | prompt rule unit test; cases `mis-*`, smoke scenario (live) |
 | R-08 | The wizard key step shows one «Проверить» | UI snapshot / code |
+| R-09 | A review cut off by quitting the app (status `running` saved on disk) continues by itself at the next launch, from where it stopped; only reviews updated within 24 h (older ones keep «Повторить») | `ReviewTests.interruptedReviewsAreResumedAtLaunch`; log `review_resume` (live) |
 
 ## Out of scope
 - `checkOnPartial`: off by default (COPILOT-33) and off in the owner's settings, so no `precheck_start` is by design.

@@ -124,6 +124,30 @@ struct ReviewTests {
         #expect(old.reviewStatus(running: false) == .failed("Разбор прерван"))
     }
 
+    /// COPILOT-38 R-09: a review cut off by quitting the app (status `running` on disk) is resumed at the next launch —
+    /// only recent ones, and never a failed, finished or never-started review.
+    @Test func interruptedReviewsAreResumedAtLaunch() {
+        let now = start.addingTimeInterval(7_200)
+        func rec(_ id: String, _ status: SessionReview.Status?, updated: TimeInterval = -600) -> SessionRecord {
+            var r = record(answers: 1)
+            r.id = id
+            if let status {
+                r.review = SessionReview()
+                r.review?.status = status
+                r.review?.updatedAt = now.addingTimeInterval(updated)
+            }
+            return r
+        }
+        var empty = rec("empty", .running(done: 0, total: 0))
+        empty.utterances = []; empty.ownerUtterances = []; empty.exchanges = []; empty.turns = []
+        let records = [
+            rec("cut", .running(done: 0, total: 0)),
+            rec("cut-old", .running(done: 1, total: 2), updated: -(SessionRecord.reviewResumeWindow + 60)),
+            rec("done", .done), rec("failed", .failed("x")), rec("pending", .pending), rec("none", nil), empty,
+        ]
+        #expect(SessionRecord.interruptedReviews(records, now: now) == ["cut"])
+    }
+
     @Test func oversizedLegacyExchangeKeepsRecentTextWithinBudget() {
         var old = SessionRecord(id: "legacy", startedAt: start, source: nil)
         old.exchanges = [SessionExchange(id: 1, question: "Q", answer: [String(repeating: "x", count: 500) + "END"], askedAt: start)]

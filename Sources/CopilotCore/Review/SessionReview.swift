@@ -165,6 +165,18 @@ extension SessionRecord {
         }
     }
 
+    /// COPILOT-38 R-09: an interrupted review older than this is left to «Повторить» (no surprise LLM calls for old sessions).
+    public static let reviewResumeWindow: TimeInterval = 24 * 3600
+
+    /// COPILOT-38 R-09: ids of sessions whose review was cut off (status `running` on disk — the app quit mid-review)
+    /// within `reviewResumeWindow`; the app resumes them at launch.
+    public static func interruptedReviews(_ records: [SessionRecord], now: Date = Date()) -> [String] {
+        records.filter { r in
+            guard case .running = r.review?.status, let at = r.review?.updatedAt else { return false }
+            return r.canBeReviewed && now.timeIntervalSince(at) <= reviewResumeWindow
+        }.map(\.id)
+    }
+
     /// Есть что разбирать: ваши ответы или хотя бы вопросы с подсказками.
     public var canBeReviewed: Bool { !utterances.isEmpty || !ownerUtterances.isEmpty || !exchanges.isEmpty || !turns.isEmpty }
 }

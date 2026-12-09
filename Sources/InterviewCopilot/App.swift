@@ -171,6 +171,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // COPILOT-37 R-11: срок хранения истории — при запуске, а не только при старте следующей сессии.
         sessions.retentionDays = model.settings.historyRetentionDays
         sessions.applyRetention()
+        // COPILOT-38 R-09: a review cut off by quitting the app right after End continues from where it stopped.
+        for id in SessionRecord.interruptedReviews(sessions.store.list()) {
+            Log.app.notice("review_resume reason=interrupted")
+            reviews.start(id)
+        }
         // Язык интерфейса (COPILOT-10) — до первого окна и меню: английская таблица из пакета, при запуске из `.build` — из Resources.
         L10n.loadTable(bundle: .main, fallbackDirectory: URL(fileURLWithPath: "Resources"))
         UILanguage.shared.apply(model.settings.interfaceLanguage)
