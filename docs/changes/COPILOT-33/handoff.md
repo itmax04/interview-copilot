@@ -208,6 +208,22 @@ call (≥ 10 questions); tell the executor the approximate start/end time. Then 
 3. Asks the owner: forced key presses vs PID 22089 (0), wrong or odd hints/headings.
 4. Per AC-07/AC-09 proposes per flag: keep on (change default) or keep off, with the numbers.
 
+## Owner report 2026-12-09 07:4x — «не распознаёт / неверно, нет ответа» (diagnosis, no code change)
+- Runs on the P-06 Desktop build: PID 60272 (07:37–07:40, both flags on — `precheck_start` present) and PID 60653
+  (07:42, 10 s session). Log read by numbers only; transcript text not read.
+- PID 60272: cloud STT fine until 07:39:11 (`cloud_stt` 726–805 ms, turn 1 → `not_question`). From 07:39:31 **every**
+  network call timed out: Groq Whisper slots 1–3, Groq `gpt-oss-120b`/`gpt-oss-20b`, Gemini (both models), last resort.
+  Other Mac processes show hanging connections at 07:39:18–28; network = iPhone hotspot (172.20.10.x). Without cloud the
+  final falls back locally (`transcript_final … phrase_end_to_final_ms=12318`), forced turn 2 got no hint (all
+  providers timed out). Before the outage 2 fragments were dropped as `hallucination` and 2 as `nonverbal`
+  (snoring/cough/sneeze labels) — COPILOT-32 filters, unchanged on this branch.
+- PID 60653: network back; `cloud_stt` 1141 ms, 4-word turn → `not_question` → no hint (by design).
+- `lang=uk` on every final — same in all earlier calls (14337, 22089, …), not new.
+- Branch diff touches no STT code; precheck only calls the question checker (cached instance). Conclusion: the
+  failure is the network outage, not COPILOT-33.
+- Found: `precheck_start` is logged for 1-word text although the gate starts a check only from 3 words → inflates
+  `starts` in the report. Fix proposed to the owner (trigger requires ≥ 3 words).
+
 ## Next
 H-03 (owner): call on the Desktop build with both flags on (checklist in «H-03» above). After it — audit by numbers
 (standard), decision per flag, then the owner decides on push/PR. Optional before the call: Groq question-check eval
