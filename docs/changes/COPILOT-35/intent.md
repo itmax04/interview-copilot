@@ -1,6 +1,6 @@
-# COPILOT-35: Intent — hint facts: no invented article numbers, session terms from materials
+# COPILOT-35: Intent — hint facts: no invented citation numbers, session terms from materials
 
-ID: COPILOT-35-intent · Status: **draft** (waits for H-01) · Date: 2026-12-09 · Previous: COPILOT-34 (merged, `main` `52a2012`)
+ID: COPILOT-35-intent · Status: **approved** (H-01, owner, 2026-12-09: defaults accepted; amendment A1 — the rules apply to every session type and domain, not only law exams) · Date: 2026-12-09 · Previous: COPILOT-34 (merged, `main` `52a2012`)
 
 ## Problem
 Owner run PID 62089 (2026-12-09, evidence in `docs/changes/COPILOT-33/handoff.md` «Owner run PID 62089») and the
@@ -24,22 +24,26 @@ The session speech is personal data and is not copied here — turns are referre
   no STT-garbled questions; the eval checks `MaterialIndex.search` at 0.47, while the main hint path gates excerpts at
   0.52 and clips them to 280 characters (an article number at the end of a long excerpt can be cut).
 
-## Goal
-- A hint **never shows an article / part / clause number of a law or code, or a law's number**, unless that number is in
-  the materials, cards, active topic, the question/transcript or the owner's instructions. Without a source, the hint
-  names the rule and the law/code without the number.
-- Session terms are **filled from the materials automatically** when the owner left them empty, so STT and the question
-  check know the legal terms; the owner sees and can edit them.
-- Material retrieval is **measured on legal material** (clean and garbled questions, unrelated ones), and the effective
-  gate is the one measured.
+## Goal (for every session type: interview, AI interview, regular call, exam — owner amendment A1)
+- A hint **never shows the identifying number of a document or of its provision** — an article/part/clause/section of a
+  law, code, regulation, standard or specification; a law's number or date; a standard/spec ID (ISO/IEC, ДСТУ, ГОСТ,
+  RFC, PEP, CVE…) — unless that number is in the materials, cards, active topic, the question/transcript or the owner's
+  instructions. Without a source, the hint names the document or the rule without the number.
+- Session terms are **filled from the materials automatically** when the owner left them empty — legal terms for an
+  exam, technologies, products, abbreviations and domain phrases for an interview — so STT and the question check know
+  them; the owner sees and can edit them.
+- Material retrieval is **measured on legal and on technical material** (clean and STT-garbled questions, unrelated
+  ones), and the effective gate is the one measured.
 
-## Owner decisions kept
+## Owner decisions
+- **A1 (H-01, 2026-12-09):** the rules are not law-exam only; they apply to interviews and every other session type.
 - **COPILOT-24 D1 stays:** materials, cards and the active topic are a guide; the model adds its own knowledge (reason,
-  context, distinctions, exceptions). The new rule is narrow: it restricts **only numbers of articles/laws** (and their
-  parts), not facts, explanations or other numbers.
+  context, distinctions, exceptions). The new rule is narrow: it restricts **only citation numbers of documents and
+  their provisions**, not facts, explanations or other numbers (versions, status codes, sizes stay as today; numbers
+  about the candidate keep their existing rules).
 
 ## Non-goals
-- Wrong **code/law name** without a number (e.g. the wrong code named for labour law): measured, not fixed by a rule here.
+- Wrong **document name** without a number (e.g. the wrong code named for labour law): measured, not fixed by a rule here.
 - A new STT model, Whisper/Parakeet changes, retrieval model change (bge-m3 stays).
 - Screenshot prompt, gluing (COPILOT-34), latency.
 - Legal knowledge base or web lookup of laws.

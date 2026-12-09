@@ -1,3 +1,4 @@
+- Newest: COPILOT-35 H-01 approved (defaults + A1: rules for every session type, not law exams only); intent/spec updated, plan.md written. Next: P-01 legal + tech materials eval sets (standard). No push.
 - Newest: COPILOT-35 started on `feat/copilot-35-hint-facts` from `main` `52a2012`: baseline evals PASS (materials 23/24, 2/8), `intent.md` + `spec.md` draft (citation rule for article/law numbers, auto session terms from materials, legal materials eval; D1 kept). Next: owner H-01, then plan.md. No push.
 - Newest: COPILOT-34 P-04 done: full checks PASS (988→989 tests, evals, secret-scan, l10n, build), review approve with fixes (late-verdict race fixed `c8fe276`; short-imperative and capitalised-continuation risks kept, watch at H-02), Desktop copy + codesign PASS. H-02 checklist in COPILOT-34 handoff. Next: owner call, then audit by numbers. No push.
 # Handoff pointer
