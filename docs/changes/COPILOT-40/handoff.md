@@ -4,7 +4,20 @@ ID: COPILOT-40-handoff · Branch: `feat/copilot-40-real-word-restore` (from `fea
 draft PR itmax04/interview-copilot#19, not merged).
 
 ## Done
-- P-01 documents: `intent.md`, `spec.md`, `plan.md`, this file.
+- `d90b857` P-01 documents: `intent.md`, `spec.md`, `plan.md`, this file.
+- `91163a7` P-02 red tests `RealWordRestoreTests` (8 tests): red 5 tests / 5 issues (prompt shape, no smoke phrases,
+  pairs applied, whole words only, smoke model); 3 regression guards green (already restored, malformed pairs, non-question).
+- `cd6d930` P-03 implementation:
+  - R-01 check prompt: the JSON starts with `"misheard": [{"heard", "meant"}]`; «first restore the text … then decide
+    `verdict` and write `clean` on the restored text»; the old last paragraph with the escape hatch is gone; «keep a word as
+    heard only when it makes sense in the question or no sound-alike reading exists».
+  - R-02 `QuestionCheck.parse` → `restore(_:misheard:)`: each valid pair replaces the heard words in a `question`'s
+    `clean` (whole words, any case; malformed, empty or identical pairs skipped; other verdicts keep `clean` empty).
+  - R-03 examples: «на слідування» → «наслідування», «мокрые объекты» → «мок-объекты», "cash in validation" →
+    "cache invalidation" (none in any smoke). The COPILOT-32 term-list example «свадочинство» → «судочинство» stays (it
+    belongs to the term rule; `mis-uk-1` uses that term list, so its result is not a generalisation measure).
+  - R-04 `QuestionCheck.smokeModel` + `SmokeTest`: `INTERVIEWCOPILOT_CHECK_MODEL` for `--smoke-memory` and
+    `--smoke-question-check`.
 
 ## Executor decisions
 Options from the COPILOT-39 handoff «Next», weighed against the check budget (1.2 s, `QuestionCheck.budget`) and the Groq
@@ -24,7 +37,25 @@ free tier (per model on one key: ~30 RPM, ~8K TPM, 1000 RPD for `gpt-oss-120b` p
   any smoke (R-03), so the smoke measures generalisation.
 
 ## Checks
-_(filled per step)_
+- P-02: `swift test --filter RealWordRestoreTests` → FAIL as expected (5 tests, 5 issues).
+- P-03: `swift test --filter "RealWordRestoreTests|QuestionCheck|SplitQuestionPromptTests|GarbledTermsTests"` 57 tests PASS;
+  `swift test` 1175 tests in 177 suites PASS.
+- P-04 full checks on `cd6d930`: PASS — `swift test` exit 0; evals PASS (filter-text 254/254, exam-followup 58/58,
+  memory 8/8 + 0/2, materials found_in_top4 23/24); secret-scan 0 findings; localization 0 missing; signed build 37.622
+  (`dist/InterviewCopilot.app`).
+
+## Live smokes (signed build 37.622 on `cd6d930`)
+- H-01: approved for COPILOT-39 (owner «Да, запускай», 2026-12-10); owner told before the launch; Keychain prompts by hand.
+- Run 1 started 2026-12-10: `INTERVIEWCOPILOT_SMOKE_ONLY="термин" … --smoke-memory 3` — result: NOT RECORDED YET
+  (running in session 1 when it hit the context limit; log in its scratchpad, not in the repo). Re-run it if no result
+  follows below.
+- `--smoke-question-check` `mis-uk`, `tail-`, `vague-`, full set: NOT RUN.
 
 ## Next
-_(filled at the end)_
+1. Live smokes (P-05): `термин` via `--smoke-memory 3` (target via-check 6/6, 0 NOT MEASURED), then
+   `--smoke-question-check` with `INTERVIEWCOPILOT_SMOKE_ONLY=mis-uk`, `tail-`, `vague-`, then the full set (no regressions;
+   note p50/p90 ms vs the 1.2 s budget). Tell the owner before each launch.
+2. If via-check misses 6/6: measure the fallback with `INTERVIEWCOPILOT_CHECK_MODEL=openai/gpt-oss-120b` on the same
+   smokes, record latency, decide in «Executor decisions».
+3. Independent review (relay-review, standard tier), fixes, push, PR to `main` (base: this branch was cut from
+   `feat/copilot-39-garbled-terms`, PR #19 not merged — say so in the PR). Never merge.
