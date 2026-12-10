@@ -46,16 +46,22 @@ free tier (per model on one key: ~30 RPM, ~8K TPM, 1000 RPD for `gpt-oss-120b` p
 
 ## Live smokes (signed build 37.622 on `cd6d930`)
 - H-01: approved for COPILOT-39 (owner «Да, запускай», 2026-12-10); owner told before the launch; Keychain prompts by hand.
-- Run 1 started 2026-12-10: `INTERVIEWCOPILOT_SMOKE_ONLY="термин" … --smoke-memory 3` — result: NOT RECORDED YET
-  (running in session 1 when it hit the context limit; log in its scratchpad, not in the repo). Re-run it if no result
-  follows below.
+- Run 1 (2026-12-10, `INTERVIEWCOPILOT_SMOKE_ONLY="термин" … --smoke-memory 3`, check `gpt-oss-20b`): **3/9 PASS,
+  3 NOT MEASURED — R-05 FAIL live, no change on the via-check path.**
+  | Scenario | Check verdict | Hint |
+  |---|---|---|
+  | COPILOT-38 hint-only «процес відпотоку» ×3 | — | FAIL 3/3 |
+  | COPILOT-38 hint-only «індексу бази даних» ×3 | — | PASS 3/3 |
+  | COPILOT-39 via-check «процес відпотоку» ×3 | `question` 3/3, `clean` = raw words (ms 460/207/420) | FAIL 3/3 |
+  | COPILOT-39 via-check «індексу бази даних» ×3 | `incomplete` 3/3 (ms 860/565/465) | NOT MEASURED 3/3 |
+  Reading: the misheard step and examples do not move `gpt-oss-20b` (same result as COPILOT-39). Latency stays under 1.2 s.
 - `--smoke-question-check` `mis-uk`, `tail-`, `vague-`, full set: NOT RUN.
 
 ## Next
 1. Live smokes (P-05): `термин` via `--smoke-memory 3` (target via-check 6/6, 0 NOT MEASURED), then
    `--smoke-question-check` with `INTERVIEWCOPILOT_SMOKE_ONLY=mis-uk`, `tail-`, `vague-`, then the full set (no regressions;
    note p50/p90 ms vs the 1.2 s budget). Tell the owner before each launch.
-2. If via-check misses 6/6: measure the fallback with `INTERVIEWCOPILOT_CHECK_MODEL=openai/gpt-oss-120b` on the same
+2. Via-check missed (run 1 above), so: measure the fallback with `INTERVIEWCOPILOT_CHECK_MODEL=openai/gpt-oss-120b` on the same
    smokes, record latency, decide in «Executor decisions».
 3. Independent review (relay-review, standard tier), fixes, push, PR to `main` (base: this branch was cut from
    `feat/copilot-39-garbled-terms`, PR #19 not merged — say so in the PR). Never merge.
