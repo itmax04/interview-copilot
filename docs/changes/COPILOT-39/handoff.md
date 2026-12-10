@@ -35,5 +35,22 @@ ID: COPILOT-39-handoff · Branch: `feat/copilot-39-garbled-terms` (from `feat/co
   (`OwnerAnswerRedecodeTests` «stalled Whisper», 1.514 s vs < 1.5 s under parallel load; unrelated) — 3/3 PASS alone.
 - P-02: `swift test --filter "GarbledTermsTests|InterviewMemoryTests|PromptBuilderTests"` → FAIL as expected (5 tests, 25 issues).
 
+## In flight (session 1, at the context limit; HEAD `17b983a`)
+- Full checks on `17b983a` started in the background; log:
+  `/private/tmp/claude-501/s/291524996182/scratchpad/full-checks-17b983a.log` (last line `EXIT <code>`). If the log is
+  missing or has no `EXIT`, rerun them. Result: **NOT RECORDED** yet.
+- Independent review (relay-review, standard, Sonnet medium, fresh `sdlc:reviewer`, diff `2ae4d60..17b983a`): started,
+  verdict **NOT RECORDED**. If no verdict is added below, rerun it with the same brief (goal R-01…R-04, focus: note
+  placement in `PromptBuilder.user` callers and the golden `undo`, `checkedQuestion` vs `QuestionGate.deliver`,
+  `SmokeTest` concurrency / logging, test strength, handoff claims).
+- H-01: the owner said «Да, запускай» (2026-12-10) to the live smokes from the signed app, and approves Keychain prompts by
+  hand. Not launched yet.
+
 ## Next
-- Full checks in the background; H-01 owner Keychain approval for the live smokes.
+1. Read the full-checks log (or rerun the full checks); fix and recommit on failure.
+2. Review verdict (rerun if missing); fix findings, re-review only the fix diff.
+3. Live smokes (H-01 approved), from the repo root after `scripts/build-app.sh` on the final HEAD, one at a time:
+   `INTERVIEWCOPILOT_SMOKE_ONLY="термин" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`, then
+   `--smoke-question-check` with `INTERVIEWCOPILOT_SMOKE_ONLY` = `mis-uk`, `tail-`, `vague-`. Record per-scenario PASS/FAIL
+   (via-check 6/6 target; hint-only target 6/6, red before = 6/6 FAIL) and the question-check lines for those cases.
+4. Update this handoff and `.relay/handoff.md`, push, open a PR to `main` (never merge).
