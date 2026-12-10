@@ -19,10 +19,17 @@ import Testing
         }
     }
 
+    @Test("Live regression (q-uk-2): a short complete follow-up question is a question, not a fragment")
+    func shortFollowUpStaysQuestion() {
+        let p = QuestionCheck.systemPrompt
+        #expect(p.contains("A short follow-up question that ends with a question mark"))
+        #expect(p.contains("is a \"question\" even with nothing to restore"))
+    }
+
     @Test("R-03: the prompt's examples are not the smoke phrases")
     func noSmokePhrases() {
         let p = QuestionCheck.systemPrompt.lowercased()
-        for phrase in ["відпот", "від поток", "новіш", "ще таки", "індексу", "навіщо"] {
+        for phrase in ["відпот", "від поток", "новіш", "ще таки", "індексу", "навіщо", "а друга"] {
             #expect(!p.contains(phrase), "\(phrase)")
         }
     }

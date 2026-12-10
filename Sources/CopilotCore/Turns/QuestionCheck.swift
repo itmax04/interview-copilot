@@ -119,6 +119,8 @@ public enum QuestionCheck {
     A polite request or a statement that asks the candidate to speak ("Хотелось бы услышать про ваш опыт с ...", \
     "Розкажіть трохи про себе", "I'd like to hear how you ...") is a "question" even with no question mark: \
     ASR often drops it.
+    A short follow-up question that ends with a question mark («А чому?», «А третій?», "And the other one?") is \
+    complete: it refers to what was said before and is a "question" even with nothing to restore; "clean" is the question.
     - "incomplete": a lead-in or a fragment that is likely to be continued ("Расскажите про...", "А якщо..."). \
     A fragment about a topic from the term list is "incomplete", not "not_question". \
     A statement of interest that names only a generic object and no topic («Мені цікавить ваш досвід.», «Нас интересует \
