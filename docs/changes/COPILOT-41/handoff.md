@@ -89,15 +89,23 @@ Ablations on the same catalog:
     while `warmUp` runs detached. Take the lock or document startup-only use.
   - F-4 P3 `GluedWords.swift` `atStart` is true after any non-word piece (", "); use sentence-final punctuation like
     `isNameMidSentence`.
+- Review fixes (test-first for F-1, F-4, N-2): `25ec6e2` F-1 (a draft is adopted only if the turn has no suspects, and
+  after a repair only when built on the repaired text); `bb8f326` F-2 detector cached by term sources, F-3 one static lock
+  for every `NSSpellChecker` call, F-4 sentence-initial conjunctions only after `.!?…` or at the start; `536a200` N-2.
+- Re-review of `66d3813..bb8f326` (`sdlc:reviewer`, Sonnet medium, 8 tool calls, static read): **approve-with-notes**,
+  F-1…F-4 closed.
+  - N-2 P3 (found by the re-review): the app answered manual / forced turns without the gate, so they were neither
+    repaired nor marked. Fixed in `536a200` (`QuestionGate.repaired`); this last commit was not re-reviewed.
+  - N-1 P3, accepted residual: when the check model (not the detector) restores a misheard word, a draft built on the raw
+    text can still be adopted — the existing raw-or-clean rule (COPILOT-32 R-06), not a regression.
+- Full checks on `536a200`: `swift test` PASS (1203), `run-evals.sh` PASS (gluing table unchanged), `secret-scan.sh`
+  PASS (0), `check-localization.sh` PASS, catalog `--check` PASS, `build-app.sh` PASS (signed).
+- The App-target wiring (detector cache, manual-turn branch) has no unit test; checked by build and reading only.
 - Live smokes (R-07): NOT RUN — wait for the Groq daily token limit to reset; owner H-01 (Keychain prompts).
 
 ## Next
-1. Rerun full checks on HEAD: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
-   (`QuestionGateLatencyTests` has a known load-dependent flake, see COPILOT-40 handoff). Record PASS/FAIL here.
-2. Fix review findings F-1…F-4 above (F-1 test-first), rerun `swift test --filter "GluedWords|QuestionGate|Draft"` and
-   `copilot-eval gluing`, then re-review only the fix diff (relay-review, standard).
-3. Push + PR to `main` stacked on PR #20 (owner's standing permission for itmax04/*; never merge).
-4. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
+1. Owner: review and merge the PR (stacked on PR #20, merge that first).
+2. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
    via-check `--smoke-memory 3` with `термин`; record in «Live smokes». A live call log line `glued_words …` shows repairs.
-5. Later (separate task): Whisper vocabulary prompt with Cyrillic terms (owner item 4); language-specific lexicon to catch
+3. Later (separate task): Whisper vocabulary prompt with Cyrillic terms (owner item 4); language-specific lexicon to catch
    «сервери»-type misses; the draft (speculative hint) path is not repaired.
