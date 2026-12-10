@@ -214,22 +214,41 @@ public enum QuestionCheck {
     }
 
     /// COPILOT-40 R-02: the model lists a misheard phrase but sometimes still copies it into `clean` — write the restored
-    /// words there (whole words, any case). Malformed pairs are skipped.
+    /// words there (whole words, any case, any whitespace between words). Malformed pairs are skipped. All pairs match
+    /// the original `clean` in one pass (longest heard first), so a restored word is never rewritten by a later pair.
     static func restore(_ clean: String, misheard: Any?) -> String {
         guard let pairs = misheard as? [[String: Any]] else { return clean }
-        var out = clean
+        var meantByHeard: [String: String] = [:]
+        var heards: [[Substring]] = []
         for pair in pairs {
             guard let heard = (pair["heard"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let meant = (pair["meant"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !heard.isEmpty, !meant.isEmpty, heard.lowercased() != meant.lowercased(),
-                  let regex = try? NSRegularExpression(
-                      pattern: #"(?<![\p{L}\p{N}])"# + NSRegularExpression.escapedPattern(for: heard) + #"(?![\p{L}\p{N}])"#,
-                      options: [.caseInsensitive])
+                  !heard.isEmpty, !meant.isEmpty, heard.lowercased() != meant.lowercased()
             else { continue }
-            out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),
-                                                 withTemplate: NSRegularExpression.escapedTemplate(for: meant))
+            let words = heard.split(whereSeparator: \.isWhitespace)
+            let key = words.joined(separator: " ").lowercased()
+            guard meantByHeard[key] == nil else { continue }
+            meantByHeard[key] = meant
+            heards.append(words)
         }
-        return out
+        guard !heards.isEmpty else { return clean }
+        let alternatives = heards.sorted { $0.joined(separator: " ").count > $1.joined(separator: " ").count }
+            .map { $0.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"\s+"#) }
+        guard let regex = try? NSRegularExpression(
+            pattern: #"(?<![\p{L}\p{N}])(?:"# + alternatives.joined(separator: "|") + #")(?![\p{L}\p{N}])"#,
+            options: [.caseInsensitive])
+        else { return clean }
+        let source = clean as NSString
+        var out = ""
+        var last = 0
+        for match in regex.matches(in: clean, range: NSRange(location: 0, length: source.length)) {
+            let found = source.substring(with: match.range)
+            let key = found.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+            guard let meant = meantByHeard[key] else { continue }
+            out += source.substring(with: NSRange(location: last, length: match.range.location - last)) + meant
+            last = match.range.location + match.range.length
+        }
+        return out + source.substring(from: last)
     }
 
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —

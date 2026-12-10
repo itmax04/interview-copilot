@@ -69,6 +69,18 @@ import Testing
         #expect(r == QuestionCheckResult(verdict: .question, clean: "Как вы тестируете кот?"))
     }
 
+    @Test("Review F1: pairs apply to the original clean in one pass — a restored word is never rewritten again")
+    func chainedPairs() {
+        let r = QuestionCheck.parse(#"{"misheard":[{"heard":"cash in validation","meant":"cache invalidation"},{"heard":"cache","meant":"кэш"},{"heard":"do","meant":"$0 \\do"}],"verdict":"question","clean":"How do you handle cash in validation?"}"#)
+        #expect(r?.clean == #"How $0 \do you handle cache invalidation?"#)
+    }
+
+    @Test("Review F2: a heard phrase matches any whitespace between its words")
+    func whitespaceInHeard() {
+        let r = QuestionCheck.parse("{\"misheard\":[{\"heard\":\"мокрые объекты\",\"meant\":\"мок-объекты\"}],\"verdict\":\"question\",\"clean\":\"Как вы пишете мокрые\u{00A0} объекты?\"}")
+        #expect(r?.clean == "Как вы пишете мок-объекты?")
+    }
+
     @Test("R-02: a non-question keeps an empty clean")
     func nonQuestion() {
         let r = QuestionCheck.parse(#"{"misheard":[{"heard":"кот","meant":"код"}],"verdict":"incomplete","clean":"кот"}"#)
