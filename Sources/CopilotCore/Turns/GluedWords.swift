@@ -17,10 +17,13 @@ public struct GluedWordsResult: Sendable, Equatable {
     public var repairs: [GluedWordsRepair]
     /// Words no dictionary knows and no rule could repair (surface form, each once) — the hint marks them « (?)».
     public var suspects: [String]
-    public init(text: String, repairs: [GluedWordsRepair] = [], suspects: [String] = []) {
+    /// COPILOT-42 R-03: sound-alike lead-ins restored to «Що таке» / «Что такое» (also counted in `repairs`).
+    public var leadIns: Int
+    public init(text: String, repairs: [GluedWordsRepair] = [], suspects: [String] = [], leadIns: Int = 0) {
         self.text = text
         self.repairs = repairs
         self.suspects = suspects
+        self.leadIns = leadIns
     }
 }
 
@@ -40,9 +43,12 @@ public struct GluedWords: Sendable {
     let termStems: [String]
     let useITStems: Bool
     let splitOtherForms: Bool
+    let sessionLanguage: String
 
-    public init(lexicon: WordLexicon, terms: [String] = [], useITStems: Bool = true, splitOtherForms: Bool = true) {
+    public init(lexicon: WordLexicon, terms: [String] = [], useITStems: Bool = true, splitOtherForms: Bool = true,
+                sessionLanguage: String = "uk") {
         self.lexicon = lexicon
+        self.sessionLanguage = sessionLanguage
         self.useITStems = useITStems
         self.splitOtherForms = splitOtherForms
         var words = Set<String>()
@@ -412,10 +418,20 @@ public struct GluedWords: Sendable {
         return out
     }
 
+    public enum LogStage: String, Sendable { case check, deliver }
+
     /// Counts only — never the words.
     public static func logLine(turn: Int, result: GluedWordsResult, ms: Int) -> String {
         "glued_words turn=\(turn) repaired=\(result.repairs.count) suspects=\(result.suspects.count) ms=\(ms)"
     }
+
+    /// COPILOT-42 R-04 (stub).
+    public static func logLine(turn: Int, stage: LogStage, result: GluedWordsResult, ms: Int) -> String {
+        logLine(turn: turn, result: result, ms: ms)
+    }
+
+    /// COPILOT-42 R-05 (stub).
+    public static let commonWords: Set<String> = []
 }
 
 /// One line of `evals/gluing/catalog.jsonl` (COPILOT-41 R-02).

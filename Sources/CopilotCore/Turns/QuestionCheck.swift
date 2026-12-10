@@ -38,11 +38,14 @@ public struct QuestionCheckOutcome: Sendable, Equatable {
     public var result: Result
     public var model: String
     public var ms: Int
+    /// COPILOT-42 R-02: English words of `clean` the input never had (the raw text was answered instead).
+    public var novelTerms: Int
 
-    public init(result: Result, model: String, ms: Int) {
+    public init(result: Result, model: String, ms: Int, novelTerms: Int = 0) {
         self.result = result
         self.model = model
         self.ms = ms
+        self.novelTerms = novelTerms
     }
 }
 
@@ -249,6 +252,14 @@ public enum QuestionCheck {
             last = match.range.location + match.range.length
         }
         return out + source.substring(from: last)
+    }
+
+    /// COPILOT-42 R-02 (stub).
+    public static func novelLatinWords(in clean: String, input: QuestionCheckInput) -> [String] { [] }
+
+    /// COPILOT-42 R-02 (stub).
+    public static func guarded(_ result: QuestionCheckResult, input: QuestionCheckInput) -> (result: QuestionCheckResult, novel: Int) {
+        (result, 0)
     }
 
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —
