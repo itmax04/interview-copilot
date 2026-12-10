@@ -3,6 +3,47 @@
 ID: COPILOT-41-handoff · Branch: `feat/copilot-41-gluing-detector` (from `feat/copilot-40-real-word-restore` `2ca2def`).
 
 ## Done
+- `4025b0d` P-01 documents + R-01 dictionary probe (below).
+- P-02 catalog: `scripts/gen-gluing-catalog.py` → `evals/gluing/catalog.jsonl`, 1128 synthetic cases (uk 551, ru 577):
+  `glued` 266 (42 + 40 preposition phrases × 3 templates, 20 particle / question-word sentences), `tailglued` 15, `split` 16,
+  `shift` 56, `soundalike` 28 (16 non-words, 12 real-word sound-alikes), `clean` 603, `heldout` 144. `--check` PASS
+  (deterministic). No case contains a prompt / smoke example phrase (generator assert + unit test).
+- `03cd95d` P-03 red tests `GluedWordsTests` + `GluedWordsGateTests` with compile-only stubs: 19 tests, 23 issues red; 3
+  regression guards green.
+- `c1f3577` P-04/P-05 implementation:
+  - `GluedWords` (CopilotCore/Turns): join → per unknown word: shift next to an unknown neighbour, prefix split, shift next to
+    a known neighbour, tail split → suspects. Language of the prefix / tail lists from letters (і ї є ґ → uk, ы э ё ъ → ru).
+  - Known = `NSSpellChecker` uk/ru, session + profile terms (any form, also joined words), 245 built-in IT stems (uk + ru), or (for
+    suspects only) another form of the word with a same-length ending.
+  - Case government keeps prefix compounds whole: no-accusative prepositions (від, до, без, для, з/с, при, к, о…) never
+    take a bare consonant stem; перед/над/під/між need an instrumental ending; «не/ні» never split from an adjective;
+    sentence-initial «а/і/и» only before a question / function word.
+  - `SystemSpellLexicon` (AppKit, lock + cache, `warmUp()` at session start). `QuestionGate.repair` (precheck partial,
+    check input, delivered `cleanQuestion`, `Turn.suspectWords`, log `glued_words turn= repaired= suspects= ms=` counts
+    only). `AnswerController` marks suspects « (?)» in the hint request only; `PromptBuilder.suspectWordsNote` is added
+    only when the question has a mark (normal prompts unchanged).
+  - `copilot-eval gluing [--verbose] [--no-it-stems] [--keep-other-forms]`, `run-evals.sh gluing` (in the default list),
+    `evals/README.md`.
+
+## R-06 catalog measure (`copilot-eval gluing`, this Mac, `c1f3577`)
+
+| lang | glued | tailglued | split | shift | clean changed | clean marked | heldout changed | heldout marked | soundalike non-word marked |
+|---|---|---|---|---|---|---|---|---|---|
+| uk | 127/130 (97.7 %) | 4/7 | 8/8 | 28/28 | 0/292 | 0/292 | 0/72 | 52/72 | 6/8 |
+| ru | 136/136 (100 %) | 5/8 | 8/8 | 27/28 | 0/311 | 0/311 | 0/72 | 38/72 | 6/8 |
+
+~1.1 ms per sentence (warm dictionaries). Real-word sound-alikes (12): 0 changed, as expected (out of reach).
+Misses are glued forms that are themselves real words: uk «нарівні» (×3), «сервері», «кеші»; ru «сервери» (a uk word —
+the lexicon is uk + ru), «кэши», «потоки», «абазы»; uk «потікі» is hidden by the IT stem «потік».
+
+Ablations on the same catalog:
+- `--no-it-stems`: clean changed uk 5/292, ru 12/311, clean marked 60 / 40, split 2/8 and 0/8 → FAIL. The IT stems are
+  needed; the `clean` IT words overlap the stem list by construction, so `heldout` is the honest number.
+- `--keep-other-forms` (a word with a known other form is never split): glued uk 124, ru 133, no change in clean/heldout
+  → other forms only decide suspects.
+- Before the case-government rules: heldout changed uk 12/72 («підграф», «надклас», «передкоміт», «передзавантаження»,
+  «недетермінований», «Алокація»), ru 2/72. **The rules were written after seeing these held-out misses**, so heldout
+  0/144 is optimistic for case government (it stays honest for the IT stems, which were not tuned on it).
 
 ## R-01 dictionary probe (2026-12-10, this Mac, `NSSpellChecker.shared`)
 - `availableLanguages` has `uk` and `ru` (also `en`, `bg`, …). Both are usable with `checkSpelling(of:…language:)`.
@@ -16,7 +57,36 @@ ID: COPILOT-41-handoff · Branch: `feat/copilot-41-gluing-detector` (from `feat/
   does «стекомі»), so guesses are not used.
 
 ## Executor decisions
+- **Dictionary gaps → three layers of «known»** (R-01 probe): the system dictionaries miss common IT words (ru
+  «наследование», «транзакция»; uk «кешування», «фреймворк»), so «unknown» ≠ «misheard». Repairs rest only on strictly
+  known words (dictionary, terms, IT stems); another form of the word («транзакции») only keeps a word from being a suspect.
+- **uk + ru lexicon together** instead of the session language: words of the other language count as known (fewer false
+  marks); the cost is cross-language real words hiding a glue (ru «сервери» = uk plural). The prefix / tail lists do follow
+  the text's language letters.
+- **Suspects are frequent on rare jargon** (heldout marked 90/144). So the hint rule is not «never explain a marked word»
+  but «only if it is an established term of the field, answer about it; otherwise never explain it as a term». Marks go
+  only into the hint request's `<question>` — not into memory, history, the bank search or the heading.
+- **Repaired text replaces the question** (`cleanQuestion`) for memory, heading and bank search too: repairs rest on
+  dictionary words only and the catalog shows 0 false changes.
+- **No setting / flag**: on when the uk or ru dictionary exists; off otherwise (no `repair` closure, gate unchanged).
+- Owner item 4 (Whisper vocabulary prompt with Cyrillic terms) and the draft (speculative hint) path are not changed.
 
 ## Checks
+- P-03: `swift test --filter GluedWords` → FAIL as expected (19 tests, 23 issues) on `03cd95d`.
+- P-04/P-05 on `c1f3577`: `swift test --filter GluedWords` 22 tests PASS; `swift build` PASS; `copilot-eval gluing` PASS
+  (table above); `scripts/gen-gluing-catalog.py --check` PASS.
+- Full checks (`swift test`, `run-evals.sh` incl. `gluing`, `secret-scan.sh`, `check-localization.sh`, catalog `--check`,
+  `build-app.sh`) on `c1f3577`: **running at handoff — result unknown, rerun** (log was in the session scratchpad).
+- Independent review (relay-review, standard tier → Sonnet medium, `sdlc:reviewer`, diff `2ca2def..c1f3577`): **running at
+  handoff — result unknown, rerun** if this file has no verdict below.
+- Live smokes (R-07): NOT RUN — wait for the Groq daily token limit to reset; owner H-01 (Keychain prompts).
 
 ## Next
+1. Rerun full checks on HEAD: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
+   (`QuestionGateLatencyTests` has a known load-dependent flake, see COPILOT-40 handoff). Record PASS/FAIL here.
+2. Independent review of `2ca2def..HEAD` (relay-review, standard), fix findings, re-review only the fix diff.
+3. Push + PR to `main` stacked on PR #20 (owner's standing permission for itmax04/*; never merge).
+4. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
+   via-check `--smoke-memory 3` with `термин`; record in «Live smokes». A live call log line `glued_words …` shows repairs.
+5. Later (separate task): Whisper vocabulary prompt with Cyrillic terms (owner item 4); language-specific lexicon to catch
+   «сервери»-type misses; the draft (speculative hint) path is not repaired.
