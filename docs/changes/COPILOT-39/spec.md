@@ -29,3 +29,5 @@ Live pass criteria (model behaviour, probabilistic):
 - A real but rare term could be «re-read» into something else; the note asks for «(?)» when unsure.
 - Typed chat questions (`answerFiltered`) get the same note although they are not ASR (the system rule already assumes
   ASR for them): a rare typed product name could be re-read. Accepted, not changed.
+- The via-check smoke gives the check empty `pending`, `subject` and `terms`; the app passes real ones, which may help
+  the check restore a term. The smoke measures the harder case.

@@ -40,7 +40,7 @@ enum Copilot38PromptBaseline {
         """
 
     static func undo(_ s: String) -> String {
-        s.replacingOccurrences(of: " " + misheardQuestionNote, with: "")
+        s.replacingOccurrences(of: misheardQuestionNote + " ", with: "")
             .replacingOccurrences(of: "\n- " + titleSourceRule, with: "")
             .replacingOccurrences(of: phoneticAfter, with: phoneticBefore)
             .replacingOccurrences(of: shortStatementNote, with: "")

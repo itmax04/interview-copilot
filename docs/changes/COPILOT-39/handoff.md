@@ -10,7 +10,7 @@ ID: COPILOT-39-handoff · Branch: `feat/copilot-39-garbled-terms` (from `feat/co
   a turn with `cleanQuestion` already puts the clean text in `<question>`.
 
 - P-03 implementation:
-  - R-01 `PromptBuilder.misheardQuestionNote` appended to the task block after `<question>` (hint, strong, refine via the
+  - R-01 `PromptBuilder.misheardQuestionNote` leads the task block after `<question>` (hint, strong, refine via the
     hint request; every session type), ~280 chars.
   - R-02 check prompt: «real words that make no sense together» are re-read by sound too.
   - R-03 `Scenario.viaCheck`, `PromptScenarios.checkedQuestion`, `request(_:question:)`, 2 scenarios «COPILOT-39: термин …
@@ -43,6 +43,13 @@ ID: COPILOT-39-handoff · Branch: `feat/copilot-39-garbled-terms` (from `feat/co
   renamed; the gate delivering `clean` is covered by `QuestionGatePrecheckTests` / `QuestionGateLatencyTests`), F-4 (note
   exactly once, never in system; follow-up and refine asserted), F-5 (wording). F-6 recorded in spec «Risks».
 - After the fixes: `swift test` 1167 tests PASS.
+- A second review (session 1's own pass, `sdlc:reviewer` Sonnet medium, 6 calls, `2ae4d60..17b983a`): approve with notes,
+  no P0/P1. Its F-1 (wording; move the note to the start of the task if hint-only still fails), F-2 (`gateDeliversClean`
+  is no proof of the gate path) and F-4/F-5 (a via-check run that still fails open answers on raw text) match the fixes in
+  `26d3d0a`; the note move is done in session 2 after the live fail (below). Its F-3 is a known limitation: the smoke check
+  input has empty `pending`, `subject` and `terms`, while the app passes real ones.
+- Full checks detail (`17b983a`): turn cases 36/49/21 (premature 0, missed 0); bank top1 94.9 %, top3 100 %, false 0/12;
+  memory 8/8, 0/2; materials found_in_top4 23/24.
 - H-01: the owner said «Да, запускай» (2026-12-10) to the live smokes from the signed app, and approves Keychain prompts by
   hand.
 
@@ -67,6 +74,22 @@ Before (COPILOT-38): hint-only 6/6 FAIL. After: hint-only 6/6 FAIL, via-check 3/
 Reading: the prompt-only fix does not move either model. The check sees the phrase as a valid question and copies it;
 the hint model reads the note but still treats the real-word phrase as a topic. The unit-tested parts (note placement,
 rule text, NOT MEASURED accounting, budgets) hold; the behaviour the spec asks for does not.
+
+## Note at the start of the task (session 2, signed build 37.618)
+The first live run (note at the end of the task, table above) failed, so the note moved to the start of the task block, as
+the second review suggested. The golden `undo` removes `note + " "`. `swift test`: 1167 tests, 1 failure under parallel load
+(`QuestionGateLatencyTests.twoChangedWordsAreCheckedAgain`, gate timing, no prompt involved), 3/3 PASS alone.
+Evals PASS (same numbers as `17b983a`), localization 0 missing, signed build 37.618 PASS.
+
+| Run | Hint-only «процес відпотоку» | Hint-only «індексу бази даних» | Via check «процес відпотоку» | Via check «індексу…» |
+|---|---|---|---|---|
+| 1 (`термин`, 3 runs each) | 1/3 | 2/3 | 0/3 (`clean` = raw) | NOT MEASURED 3/3 (`incomplete`) |
+| 2 (hint-only, 3 runs each) | 2/3 | 2/3 | — | — |
+| Total | 3/6 | 4/6 | 0/3 | 0 measured |
+
+Hint-only: **7/12 PASS** (before the move 0/6, COPILOT-38 0/6). Via-check: 0/3 measured, because the check returns the
+misheard words unchanged. The hint now often re-reads «новіші потреби» → «нові вимоги» and «відпотоку» → «потік»; it still
+keeps «відпотік» / «відток» about half the time. Not at target (6/6): the residual risk stays.
 
 ## Next
 1. New task (strong tier: the bug survived a real attempt): restore real-word misheard phrases. Options to weigh — a

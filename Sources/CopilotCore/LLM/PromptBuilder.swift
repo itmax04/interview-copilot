@@ -626,7 +626,8 @@ public enum PromptBuilder {
         // COPILOT-22 R-02: решение «нужна ли подсказка» — первым в задании. Живой прогон P-02: когда задание начиналось с «Write
         // the candidate's answer», а проверка шла в конце, «Sam, could you drop the link…» получало «Sure, here's the link» ~50 %.
         if !forced { task = (examMode ? examNonQuestionGate : nonQuestionGate) + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task }
-        task += " " + misheardQuestionNote
+        // Review (session 1) F-1: hint-only live runs still failed with the note at the end — it leads the task now.
+        task = misheardQuestionNote + " " + task
         if followUp.isFollowUp {
             // R-16 + E-02: «почему так?», «а статья?», «а винятки?» — к активной задаче или активной теме/последнему ответу.
             if followUp.activeTask != nil {
