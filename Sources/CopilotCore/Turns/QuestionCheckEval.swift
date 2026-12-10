@@ -15,10 +15,13 @@ public enum QuestionCheckEval {
         public var expect: String
         /// Части слов, которые должны остаться в `clean` (термины, R-19), без учёта регистра.
         public var mustContain: [String]?
+        /// COPILOT-42 R-01: parts of words `clean` must not have (an invented term, a misheard lead-in), any case.
+        public var mustNotContain: [String]?
 
         enum CodingKeys: String, CodingKey {
             case id, language, kind, pending, answered, text, subject, terms, expect
             case mustContain = "must_contain"
+            case mustNotContain = "must_not_contain"
         }
 
         public var input: QuestionCheckInput {
@@ -54,6 +57,8 @@ public enum QuestionCheckEval {
         public var questions = 0, questionsDetected = 0
         public var junk = 0, junkRejected = 0
         public var termCases = 0, termsKept = 0
+        /// COPILOT-42: cases with `must_not_contain`, and those whose `clean` had none of it; guard hits (novel terms).
+        public var inventCases = 0, noInvented = 0, guarded = 0
         public var failOpen = 0
         public var p50Ms = 0, p90Ms = 0
         public var misses: [String] = []
@@ -75,6 +80,7 @@ public enum QuestionCheckEval {
         var s = Summary()
         for row in rows {
             if case .failOpen = row.outcome.result { s.failOpen += 1 }
+            if row.outcome.novelTerms > 0 { s.guarded += 1 }
             if row.item.expect == "question" {
                 s.questions += 1
                 // fail-open тоже отвечает, но для метрики модели это не «вопрос»: считаем только вердикт.
@@ -83,6 +89,11 @@ public enum QuestionCheckEval {
                     s.termCases += 1
                     let clean = row.clean.lowercased()
                     if must.allSatisfy({ clean.contains($0.lowercased()) }) { s.termsKept += 1 } else { s.misses.append(row.item.id + ":terms") }
+                }
+                if let mustNot = row.item.mustNotContain, !mustNot.isEmpty {
+                    s.inventCases += 1
+                    let clean = row.clean.lowercased()
+                    if mustNot.contains(where: { clean.contains($0.lowercased()) }) { s.misses.append(row.item.id + ":invented") } else { s.noInvented += 1 }
                 }
             } else {
                 s.junk += 1

@@ -256,7 +256,7 @@ Categories `audio`, `stt`, `turns`, `llm`, `metrics`, `app`. Useful events: `tra
 `filtered reason=lang|vad|voice|echo|hallucination` (hallucination also covers Whisper sound tags such as laughter / cough / «Кхм» and subtitle credits — COPILOT-30), `speech_gate audio_ms db max mean chunks cloud level quiet keep` (Silero numbers per segment; `level` — session speech dBFS or `-`, `quiet=1` — quiet-short, dropped before Groq — COPILOT-31), `groq_prompt call=first|turbo_429|retry_400|retry_noprompt|retry_context|retry_altmodel bytes terms sentences hash` (numbers of the Whisper prompt actually sent, never its text — COPILOT-31), `turn_end … glued=0|1`, `turn_glued` (turn, gap_ms, words_prev, words_added,
 rebuild=replaced|version|new), `glue_not_a_question`, `draft_start/used/cancelled`, `bank_match`, `no_match`,
 `voice_question start|stop|auto_stop|cancel|result` (phrases, decode_ms, source=redecode|phrases, words), `voice_question_ignored`, `phrase_answer` (entry, version, words),
-`first_token … ms_from_speech_end=…`, `not_a_question`, `provider … failed: …`, `last resort: …`, `capture_restart`.
+`first_token … ms_from_speech_end=…`, `not_a_question`, `glued_words turn stage=check|deliver repaired leadin suspects ms` (COPILOT-41/42: glued-word and «Що таке» lead-in repairs, counts only), `question_check_guard turn novel` (COPILOT-42: the check wrote a term nobody said, the raw text was answered), `provider … failed: …`, `last resort: …`, `capture_restart`.
 Session files in `sessions/*.json` contain per-turn `source`, `model`, `firstTokenMs`, `inputTokens` — useful for
 latency and quota analysis (do not copy their text anywhere).
 

@@ -115,10 +115,10 @@ enum SmokeTest {
                 case .verdict(let r): r.verdict.rawValue
                 case .failOpen(let reason): "fail_open:" + reason.rawValue
                 }
-                print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) clean=\(rows.last?.clean ?? "")")
+                print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) novel=\(outcome.novelTerms) clean=\(rows.last?.clean ?? "")")
             }
             let s = QuestionCheckEval.summarize(rows)
-            print("question-check: model=\(model) cases=\(rows.count) questions=\(s.questionsDetected)/\(s.questions) junk_rejected=\(s.junkRejected)/\(s.junk) terms_kept=\(s.termsKept)/\(s.termCases) fail_open=\(s.failOpen) p50_ms=\(s.p50Ms) p90_ms=\(s.p90Ms) \(s.passed ? "PASS" : "FAIL")")
+            print("question-check: model=\(model) cases=\(rows.count) questions=\(s.questionsDetected)/\(s.questions) junk_rejected=\(s.junkRejected)/\(s.junk) terms_kept=\(s.termsKept)/\(s.termCases) no_invented=\(s.noInvented)/\(s.inventCases) guarded=\(s.guarded) fail_open=\(s.failOpen) p50_ms=\(s.p50Ms) p90_ms=\(s.p90Ms) \(s.passed ? "PASS" : "FAIL")")
             if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
             result.ok = s.passed
             done.signal()

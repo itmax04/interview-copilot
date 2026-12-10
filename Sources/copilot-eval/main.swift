@@ -490,15 +490,16 @@ case "stt-prompt":
     // question + subject), clean and with white noise (SNR 6 dB). Bank intrusions = decoded words found only
     // from the prompt's bank part and is in neither the reference nor the context. «guarded» = the bank decode, replaced
     // by the no-prompt decode when it holds a bank-only word the no-prompt decode does not confirm.
-    // Usage: copilot-eval stt-prompt [model.bin] [--verbose]. Audio: scripts/make-prompt-fixtures.py.
+    // Usage: copilot-eval stt-prompt [model.bin] [--verbose] [--cases <json>]. Audio: scripts/make-prompt-fixtures.py [--cases <json>].
     args.removeFirst()
     let verbose = flag("--verbose")
+    let casesPath = option("--cases") ?? "evals/stt-prompt/cases.json"
     let modelPath = args.first ?? AppPaths.models.appendingPathComponent("ggml-large-v3-q5_0.bin").path
     let fixtures = URL(fileURLWithPath: "evals/audio/stt-prompt")
     struct PromptCase: Decodable { var id, kind, language, subject, previous, text: String; var terms, bank: [String] }
     struct PromptSet: Decodable { var fillers: [String: [String]]; var ownerTerms: [String: [String]]?; var cases: [PromptCase] }
-    guard let setData = try? Data(contentsOf: URL(fileURLWithPath: "evals/stt-prompt/cases.json")),
-          let set = try? JSONDecoder().decode(PromptSet.self, from: setData) else { fail("stt-prompt: cannot read evals/stt-prompt/cases.json", code: 1) }
+    guard let setData = try? Data(contentsOf: URL(fileURLWithPath: casesPath)),
+          let set = try? JSONDecoder().decode(PromptSet.self, from: setData) else { fail("stt-prompt: cannot read \(casesPath)", code: 1) }
     guard FileManager.default.fileExists(atPath: modelPath) else { fail("stt-prompt: NOT RUN — no model at \(modelPath)", code: 2) }
     guard FileManager.default.fileExists(atPath: fixtures.appendingPathComponent("\(set.cases[0].id).wav").path) else {
         fail("stt-prompt: NOT RUN — no audio; run scripts/make-prompt-fixtures.py", code: 2)
@@ -518,8 +519,10 @@ case "stt-prompt":
     func words(_ text: String) -> Set<String> { Set(WordErrorRate.words(text)) }
     // COPILOT-32 R-20: «terms» — bank prompt plus the synthetic owner term bank (`ownerTerms` in cases.json);
     // owner_intrusions = decoded owner-term words found in neither the reference nor the context, for every policy.
-    let policies = ["none", "bank", "context", "guarded", "terms", "terms-guarded"]
-    var ownerIntrusions = [String: Int]()
+    // COPILOT-42 R-06: «it» — bank prompt plus `RecognitionVocabulary.cyrillicITTerms`; it_intrusions = decoded IT-list
+    // words found in neither the reference nor the context (also on the legal set: generic terms must not leak there).
+    let policies = ["none", "bank", "context", "guarded", "terms", "terms-guarded", "it"]
+    var ownerIntrusions = [String: Int](), itIntrusions = [String: Int]()
     var errors = [String: Int](), intrusions = [String: Int](), termHits = [String: Int](), decoyHits = [String: Int]()
     var totalWords = 0, totalTerms = 0, guardRetries = 0, decodes = 0
     for condition in ["clean", "noisy"] {
@@ -539,9 +542,12 @@ case "stt-prompt":
                 "terms": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
                     cards: cards, sessionSubject: item.subject, recentTopics: [item.previous],
                     ownerTerms: set.ownerTerms?[item.language] ?? [], language: item.language)),
+                "it": GroqWhisperRecognizer.clipPromptToWhisperBudget(RecognitionVocabulary.prompt(
+                    cards: cards, sessionSubject: item.subject, recentTopics: [item.previous],
+                    itTerms: RecognitionVocabulary.cyrillicITTerms[item.language] ?? [], language: item.language)),
             ]
             var text = [String: String]()
-            for policy in ["none", "bank", "context", "terms"] {
+            for policy in ["none", "bank", "context", "terms", "it"] {
                 do {
                     text[policy] = try engine.transcribe(samples, language: item.language, prompt: prompts[policy]!, reducedContext: false).text
                     decodes += 1
@@ -557,6 +563,7 @@ case "stt-prompt":
             let termSuspects = WordErrorRate.words(text["terms"]!).filter(termsOnly.contains)
             text["terms-guarded"] = termSuspects.isEmpty || PromptBiasGuard.confirmed(termSuspects, by: text["none"]!) ? text["terms"]! : text["none"]!
             let ownerWords = Set(owner.flatMap(WordErrorRate.words))
+            let itWords = Set((RecognitionVocabulary.cyrillicITTerms[item.language] ?? []).flatMap(WordErrorRate.words))
             let reference = words(item.text), context = words(item.previous + " " + item.subject)
             let decoy = item.kind == "decoy" ? words(item.bank.joined(separator: " ")).subtracting(reference).subtracting(context) : []
             totalWords += WordErrorRate.referenceWords(item.text)
@@ -569,6 +576,7 @@ case "stt-prompt":
                 let intruded = hypWords.subtracting(reference).subtracting(context).intersection(bankOnly)
                 intrusions[policy, default: 0] += intruded.count
                 ownerIntrusions[policy, default: 0] += hypWords.subtracting(reference).subtracting(context).intersection(ownerWords).count
+                itIntrusions[policy, default: 0] += hypWords.subtracting(reference).subtracting(context).intersection(itWords).count
                 decoyHits[policy, default: 0] += hypWords.intersection(decoy).count
                 termHits[policy, default: 0] += item.terms.filter { PromptBiasGuard.containsTerm($0, in: tokens) }.count
                 if verbose { print("\(condition) \(item.id) \(policy) errors=\(WordErrorRate.errors(reference: item.text, hypothesis: hyp)) intrusions=\(intruded.count) text=\(hyp)") }
@@ -577,9 +585,9 @@ case "stt-prompt":
         }
     }
     for policy in policies {
-        print(String(format: "stt-prompt: %@ WER %.1f%% (%d/%d words) bank_intrusions=%d owner_intrusions=%d decoy_words=%d term_hits=%d/%d", policy,
+        print(String(format: "stt-prompt: %@ WER %.1f%% (%d/%d words) bank_intrusions=%d owner_intrusions=%d it_intrusions=%d decoy_words=%d term_hits=%d/%d", policy,
                      Double(errors[policy] ?? 0) / Double(max(1, totalWords)) * 100, errors[policy] ?? 0, totalWords,
-                     intrusions[policy] ?? 0, ownerIntrusions[policy] ?? 0, decoyHits[policy] ?? 0, termHits[policy] ?? 0, totalTerms))
+                     intrusions[policy] ?? 0, ownerIntrusions[policy] ?? 0, itIntrusions[policy] ?? 0, decoyHits[policy] ?? 0, termHits[policy] ?? 0, totalTerms))
     }
     print("stt-prompt: decodes=\(decodes) guard_retries=\(guardRetries) cases=\(set.cases.count)×2")
     finish(0)
@@ -821,13 +829,13 @@ case "question-check":
             case .verdict(let r): r.verdict.rawValue
             case .failOpen(let reason): "fail_open:" + reason.rawValue
             }
-            print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) clean=\(rows.last?.clean ?? "")")
+            print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) novel=\(outcome.novelTerms) clean=\(rows.last?.clean ?? "")")
         }
     }
     let s = QuestionCheckEval.summarize(rows)
-    print(String(format: "question-check: model=%@ cases=%d questions=%d/%d (%.1f%%) junk_rejected=%d/%d (%.1f%%) terms_kept=%d/%d fail_open=%d p50_ms=%d p90_ms=%d %@",
+    print(String(format: "question-check: model=%@ cases=%d questions=%d/%d (%.1f%%) junk_rejected=%d/%d (%.1f%%) terms_kept=%d/%d no_invented=%d/%d guarded=%d fail_open=%d p50_ms=%d p90_ms=%d %@",
                  modelID, rows.count, s.questionsDetected, s.questions, s.questionRate * 100, s.junkRejected, s.junk, s.junkRate * 100,
-                 s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
+                 s.termsKept, s.termCases, s.noInvented, s.inventCases, s.guarded, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
 case "gluing":
@@ -840,12 +848,16 @@ case "gluing":
     guard let text = try? String(contentsOf: casesURL, encoding: .utf8) else { fail("gluing: cannot read \(casesURL.path)", code: 1) }
     let lexicon = SystemSpellLexicon(languages: ["uk", "ru"])
     guard lexicon.languages.count == 2 else { fail("gluing: NOT RUN — the system spell checker has no uk/ru dictionary (\(lexicon.languages))", code: 2) }
-    let detector = GluedWords(lexicon: lexicon, useITStems: itStems, splitOtherForms: !flag("--keep-other-forms"))
+    // COPILOT-42 R-03: the case language stands in for the session language (lead-ins without language letters).
+    let detectors = ["uk", "ru"].reduce(into: [String: GluedWords]()) { out, lang in
+        out[lang] = GluedWords(lexicon: lexicon, useITStems: itStems, splitOtherForms: !flag("--keep-other-forms"),
+                               sessionLanguage: lang)
+    }
     var rows: [GluedWordsEval.Row] = []
     let started = Date()
     for line in text.split(separator: "\n") {
         guard let item = try? GluedWordsCatalogCase.decode(String(line)) else { fail("gluing: bad line \(line)", code: 1) }
-        rows.append(.init(item: item, result: detector.repair(item.text)))
+        rows.append(.init(item: item, result: (detectors[item.lang] ?? detectors["uk"]!).repair(item.text)))
     }
     let ms = Date().timeIntervalSince(started) * 1000
     let lines = GluedWordsEval.lines(rows)
@@ -855,7 +867,7 @@ case "gluing":
         print(out)
     }
     if verbose {
-        for r in rows where r.item.kind == "clean" ? (r.changed || r.marked) : !r.exact || (r.item.suspect != nil && !r.marked) {
+        for r in rows where r.item.kind == "clean" || r.item.kind == "leadin-clean" ? (r.changed || r.marked) : !r.exact || (r.item.suspect != nil && !r.marked) {
             print("\(r.item.id): \(r.item.text) -> \(r.result.text) suspects=\(r.result.suspects)")
         }
     }

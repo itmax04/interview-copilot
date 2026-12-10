@@ -14,6 +14,8 @@ Kinds (one JSON object per line: id, lang, kind, text, expected, suspect?, meant
   heldout     correct sentences with IT words never used to tune the detector's IT stems (report only)
   clean       correct sentences (the unglued positives, IT words the system dictionaries miss, prefix compounds)
               expected: unchanged, no suspects
+  leadin      COPILOT-42 R-03: a sound-alike of «Що таке» / «Что такое» + a term  expected: «Що таке <term>?»
+  leadin-clean real remarks that start with the same words                          expected: unchanged
 """
 import json
 import sys
@@ -145,9 +147,35 @@ CLEAN_PHRASES = {
     "ru": ["Какой вопрос ко мне?", "Расскажите о себе.", "Что у вас за проект?", "Как это связано с ним?",
            "На мой взгляд, это сложно.", "Есть ли у вас вопросы к нам?", "По сути, это очередь."],
 }
-# Prompt and smoke phrases: never in the catalog, so it measures generalisation (COPILOT-41 R-02).
+# COPILOT-42 R-03: lead-ins Whisper hears for «Що таке» / «Что такое», terms after them, and real remarks.
+LEADIN_HEARD = {"uk": ["Все таке", "Все-таки", "Все таки", "Ще таке", "Що таки"],
+                "ru": ["Все-таки", "Всё-таки", "Все таки", "Всё таки"]}
+LEADIN_TERMS = {
+    "uk": ["реплікація", "шардування", "ідемпотентність", "черга повідомлень", "балансувальник навантаження",
+           "інкапсуляція", "чиста архітектура", "Docker", "патерн спостерігач", "рекурсія"],
+    "ru": ["репликация", "шардирование", "идемпотентность", "очередь сообщений", "балансировщик нагрузки",
+           "инкапсуляция", "чистая архитектура", "Docker", "паттерн наблюдатель", "рекурсия"],
+}
+LEADIN_TEMPLATES = ["{v} {t}.", "{v}, {t}?"]
+LEADIN_QUESTION = {"uk": "Що таке {t}?", "ru": "Что такое {t}?"}
+LEADIN_CLEAN = {
+    "uk": ["Все-таки я думаю, що це краще.", "Все-таки це важливо.", "Все таки ви маєте рацію.",
+           "Ще таке питання: як ви тестуєте код?", "Все-таки цікаво.", "Все-таки варто почати з тестів.",
+           "Все-таки спробуємо ще раз.", "Все таки повернемося до архітектури.", "Ну все-таки, як ви це робили?",
+           "Я все-таки уточню про індекси.", "Все-таки домовилися.", "Ще таке буває.", "Все-таки згоден.",
+           "Все-таки з іншого боку.", "Все-таки на мою думку.", "Все-таки складно.", "Все-таки вийшло.",
+           "Все-таки пропоную чергу.", "Все-таки черга чи стек?"],
+    "ru": ["Всё-таки я думаю, что так лучше.", "Все-таки это важно.", "Всё таки вы правы.", "Все-таки интересно.",
+           "Всё-таки стоит начать с тестов.", "Все-таки попробуем ещё раз.", "Всё таки вернёмся к архитектуре.",
+           "Ну всё-таки, как вы это делали?", "Я всё-таки уточню про индексы.", "Все-таки договорились.",
+           "Всё-таки согласен.", "Всё-таки с другой стороны.", "Все-таки по моему опыту.", "Все-таки сделала.",
+           "Все-таки получилось.", "Все-таки предлагаю очередь.", "Все-таки очередь или стек?"],
+}
+# Prompt and smoke phrases: never in the catalog, so it measures generalisation (COPILOT-41 R-02). COPILOT-42: + the
+# live-test words (the catalog recreates the pattern with other terms).
 FORBIDDEN = ["на слідування", "мокрые объекты", "свадочинство", "звучне рішення", "ціна посту", "апаріційне",
-             "стекомі купою", "процес відпотоку", "новіші потреби", "індексу бази даних", "Ще таки"]
+             "стекомі купою", "процес відпотоку", "новіші потреби", "індексу бази даних", "Ще таки", "Cash One",
+             "таке кешування", "таки кешування", "кушування", "cache invalidation"]
 
 
 def cap(s: str) -> str:
@@ -210,6 +238,12 @@ def cases():
             for t in CLEAN_TERM_TEMPLATES[lang]:
                 s = fill(t, term)
                 add(lang, "heldout", s, s)
+        for v in LEADIN_HEARD[lang]:
+            for term in LEADIN_TERMS[lang]:
+                for t in LEADIN_TEMPLATES:
+                    add(lang, "leadin", t.format(v=v, t=term), LEADIN_QUESTION[lang].format(t=term))
+        for s in LEADIN_CLEAN[lang]:
+            add(lang, "leadin-clean", s, s)
     # Deduplicate clean sentences (the same correct sentence can come from two lists).
     seen, unique = set(), []
     for c in out:
