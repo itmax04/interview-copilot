@@ -240,6 +240,28 @@ swift run -c release copilot-eval gluing [--verbose] [--no-it-stems] [--keep-oth
 Thresholds per language: `glued` exact ≥ 90 %, `clean` changed ≤ 2 % (exit 1 otherwise). Needs the system `uk` and `ru`
 spell-checker dictionaries (exit 2 without them). Results depend on the macOS dictionary version.
 
+## `stt-cloud` set (COPILOT-44 R-02…R-05) — Gemini Transcribe Live 1 vs Deepgram vs Groq, network
+
+The same synthetic clips through `gemini-live` (Gemini Live API WebSocket, `GeminiLiveProtocol`), `deepgram` (Nova-3
+WebSocket, `DeepgramProtocol`) and `groq` (`whisper-large-v3`, HTTP). Streaming candidates get 100 ms PCM16 chunks at
+real time + 300 ms of silence, then end-of-stream (`audioStreamEnd` / `CloseStream`); Groq gets the WAV afterwards.
+Latency = end of sent audio → last final text. Vocabulary modes: `none`; `session` = the set's synthetic owner terms +
+subject as `customVocabulary` / `keyterm`, and `RecognitionVocabulary.prompt` (cards, subject, previous question, owner
+terms) for Groq. Sets: `audio` (6), `noisy` (50: clean, street, music, keyboard, German «TV» speech), `nb-speech` (10),
+`prompt` (`stt-prompt` cases + `it-cases`, clean and white noise 6 dB), `noise` (6 noise-only clips: any text is
+noise→text). Fixtures: `scripts/make-audio-fixtures.sh`, `python3 -I scripts/make-noisy-fixtures.py`,
+`scripts/replay-vocal-noise.sh`, `python3 -I scripts/make-prompt-fixtures.py` (+ `--cases evals/stt-prompt/it-cases.json`).
+
+```bash
+swift run copilot-eval stt-cloud --list
+GEMINI_API_KEY=… DEEPGRAM_API_KEY=… GROQ_API_KEY=… swift run -c release copilot-eval stt-cloud --report
+```
+
+Keys only from the environment (never printed); a candidate without a key is `NOT RUN`. `--candidates`, `--sets`,
+`--vocab`, `--limit N` (per set), `--speed` (pacing factor), `--verbose` (texts of synthetic clips). The report
+`evals/results/stt-cloud-<date>.md` holds numbers, failure codes, server close reasons, Gemini frame field names and the
+R-05 verdict (`ADOPT` / `REJECT` + failed conditions, baseline Deepgram if it works, else Groq).
+
 ## `enhance` set (COPILOT-05 R-04)
 - `scripts/make-noisy-fixtures.py`: 10 questions (Milena ru, Lesya uk, Samantha en), clean and over a background —
   "street" (pink noise, SNR 5 dB), music 5 dB, keyboard 5 dB, German "TV" speech 10 dB. Audio — `evals/audio/noisy/`
