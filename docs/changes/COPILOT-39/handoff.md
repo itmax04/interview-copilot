@@ -46,11 +46,32 @@ ID: COPILOT-39-handoff · Branch: `feat/copilot-39-garbled-terms` (from `feat/co
 - H-01: the owner said «Да, запускай» (2026-12-10) to the live smokes from the signed app, and approves Keychain prompts by
   hand.
 
+## Live smokes (session 2, signed build 37.616 on `26d3d0a`, 2026-12-10, no rate limit)
+`--smoke-memory 3`, `INTERVIEWCOPILOT_SMOKE_ONLY="термин"`: **0/9 PASS, 3 NOT MEASURED — R-01 and R-03 FAIL live.**
+
+| Scenario | Check verdict (`gpt-oss-20b`) | Hint (`gpt-oss-120b`) |
+|---|---|---|
+| COPILOT-38 hint-only «процес відпотоку» ×3 | — | FAIL 3/3: «відпотік» kept as a term (also vs «відтік»), no «(?)» |
+| COPILOT-38 hint-only «індексу бази даних» ×3 | — | FAIL 3/3: «новіші потреби» kept as a meaning |
+| COPILOT-39 via-check «процес відпотоку» ×3 | `question` 3/3, `clean` = raw words unchanged | FAIL 3/3 (same as hint-only) |
+| COPILOT-39 via-check «індексу бази даних» ×3 | `incomplete` 3/3 | NOT MEASURED 3/3 (no `clean`) |
+
+Before (COPILOT-38): hint-only 6/6 FAIL. After: hint-only 6/6 FAIL, via-check 3/3 FAIL + 3 not measured.
+
+`--smoke-question-check`:
+- `mis-uk`: FAIL — questions 3/4, terms kept 0/4. `mis-uk-1`, `-2`, `-4` → `question` with the misheard words left in
+  `clean`; `mis-uk-3` → `incomplete`. **R-02 FAIL live**: the new rule does not make the check restore real words.
+- `tail-`: PASS — 3/3 `question`, terms kept 3/3.
+- `vague-`: PASS — junk rejected 4/4 (all as `incomplete`), controls 2/2 `question`.
+
+Reading: the prompt-only fix does not move either model. The check sees the phrase as a valid question and copies it;
+the hint model reads the note but still treats the real-word phrase as a topic. The unit-tested parts (note placement,
+rule text, NOT MEASURED accounting, budgets) hold; the behaviour the spec asks for does not.
+
 ## Next
-1. Read the full-checks log (or rerun the full checks); fix and recommit on failure.
-2. Review verdict (rerun if missing); fix findings, re-review only the fix diff.
-3. Live smokes (H-01 approved), from the repo root after `scripts/build-app.sh` on the final HEAD, one at a time:
-   `INTERVIEWCOPILOT_SMOKE_ONLY="термин" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`, then
-   `--smoke-question-check` with `INTERVIEWCOPILOT_SMOKE_ONLY` = `mis-uk`, `tail-`, `vague-`. Record per-scenario PASS/FAIL
-   (via-check 6/6 target; hint-only target 6/6, red before = 6/6 FAIL) and the question-check lines for those cases.
-4. Update this handoff and `.relay/handoff.md`, push, open a PR to `main` (never merge).
+1. New task (strong tier: the bug survived a real attempt): restore real-word misheard phrases. Options to weigh — a
+   stronger check model for the rewrite, a few-shot pair in the check prompt (not from the smoke phrases), a dedicated
+   rewrite call when the check's `clean` equals the raw text, or acting on `incomplete` for mid-sentence fragments.
+   Measure with the same smokes; keep this branch's NOT MEASURED accounting.
+2. Owner decision on PR for this branch: it carries the via-check smoke, the stricter accounting and tests, but no
+   live improvement.
