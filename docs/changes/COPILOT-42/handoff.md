@@ -83,6 +83,10 @@ bank, exam-followup, materials evals, `profile.example`, `PromptScenarios`)
    `… stt-prompt` (legal set), record the policy lines here. Adopt IT terms in the app (`App.updateRecognitionPrompt`,
    pass `itTerms: RecognitionVocabulary.cyrillicITTerms[language]`) only if `it` has more term hits than `bank` and no
    more bank / owner / it intrusions or decoy words on BOTH sets; else leave off and say so.
+1b. R-06b (peer finding): add `ownerTerms` (uk/ru, spoken form, incl. «кешування», «інвалідація») to
+   `evals/stt-prompt/it-cases.json`, compare `terms` vs `bank` vs `it`; if `terms` wins with no new intrusions, pass
+   `ownerTerms: profile.terms + session terms` in `App.updateRecognitionPrompt` (budget order in spec R-06b). Note: the
+   16:47 test session had no session terms (`terms` empty, `termsAuto` false), so the live prompt had no owner terms.
 2. P-06 full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&
    scripts/build-app.sh`), independent review (relay-review, standard tier, Sonnet medium, diff `04384bb..HEAD`;
    focus: guard false positives on legitimate Latin restorations, lead-in false rewrites, gate log placement), fix,
