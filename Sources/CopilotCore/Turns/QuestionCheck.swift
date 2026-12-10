@@ -254,7 +254,10 @@ public enum QuestionCheck {
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —
     /// чистый или сырой текст этого же хода.
     public static func draftAdoptable(draftText: String, turn: Turn) -> Bool {
-        draftText == turn.text || (turn.cleanQuestion.map { $0 == draftText } ?? false)
+        // COPILOT-41 F-1: a draft has no « (?)» marks; after a repair only a draft on the repaired text matches.
+        if !turn.suspectWords.isEmpty { return false }
+        if turn.glueRepaired { return draftText == turn.question }
+        return draftText == turn.text || (turn.cleanQuestion.map { $0 == draftText } ?? false)
     }
 }
 
@@ -406,6 +409,8 @@ public final class QuestionGate {
     /// The verdict is reused only when the final has exactly the same words (so the heading is always the final text's);
     /// anything else is checked again on the final.
     public var checkOnPartial = false
+    /// COPILOT-41 R-05: the glued-word detector for the check input and the delivered question; nil — text as heard.
+    public var repair: ((String) -> GluedWordsResult)?
     private struct Precheck {
         let words: [String]
         let pending: String
@@ -426,6 +431,7 @@ public final class QuestionGate {
     /// The partial text of a closing phrase: ≥ 3 words, same text twice is one check, no-op when off or without a checker.
     public func precheck(partial: String) {
         guard checkOnPartial, let checker else { return }
+        let partial = repair?(partial).text ?? partial   // COPILOT-41: same words as the repaired final
         let words = Self.normalizedWords(partial)
         guard words.count >= 3, precheckState?.words != words else { return }
         precheckState?.task.cancel()
@@ -550,7 +556,8 @@ public final class QuestionGate {
         let mine = token
 
         let answeredContext = turn.isContinuation ? answered[turn.id] : nil
-        let newText = turn.isContinuation ? turn.newPartText : turn.text
+        let heard = turn.isContinuation ? turn.newPartText : turn.text
+        let newText = repair?(heard).text ?? heard   // COPILOT-41 R-05: the check reads the repaired words
         let ctx = context()
         let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
                                        subject: ctx.subject, terms: ctx.terms)
@@ -704,11 +711,30 @@ public final class QuestionGate {
         return t
     }
 
+    /// COPILOT-41 R-05: glued words repaired in the delivered question (the check may have copied them); suspects for the
+    /// hint. Also called by the app for manual / forced turns, which are answered without `submit`.
+    public func repaired(_ turn: Turn) -> Turn {
+        guard let repair else { return turn }
+        var t = turn
+        let start = DispatchTime.now().uptimeNanoseconds
+        let delivered = t.cleanQuestion ?? t.text
+        let r = repair(delivered)
+        t.glueRepaired = r.text != delivered
+        if t.glueRepaired { t.cleanQuestion = r.text }
+        t.suspectWords = r.suspects
+        if !r.repairs.isEmpty || !r.suspects.isEmpty {
+            let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+            Log.metrics.notice("\(GluedWords.logLine(turn: t.id, result: r, ms: ms), privacy: .public)")
+        }
+        return t
+    }
+
     /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
     private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false, noCheck: Bool = false) {
         var t = turn
         t.noCheck = noCheck
         t.cleanQuestion = clean
+        t = repaired(t)
         t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
         t.checkOutcome = outcome

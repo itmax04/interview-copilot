@@ -27,6 +27,10 @@ public struct Turn: Sendable, Equatable {
     public var manual = false
     /// COPILOT-32 R-02: чистый текст вопроса после проверки; nil — проверки не было (ручной ход, fail-open).
     public var cleanQuestion: String?
+    /// COPILOT-41 R-05: words of `question` no dictionary knows and the detector could not repair; the hint marks them « (?)».
+    public var suspectWords: [String] = []
+    /// COPILOT-41 F-1: the detector changed the delivered text, so a draft built on the heard text is stale.
+    public var glueRepaired = false
     /// COPILOT-33 R-01: monotonic ms when the redecode finished (nil — no redecode) and when the question check delivered
     /// the turn (nil — no check: manual / forced); `checkOutcome` — `question`, `fail_open` or `auto_after_wait`.
     public var redecodedAt: Double?

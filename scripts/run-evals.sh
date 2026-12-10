@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Прогон evals (evals/README.md): scripts/run-evals.sh [bank|turn|turn-glue|turn-manual|filter-text|exam-followup|memory|materials|materials-law|materials-tech|materials-<set>-<level>|filter|voice|stt-dense]  (без аргумента — все наборы).
+# Прогон evals (evals/README.md): scripts/run-evals.sh [bank|turn|turn-glue|turn-manual|filter-text|exam-followup|memory|gluing|materials|materials-law|materials-tech|materials-<set>-<level>|filter|voice|stt-dense]  (без аргумента — все наборы).
 # Результат: сводка в stdout и JSON-лог в evals/results/ (в Git не попадает). Код возврата 1, если порог не выполнен.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,8 +10,9 @@ mkdir -p evals/results
 STAMP="$(date +%Y-%m-%d-%H%M%S)"
 # materials-law / materials-tech (COPILOT-35 R-06): `materials --set law|tech`, report-only (exit 0) until thresholds are recorded in evals/README.md; not in the default list.
 # materials-<it|law|tech>-<free|standard|strict|materialsOnly> (COPILOT-36 AC-03): `materials --set S --level L`, adds a `materials-level` line with the level's R-06 hint budget; not in the default list.
+# gluing (COPILOT-41 R-06): the glued-word detector on evals/gluing/catalog.jsonl with the macOS uk + ru spell checker.
 # filter-text — без моделей; filter (Parakeet + Silero), voice (CAM++) и stt-dense (Parakeet) — отдельно: scripts/run-evals.sh filter voice stt-dense
-suites=("${@:-turn turn-glue turn-manual bank filter-text exam-followup memory materials}")
+suites=("${@:-turn turn-glue turn-manual bank filter-text exam-followup memory materials gluing}")
 status=0
 for suite in ${suites[@]}; do
   out="evals/results/$suite-$STAMP.txt"

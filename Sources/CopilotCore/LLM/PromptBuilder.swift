@@ -197,6 +197,14 @@ public enum PromptBuilder {
         term; unsure → end the title with « (?)».
         """
 
+    /// COPILOT-41 R-05: words the local detector found in no dictionary are marked « (?)» in <question> (only then is this added).
+    static let suspectWordsNote = """
+        A word marked « (?)» in <question> is in no dictionary: a rare term or a misheard word. Only if it is an \
+        established term of the field you know, answer about that term; otherwise never explain a marked word as a term \
+        and never invent its meaning — re-read it by sound with its neighbours (glued or split words, sound-alikes); still \
+        unclear → answer what you understood and end the title with « (?)». Do not copy the « (?)» marks into the answer.
+        """
+
     /// COPILOT-28 R-07: обязательное покрытие всех частей составного билета или многосоставного вопроса.
     static let compoundTicketRule = """
         Compound / multi-part tickets and questions: when an utterance lists 2–3 sub-topics (even if one has an ASR typo), \
@@ -628,6 +636,7 @@ public enum PromptBuilder {
         if !forced { task = (examMode ? examNonQuestionGate : nonQuestionGate) + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task }
         // Review (session 1) F-1: hint-only live runs still failed with the note at the end — it leads the task now.
         task = misheardQuestionNote + " " + task
+        if question.contains(GluedWords.marker) { task = suspectWordsNote + " " + task }   // COPILOT-41 R-05
         if followUp.isFollowUp {
             // R-16 + E-02: «почему так?», «а статья?», «а винятки?» — к активной задаче или активной теме/последнему ответу.
             if followUp.activeTask != nil {
