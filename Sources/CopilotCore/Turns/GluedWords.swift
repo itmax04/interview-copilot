@@ -465,7 +465,12 @@ public struct GluedWords: Sendable {
         "вопрос", "кажется", "стоит",
     ]
 
-    /// A sentence = a sound-alike lead-in + 1–3 words (no stop word, one of 4+ letters) → «Що таке …?» / «Что такое …?».
+    /// Verb endings (reflexive, present / future plural): «все-таки спробуємо», «все-таки договорились» are remarks.
+    static let leadInVerbEndings = ["ся", "сь", "ємо", "емо", "имо", "імо", "ете", "єте", "ите", "іте", "ють", "ют",
+                                    "уть", "ешь", "ишь", "ем", "ём", "ає", "яє", "ує", "ает", "яет", "ует", "еет"]
+
+    /// A sentence = a sound-alike lead-in + 1–3 words (no stop word, no verb ending, one of 4+ letters) → «Що таке …?» /
+    /// «Что такое …?».
     func restoreLeadIns(_ text: String) -> (text: String, repairs: [GluedWordsRepair]) {
         let lang = Self.language(of: text)
         let russian = lang == .ru || (lang == .both && sessionLanguage == "ru")
@@ -501,6 +506,7 @@ public struct GluedWords: Sendable {
             let rest = after.drop { $0.isWhitespace || $0 == "," }.trimmingCharacters(in: .whitespaces)
             let words = Self.letterRuns(rest.lowercased())
             guard (1...3).contains(words.count), !words.contains(where: Self.leadInStop.contains),
+                  !words.contains(where: { w in w.count >= 4 && Self.leadInVerbEndings.contains { w.hasSuffix($0) } }),
                   words.contains(where: { $0.count >= 4 }) else { return nil }
             return (String(trimmed.prefix(variant.count)), rest)
         }
@@ -610,8 +616,9 @@ public enum GluedWordsEval {
     public static func passed(_ lines: [Line]) -> Bool {
         lines.allSatisfy { l in
             switch l.kind {
-            case "glued": Double(l.exact) >= gluedMin * Double(l.total)
+            case "glued", "leadin": Double(l.exact) >= gluedMin * Double(l.total)   // COPILOT-42 R-03: leadin ≥ 90 %
             case "clean": Double(l.changed) <= cleanChangedMax * Double(l.total)
+            case "leadin-clean": l.changed == 0
             default: true
             }
         }

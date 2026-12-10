@@ -549,6 +549,119 @@
 {"id": "uk-heldout-070", "lang": "uk", "kind": "heldout", "text": "Надклас — що це і навіщо?", "expected": "Надклас — що це і навіщо?"}
 {"id": "uk-heldout-071", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: відписка.", "expected": "Поясніть своїми словами: відписка."}
 {"id": "uk-heldout-072", "lang": "uk", "kind": "heldout", "text": "Відписка — що це і навіщо?", "expected": "Відписка — що це і навіщо?"}
+{"id": "uk-leadin-001", "lang": "uk", "kind": "leadin", "text": "Все таке реплікація.", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-002", "lang": "uk", "kind": "leadin", "text": "Все таке, реплікація?", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-003", "lang": "uk", "kind": "leadin", "text": "Все таке шардування.", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-004", "lang": "uk", "kind": "leadin", "text": "Все таке, шардування?", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-005", "lang": "uk", "kind": "leadin", "text": "Все таке ідемпотентність.", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-006", "lang": "uk", "kind": "leadin", "text": "Все таке, ідемпотентність?", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-007", "lang": "uk", "kind": "leadin", "text": "Все таке черга повідомлень.", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-008", "lang": "uk", "kind": "leadin", "text": "Все таке, черга повідомлень?", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-009", "lang": "uk", "kind": "leadin", "text": "Все таке балансувальник навантаження.", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-010", "lang": "uk", "kind": "leadin", "text": "Все таке, балансувальник навантаження?", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-011", "lang": "uk", "kind": "leadin", "text": "Все таке інкапсуляція.", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-012", "lang": "uk", "kind": "leadin", "text": "Все таке, інкапсуляція?", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-013", "lang": "uk", "kind": "leadin", "text": "Все таке чиста архітектура.", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-014", "lang": "uk", "kind": "leadin", "text": "Все таке, чиста архітектура?", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-015", "lang": "uk", "kind": "leadin", "text": "Все таке Docker.", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-016", "lang": "uk", "kind": "leadin", "text": "Все таке, Docker?", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-017", "lang": "uk", "kind": "leadin", "text": "Все таке патерн спостерігач.", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-018", "lang": "uk", "kind": "leadin", "text": "Все таке, патерн спостерігач?", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-019", "lang": "uk", "kind": "leadin", "text": "Все таке рекурсія.", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-020", "lang": "uk", "kind": "leadin", "text": "Все таке, рекурсія?", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-021", "lang": "uk", "kind": "leadin", "text": "Все-таки реплікація.", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-022", "lang": "uk", "kind": "leadin", "text": "Все-таки, реплікація?", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-023", "lang": "uk", "kind": "leadin", "text": "Все-таки шардування.", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-024", "lang": "uk", "kind": "leadin", "text": "Все-таки, шардування?", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-025", "lang": "uk", "kind": "leadin", "text": "Все-таки ідемпотентність.", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-026", "lang": "uk", "kind": "leadin", "text": "Все-таки, ідемпотентність?", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-027", "lang": "uk", "kind": "leadin", "text": "Все-таки черга повідомлень.", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-028", "lang": "uk", "kind": "leadin", "text": "Все-таки, черга повідомлень?", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-029", "lang": "uk", "kind": "leadin", "text": "Все-таки балансувальник навантаження.", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-030", "lang": "uk", "kind": "leadin", "text": "Все-таки, балансувальник навантаження?", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-031", "lang": "uk", "kind": "leadin", "text": "Все-таки інкапсуляція.", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-032", "lang": "uk", "kind": "leadin", "text": "Все-таки, інкапсуляція?", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-033", "lang": "uk", "kind": "leadin", "text": "Все-таки чиста архітектура.", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-034", "lang": "uk", "kind": "leadin", "text": "Все-таки, чиста архітектура?", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-035", "lang": "uk", "kind": "leadin", "text": "Все-таки Docker.", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-036", "lang": "uk", "kind": "leadin", "text": "Все-таки, Docker?", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-037", "lang": "uk", "kind": "leadin", "text": "Все-таки патерн спостерігач.", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-038", "lang": "uk", "kind": "leadin", "text": "Все-таки, патерн спостерігач?", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-039", "lang": "uk", "kind": "leadin", "text": "Все-таки рекурсія.", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-040", "lang": "uk", "kind": "leadin", "text": "Все-таки, рекурсія?", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-041", "lang": "uk", "kind": "leadin", "text": "Все таки реплікація.", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-042", "lang": "uk", "kind": "leadin", "text": "Все таки, реплікація?", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-043", "lang": "uk", "kind": "leadin", "text": "Все таки шардування.", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-044", "lang": "uk", "kind": "leadin", "text": "Все таки, шардування?", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-045", "lang": "uk", "kind": "leadin", "text": "Все таки ідемпотентність.", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-046", "lang": "uk", "kind": "leadin", "text": "Все таки, ідемпотентність?", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-047", "lang": "uk", "kind": "leadin", "text": "Все таки черга повідомлень.", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-048", "lang": "uk", "kind": "leadin", "text": "Все таки, черга повідомлень?", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-049", "lang": "uk", "kind": "leadin", "text": "Все таки балансувальник навантаження.", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-050", "lang": "uk", "kind": "leadin", "text": "Все таки, балансувальник навантаження?", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-051", "lang": "uk", "kind": "leadin", "text": "Все таки інкапсуляція.", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-052", "lang": "uk", "kind": "leadin", "text": "Все таки, інкапсуляція?", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-053", "lang": "uk", "kind": "leadin", "text": "Все таки чиста архітектура.", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-054", "lang": "uk", "kind": "leadin", "text": "Все таки, чиста архітектура?", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-055", "lang": "uk", "kind": "leadin", "text": "Все таки Docker.", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-056", "lang": "uk", "kind": "leadin", "text": "Все таки, Docker?", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-057", "lang": "uk", "kind": "leadin", "text": "Все таки патерн спостерігач.", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-058", "lang": "uk", "kind": "leadin", "text": "Все таки, патерн спостерігач?", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-059", "lang": "uk", "kind": "leadin", "text": "Все таки рекурсія.", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-060", "lang": "uk", "kind": "leadin", "text": "Все таки, рекурсія?", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-061", "lang": "uk", "kind": "leadin", "text": "Ще таке реплікація.", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-062", "lang": "uk", "kind": "leadin", "text": "Ще таке, реплікація?", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-063", "lang": "uk", "kind": "leadin", "text": "Ще таке шардування.", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-064", "lang": "uk", "kind": "leadin", "text": "Ще таке, шардування?", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-065", "lang": "uk", "kind": "leadin", "text": "Ще таке ідемпотентність.", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-066", "lang": "uk", "kind": "leadin", "text": "Ще таке, ідемпотентність?", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-067", "lang": "uk", "kind": "leadin", "text": "Ще таке черга повідомлень.", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-068", "lang": "uk", "kind": "leadin", "text": "Ще таке, черга повідомлень?", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-069", "lang": "uk", "kind": "leadin", "text": "Ще таке балансувальник навантаження.", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-070", "lang": "uk", "kind": "leadin", "text": "Ще таке, балансувальник навантаження?", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-071", "lang": "uk", "kind": "leadin", "text": "Ще таке інкапсуляція.", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-072", "lang": "uk", "kind": "leadin", "text": "Ще таке, інкапсуляція?", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-073", "lang": "uk", "kind": "leadin", "text": "Ще таке чиста архітектура.", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-074", "lang": "uk", "kind": "leadin", "text": "Ще таке, чиста архітектура?", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-075", "lang": "uk", "kind": "leadin", "text": "Ще таке Docker.", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-076", "lang": "uk", "kind": "leadin", "text": "Ще таке, Docker?", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-077", "lang": "uk", "kind": "leadin", "text": "Ще таке патерн спостерігач.", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-078", "lang": "uk", "kind": "leadin", "text": "Ще таке, патерн спостерігач?", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-079", "lang": "uk", "kind": "leadin", "text": "Ще таке рекурсія.", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-080", "lang": "uk", "kind": "leadin", "text": "Ще таке, рекурсія?", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-081", "lang": "uk", "kind": "leadin", "text": "Що таки реплікація.", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-082", "lang": "uk", "kind": "leadin", "text": "Що таки, реплікація?", "expected": "Що таке реплікація?"}
+{"id": "uk-leadin-083", "lang": "uk", "kind": "leadin", "text": "Що таки шардування.", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-084", "lang": "uk", "kind": "leadin", "text": "Що таки, шардування?", "expected": "Що таке шардування?"}
+{"id": "uk-leadin-085", "lang": "uk", "kind": "leadin", "text": "Що таки ідемпотентність.", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-086", "lang": "uk", "kind": "leadin", "text": "Що таки, ідемпотентність?", "expected": "Що таке ідемпотентність?"}
+{"id": "uk-leadin-087", "lang": "uk", "kind": "leadin", "text": "Що таки черга повідомлень.", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-088", "lang": "uk", "kind": "leadin", "text": "Що таки, черга повідомлень?", "expected": "Що таке черга повідомлень?"}
+{"id": "uk-leadin-089", "lang": "uk", "kind": "leadin", "text": "Що таки балансувальник навантаження.", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-090", "lang": "uk", "kind": "leadin", "text": "Що таки, балансувальник навантаження?", "expected": "Що таке балансувальник навантаження?"}
+{"id": "uk-leadin-091", "lang": "uk", "kind": "leadin", "text": "Що таки інкапсуляція.", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-092", "lang": "uk", "kind": "leadin", "text": "Що таки, інкапсуляція?", "expected": "Що таке інкапсуляція?"}
+{"id": "uk-leadin-093", "lang": "uk", "kind": "leadin", "text": "Що таки чиста архітектура.", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-094", "lang": "uk", "kind": "leadin", "text": "Що таки, чиста архітектура?", "expected": "Що таке чиста архітектура?"}
+{"id": "uk-leadin-095", "lang": "uk", "kind": "leadin", "text": "Що таки Docker.", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-096", "lang": "uk", "kind": "leadin", "text": "Що таки, Docker?", "expected": "Що таке Docker?"}
+{"id": "uk-leadin-097", "lang": "uk", "kind": "leadin", "text": "Що таки патерн спостерігач.", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-098", "lang": "uk", "kind": "leadin", "text": "Що таки, патерн спостерігач?", "expected": "Що таке патерн спостерігач?"}
+{"id": "uk-leadin-099", "lang": "uk", "kind": "leadin", "text": "Що таки рекурсія.", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-100", "lang": "uk", "kind": "leadin", "text": "Що таки, рекурсія?", "expected": "Що таке рекурсія?"}
+{"id": "uk-leadin-clean-001", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки я думаю, що це краще.", "expected": "Все-таки я думаю, що це краще."}
+{"id": "uk-leadin-clean-002", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки це важливо.", "expected": "Все-таки це важливо."}
+{"id": "uk-leadin-clean-003", "lang": "uk", "kind": "leadin-clean", "text": "Все таки ви маєте рацію.", "expected": "Все таки ви маєте рацію."}
+{"id": "uk-leadin-clean-004", "lang": "uk", "kind": "leadin-clean", "text": "Ще таке питання: як ви тестуєте код?", "expected": "Ще таке питання: як ви тестуєте код?"}
+{"id": "uk-leadin-clean-005", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки цікаво.", "expected": "Все-таки цікаво."}
+{"id": "uk-leadin-clean-006", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки варто почати з тестів.", "expected": "Все-таки варто почати з тестів."}
+{"id": "uk-leadin-clean-007", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки спробуємо ще раз.", "expected": "Все-таки спробуємо ще раз."}
+{"id": "uk-leadin-clean-008", "lang": "uk", "kind": "leadin-clean", "text": "Все таки повернемося до архітектури.", "expected": "Все таки повернемося до архітектури."}
+{"id": "uk-leadin-clean-009", "lang": "uk", "kind": "leadin-clean", "text": "Ну все-таки, як ви це робили?", "expected": "Ну все-таки, як ви це робили?"}
+{"id": "uk-leadin-clean-010", "lang": "uk", "kind": "leadin-clean", "text": "Я все-таки уточню про індекси.", "expected": "Я все-таки уточню про індекси."}
+{"id": "uk-leadin-clean-011", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки домовилися.", "expected": "Все-таки домовилися."}
+{"id": "uk-leadin-clean-012", "lang": "uk", "kind": "leadin-clean", "text": "Ще таке буває.", "expected": "Ще таке буває."}
+{"id": "uk-leadin-clean-013", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки згоден.", "expected": "Все-таки згоден."}
 {"id": "ru-glued-001", "lang": "ru", "kind": "glued", "text": "Объясните, пожалуйста, что происходит отсервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-clean-001", "lang": "ru", "kind": "clean", "text": "Объясните, пожалуйста, что происходит от сервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-glued-002", "lang": "ru", "kind": "glued", "text": "Расскажите про ваш опыт работы отсервера.", "expected": "Расскажите про ваш опыт работы от сервера."}
@@ -1126,3 +1239,94 @@
 {"id": "ru-heldout-070", "lang": "ru", "kind": "heldout", "text": "Надкласс — что это и зачем?", "expected": "Надкласс — что это и зачем?"}
 {"id": "ru-heldout-071", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: отписка.", "expected": "Объясните своими словами: отписка."}
 {"id": "ru-heldout-072", "lang": "ru", "kind": "heldout", "text": "Отписка — что это и зачем?", "expected": "Отписка — что это и зачем?"}
+{"id": "ru-leadin-001", "lang": "ru", "kind": "leadin", "text": "Все-таки репликация.", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-002", "lang": "ru", "kind": "leadin", "text": "Все-таки, репликация?", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-003", "lang": "ru", "kind": "leadin", "text": "Все-таки шардирование.", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-004", "lang": "ru", "kind": "leadin", "text": "Все-таки, шардирование?", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-005", "lang": "ru", "kind": "leadin", "text": "Все-таки идемпотентность.", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-006", "lang": "ru", "kind": "leadin", "text": "Все-таки, идемпотентность?", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-007", "lang": "ru", "kind": "leadin", "text": "Все-таки очередь сообщений.", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-008", "lang": "ru", "kind": "leadin", "text": "Все-таки, очередь сообщений?", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-009", "lang": "ru", "kind": "leadin", "text": "Все-таки балансировщик нагрузки.", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-010", "lang": "ru", "kind": "leadin", "text": "Все-таки, балансировщик нагрузки?", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-011", "lang": "ru", "kind": "leadin", "text": "Все-таки инкапсуляция.", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-012", "lang": "ru", "kind": "leadin", "text": "Все-таки, инкапсуляция?", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-013", "lang": "ru", "kind": "leadin", "text": "Все-таки чистая архитектура.", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-014", "lang": "ru", "kind": "leadin", "text": "Все-таки, чистая архитектура?", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-015", "lang": "ru", "kind": "leadin", "text": "Все-таки Docker.", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-016", "lang": "ru", "kind": "leadin", "text": "Все-таки, Docker?", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-017", "lang": "ru", "kind": "leadin", "text": "Все-таки паттерн наблюдатель.", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-018", "lang": "ru", "kind": "leadin", "text": "Все-таки, паттерн наблюдатель?", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-019", "lang": "ru", "kind": "leadin", "text": "Все-таки рекурсия.", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-020", "lang": "ru", "kind": "leadin", "text": "Все-таки, рекурсия?", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-021", "lang": "ru", "kind": "leadin", "text": "Всё-таки репликация.", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-022", "lang": "ru", "kind": "leadin", "text": "Всё-таки, репликация?", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-023", "lang": "ru", "kind": "leadin", "text": "Всё-таки шардирование.", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-024", "lang": "ru", "kind": "leadin", "text": "Всё-таки, шардирование?", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-025", "lang": "ru", "kind": "leadin", "text": "Всё-таки идемпотентность.", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-026", "lang": "ru", "kind": "leadin", "text": "Всё-таки, идемпотентность?", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-027", "lang": "ru", "kind": "leadin", "text": "Всё-таки очередь сообщений.", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-028", "lang": "ru", "kind": "leadin", "text": "Всё-таки, очередь сообщений?", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-029", "lang": "ru", "kind": "leadin", "text": "Всё-таки балансировщик нагрузки.", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-030", "lang": "ru", "kind": "leadin", "text": "Всё-таки, балансировщик нагрузки?", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-031", "lang": "ru", "kind": "leadin", "text": "Всё-таки инкапсуляция.", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-032", "lang": "ru", "kind": "leadin", "text": "Всё-таки, инкапсуляция?", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-033", "lang": "ru", "kind": "leadin", "text": "Всё-таки чистая архитектура.", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-034", "lang": "ru", "kind": "leadin", "text": "Всё-таки, чистая архитектура?", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-035", "lang": "ru", "kind": "leadin", "text": "Всё-таки Docker.", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-036", "lang": "ru", "kind": "leadin", "text": "Всё-таки, Docker?", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-037", "lang": "ru", "kind": "leadin", "text": "Всё-таки паттерн наблюдатель.", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-038", "lang": "ru", "kind": "leadin", "text": "Всё-таки, паттерн наблюдатель?", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-039", "lang": "ru", "kind": "leadin", "text": "Всё-таки рекурсия.", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-040", "lang": "ru", "kind": "leadin", "text": "Всё-таки, рекурсия?", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-041", "lang": "ru", "kind": "leadin", "text": "Все таки репликация.", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-042", "lang": "ru", "kind": "leadin", "text": "Все таки, репликация?", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-043", "lang": "ru", "kind": "leadin", "text": "Все таки шардирование.", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-044", "lang": "ru", "kind": "leadin", "text": "Все таки, шардирование?", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-045", "lang": "ru", "kind": "leadin", "text": "Все таки идемпотентность.", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-046", "lang": "ru", "kind": "leadin", "text": "Все таки, идемпотентность?", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-047", "lang": "ru", "kind": "leadin", "text": "Все таки очередь сообщений.", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-048", "lang": "ru", "kind": "leadin", "text": "Все таки, очередь сообщений?", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-049", "lang": "ru", "kind": "leadin", "text": "Все таки балансировщик нагрузки.", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-050", "lang": "ru", "kind": "leadin", "text": "Все таки, балансировщик нагрузки?", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-051", "lang": "ru", "kind": "leadin", "text": "Все таки инкапсуляция.", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-052", "lang": "ru", "kind": "leadin", "text": "Все таки, инкапсуляция?", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-053", "lang": "ru", "kind": "leadin", "text": "Все таки чистая архитектура.", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-054", "lang": "ru", "kind": "leadin", "text": "Все таки, чистая архитектура?", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-055", "lang": "ru", "kind": "leadin", "text": "Все таки Docker.", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-056", "lang": "ru", "kind": "leadin", "text": "Все таки, Docker?", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-057", "lang": "ru", "kind": "leadin", "text": "Все таки паттерн наблюдатель.", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-058", "lang": "ru", "kind": "leadin", "text": "Все таки, паттерн наблюдатель?", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-059", "lang": "ru", "kind": "leadin", "text": "Все таки рекурсия.", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-060", "lang": "ru", "kind": "leadin", "text": "Все таки, рекурсия?", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-061", "lang": "ru", "kind": "leadin", "text": "Всё таки репликация.", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-062", "lang": "ru", "kind": "leadin", "text": "Всё таки, репликация?", "expected": "Что такое репликация?"}
+{"id": "ru-leadin-063", "lang": "ru", "kind": "leadin", "text": "Всё таки шардирование.", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-064", "lang": "ru", "kind": "leadin", "text": "Всё таки, шардирование?", "expected": "Что такое шардирование?"}
+{"id": "ru-leadin-065", "lang": "ru", "kind": "leadin", "text": "Всё таки идемпотентность.", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-066", "lang": "ru", "kind": "leadin", "text": "Всё таки, идемпотентность?", "expected": "Что такое идемпотентность?"}
+{"id": "ru-leadin-067", "lang": "ru", "kind": "leadin", "text": "Всё таки очередь сообщений.", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-068", "lang": "ru", "kind": "leadin", "text": "Всё таки, очередь сообщений?", "expected": "Что такое очередь сообщений?"}
+{"id": "ru-leadin-069", "lang": "ru", "kind": "leadin", "text": "Всё таки балансировщик нагрузки.", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-070", "lang": "ru", "kind": "leadin", "text": "Всё таки, балансировщик нагрузки?", "expected": "Что такое балансировщик нагрузки?"}
+{"id": "ru-leadin-071", "lang": "ru", "kind": "leadin", "text": "Всё таки инкапсуляция.", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-072", "lang": "ru", "kind": "leadin", "text": "Всё таки, инкапсуляция?", "expected": "Что такое инкапсуляция?"}
+{"id": "ru-leadin-073", "lang": "ru", "kind": "leadin", "text": "Всё таки чистая архитектура.", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-074", "lang": "ru", "kind": "leadin", "text": "Всё таки, чистая архитектура?", "expected": "Что такое чистая архитектура?"}
+{"id": "ru-leadin-075", "lang": "ru", "kind": "leadin", "text": "Всё таки Docker.", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-076", "lang": "ru", "kind": "leadin", "text": "Всё таки, Docker?", "expected": "Что такое Docker?"}
+{"id": "ru-leadin-077", "lang": "ru", "kind": "leadin", "text": "Всё таки паттерн наблюдатель.", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-078", "lang": "ru", "kind": "leadin", "text": "Всё таки, паттерн наблюдатель?", "expected": "Что такое паттерн наблюдатель?"}
+{"id": "ru-leadin-079", "lang": "ru", "kind": "leadin", "text": "Всё таки рекурсия.", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-080", "lang": "ru", "kind": "leadin", "text": "Всё таки, рекурсия?", "expected": "Что такое рекурсия?"}
+{"id": "ru-leadin-clean-001", "lang": "ru", "kind": "leadin-clean", "text": "Всё-таки я думаю, что так лучше.", "expected": "Всё-таки я думаю, что так лучше."}
+{"id": "ru-leadin-clean-002", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки это важно.", "expected": "Все-таки это важно."}
+{"id": "ru-leadin-clean-003", "lang": "ru", "kind": "leadin-clean", "text": "Всё таки вы правы.", "expected": "Всё таки вы правы."}
+{"id": "ru-leadin-clean-004", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки интересно.", "expected": "Все-таки интересно."}
+{"id": "ru-leadin-clean-005", "lang": "ru", "kind": "leadin-clean", "text": "Всё-таки стоит начать с тестов.", "expected": "Всё-таки стоит начать с тестов."}
+{"id": "ru-leadin-clean-006", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки попробуем ещё раз.", "expected": "Все-таки попробуем ещё раз."}
+{"id": "ru-leadin-clean-007", "lang": "ru", "kind": "leadin-clean", "text": "Всё таки вернёмся к архитектуре.", "expected": "Всё таки вернёмся к архитектуре."}
+{"id": "ru-leadin-clean-008", "lang": "ru", "kind": "leadin-clean", "text": "Ну всё-таки, как вы это делали?", "expected": "Ну всё-таки, как вы это делали?"}
+{"id": "ru-leadin-clean-009", "lang": "ru", "kind": "leadin-clean", "text": "Я всё-таки уточню про индексы.", "expected": "Я всё-таки уточню про индексы."}
+{"id": "ru-leadin-clean-010", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки договорились.", "expected": "Все-таки договорились."}
+{"id": "ru-leadin-clean-011", "lang": "ru", "kind": "leadin-clean", "text": "Всё-таки согласен.", "expected": "Всё-таки согласен."}

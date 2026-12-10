@@ -821,13 +821,13 @@ case "question-check":
             case .verdict(let r): r.verdict.rawValue
             case .failOpen(let reason): "fail_open:" + reason.rawValue
             }
-            print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) clean=\(rows.last?.clean ?? "")")
+            print("\(item.id) expect=\(item.expect) got=\(verdict) ms=\(outcome.ms) novel=\(outcome.novelTerms) clean=\(rows.last?.clean ?? "")")
         }
     }
     let s = QuestionCheckEval.summarize(rows)
-    print(String(format: "question-check: model=%@ cases=%d questions=%d/%d (%.1f%%) junk_rejected=%d/%d (%.1f%%) terms_kept=%d/%d fail_open=%d p50_ms=%d p90_ms=%d %@",
+    print(String(format: "question-check: model=%@ cases=%d questions=%d/%d (%.1f%%) junk_rejected=%d/%d (%.1f%%) terms_kept=%d/%d no_invented=%d/%d guarded=%d fail_open=%d p50_ms=%d p90_ms=%d %@",
                  modelID, rows.count, s.questionsDetected, s.questions, s.questionRate * 100, s.junkRejected, s.junk, s.junkRate * 100,
-                 s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
+                 s.termsKept, s.termCases, s.noInvented, s.inventCases, s.guarded, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
 case "gluing":
@@ -840,12 +840,16 @@ case "gluing":
     guard let text = try? String(contentsOf: casesURL, encoding: .utf8) else { fail("gluing: cannot read \(casesURL.path)", code: 1) }
     let lexicon = SystemSpellLexicon(languages: ["uk", "ru"])
     guard lexicon.languages.count == 2 else { fail("gluing: NOT RUN — the system spell checker has no uk/ru dictionary (\(lexicon.languages))", code: 2) }
-    let detector = GluedWords(lexicon: lexicon, useITStems: itStems, splitOtherForms: !flag("--keep-other-forms"))
+    // COPILOT-42 R-03: the case language stands in for the session language (lead-ins without language letters).
+    let detectors = ["uk", "ru"].reduce(into: [String: GluedWords]()) { out, lang in
+        out[lang] = GluedWords(lexicon: lexicon, useITStems: itStems, splitOtherForms: !flag("--keep-other-forms"),
+                               sessionLanguage: lang)
+    }
     var rows: [GluedWordsEval.Row] = []
     let started = Date()
     for line in text.split(separator: "\n") {
         guard let item = try? GluedWordsCatalogCase.decode(String(line)) else { fail("gluing: bad line \(line)", code: 1) }
-        rows.append(.init(item: item, result: detector.repair(item.text)))
+        rows.append(.init(item: item, result: (detectors[item.lang] ?? detectors["uk"]!).repair(item.text)))
     }
     let ms = Date().timeIntervalSince(started) * 1000
     let lines = GluedWordsEval.lines(rows)
@@ -855,7 +859,7 @@ case "gluing":
         print(out)
     }
     if verbose {
-        for r in rows where r.item.kind == "clean" ? (r.changed || r.marked) : !r.exact || (r.item.suspect != nil && !r.marked) {
+        for r in rows where r.item.kind == "clean" || r.item.kind == "leadin-clean" ? (r.changed || r.marked) : !r.exact || (r.item.suspect != nil && !r.marked) {
             print("\(r.item.id): \(r.item.text) -> \(r.result.text) suspects=\(r.result.suspects)")
         }
     }

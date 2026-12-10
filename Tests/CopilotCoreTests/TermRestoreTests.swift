@@ -113,7 +113,8 @@ import Testing
     func realRemarksKept() {
         for text in ["Все-таки я думаю, що це краще.", "Все-таки цікаво.", "Все таки це важливо.", "Ще таке питання було?",
                      "Все-таки ви праві.", "Все-таки мы договорились.", "Я все-таки спитаю про кеш.",
-                     "Все-таки варто поговорити про тести детальніше.", "Все-таки."] {
+                     "Все-таки варто поговорити про тести детальніше.", "Все-таки.", "Все-таки спробуємо ще раз.",
+                     "Все-таки договорились.", "Всё таки вернёмся к архитектуре."] {
             #expect(run(text).text == text, "\(text)")
         }
     }
@@ -157,5 +158,35 @@ import Testing
     func particlesStandAlone() {
         let detector = GluedWords(lexicon: FakeLexicon("вы могли мог либ это сделать"))
         #expect(detector.repair("Вы могли б это сделать?").text == "Вы могли б это сделать?")
+    }
+}
+
+@Suite struct TermRestoreEvalTests {
+    @Test("R-01: the eval counts invented words and guard hits; the dataset has the new kinds")
+    func summaryAndDataset() throws {
+        func row(_ id: String, mustNot: [String], clean: String, novel: Int = 0) -> QuestionCheckEval.Row {
+            let item = QuestionCheckEval.Case(id: id, language: "uk", kind: "invented", pending: nil, answered: nil, text: "t",
+                                              subject: nil, terms: nil, expect: "question", mustContain: nil,
+                                              mustNotContain: mustNot)
+            return .init(item: item, outcome: QuestionCheckOutcome(result: .verdict(.init(verdict: .question, clean: clean)),
+                                                                   model: "m", ms: 1, novelTerms: novel))
+        }
+        let s = QuestionCheckEval.summarize([
+            row("a", mustNot: ["invalidation"], clean: "Що таке cache invalidation?"),
+            row("b", mustNot: ["invalidation"], clean: "Що таке Cash One?", novel: 1),
+        ])
+        #expect(s.inventCases == 2 && s.noInvented == 1 && s.guarded == 1)
+        #expect(s.misses == ["a:invented"])
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let cases = try QuestionCheckEval.load(root.appendingPathComponent("evals/question-check/cases.jsonl"))
+        let kinds = Set(cases.map(\.kind))
+        for kind in ["invented", "leadin", "repeated"] { #expect(kinds.contains(kind), "\(kind)") }
+        #expect(cases.filter { $0.mustNotContain != nil }.count >= 5)
+        // No case is a prompt example (the eval measures generalisation).
+        let prompt = QuestionCheck.systemPrompt.lowercased()
+        for c in cases where c.kind == "invented" || c.kind == "leadin" || c.kind == "repeated" {
+            #expect(!prompt.contains(c.text.lowercased()), "\(c.id)")
+        }
     }
 }

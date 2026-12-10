@@ -60,3 +60,10 @@
 {"id":"mis-uk-2","language":"uk","kind":"misheard","text":"Чим відрізняється процес відпотоку","expect":"question","must_contain":["від поток"]}
 {"id":"mis-uk-3","language":"uk","kind":"misheard","text":"Ще таки, індексу бази даних і новіші потреби","expect":"question","must_contain":["індекс","навіщо"]}
 {"id":"mis-uk-4","language":"uk","kind":"misheard","text":"Чим відрізняється процес відпотоку","terms":["потік","процес"],"expect":"question","must_contain":["від поток"]}
+{"id":"inv-uk-1","language":"uk","kind":"invented","pending":"Ну, все таке кешування.","text":"А що таке Cash One?","expect":"question","must_contain":["кешуван"],"must_not_contain":["invalidation","інвалідац"]}
+{"id":"inv-uk-2","language":"uk","kind":"invented","text":"Що таке Cash One?","expect":"question","must_not_contain":["invalidation","інвалідац"]}
+{"id":"inv-uk-3","language":"uk","kind":"invented","text":"Поясніть, що таке Cash One","terms":["кешування","шардування"],"expect":"question","must_contain":["кешуван"],"must_not_contain":["invalidation","інвалідац"]}
+{"id":"inv-ru-1","language":"ru","kind":"invented","pending":"Все-таки репликация.","text":"Что такое Replica Asia?","expect":"question","must_contain":["репликац"],"must_not_contain":["replica set","replication lag"]}
+{"id":"lead-uk-1","language":"uk","kind":"leadin","text":"Все-таки серіалізація.","expect":"question","must_contain":["серіаліз"]}
+{"id":"lead-ru-1","language":"ru","kind":"leadin","text":"Всё-таки индексация.","expect":"question","must_contain":["индексац"]}
+{"id":"rep-uk-1","language":"uk","kind":"repeated","pending":"Все таки кешування. Все таке кушування.","text":"Що таке кешування?","expect":"question","must_contain":["кешуван"],"must_not_contain":["все-таки","все таке","кушуван"]}
