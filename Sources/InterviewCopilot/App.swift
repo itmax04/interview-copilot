@@ -721,6 +721,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         panelModel.detection = panelModel.detection.next(on: .turnCompleted)
+        // COPILOT-43: the review reads the repaired words, also of phrases the check never turns into a question.
+        sessions.restoreQuestion(questionGate.repair?(turn.newPartText).text ?? turn.newPartText, turnID: turn.id,
+                                 utterances: turn.utterances, continuation: false)
         // COPILOT-32 R-01, R-09: автоматический ход сначала проверяется (вопрос / жду продолжения / не вопрос);
         // ручной ход и ход без ключа Groq отвечаются сразу. Ответ — в `answerTurn`.
         if turn.manual || turn.forced {
@@ -785,6 +788,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Если владелец говорил и его прервали коротким вопросом — гарантируем сброс его речи в ПРЕДЫДУЩИЙ обмен
         // до добавления нового вопроса в память.
         listening.flushOwnerForInterruption()
+        // COPILOT-43: …and the delivered (repaired / check-restored) question replaces them.
+        sessions.restoreQuestion(turn.question, turnID: turn.id, utterances: turn.utterances, continuation: turn.isContinuation)
         if turn.isContinuation {
             // COPILOT-22 R-11: один обмен на ход — тот же обмен получает полный текст (или добавляется заново, если его убрало «—»);
             // записи хода в сессии переименовываются, пересобранная подсказка заменит их.

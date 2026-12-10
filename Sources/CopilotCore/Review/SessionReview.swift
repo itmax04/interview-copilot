@@ -104,6 +104,8 @@ public struct TimelineEntry: Equatable, Sendable, Identifiable {
     public var offset: TimeInterval
     /// Только для `.micOff` и `.paused`: конец отрезка.
     public var until: Date?
+    /// COPILOT-43: `SessionRecord.Utterance.restored` of an interviewer line.
+    var restored: String?
 
     /// «12:05».
     public var clock: String { Self.clock(offset) }
@@ -127,7 +129,7 @@ extension SessionRecord {
         var out: [TimelineEntry] = []
         for u in utterances {
             out.append(TimelineEntry(id: "i\(u.id)-\(u.at.timeIntervalSince1970)", speaker: .interviewer, text: u.text, at: u.at,
-                                     offset: u.at.timeIntervalSince(startedAt)))
+                                     offset: u.at.timeIntervalSince(startedAt), restored: u.restored))
         }
         for (i, u) in ownerUtterances.enumerated() {
             out.append(TimelineEntry(id: "o\(i)", speaker: .owner, text: u.text, at: u.at, offset: u.at.timeIntervalSince(startedAt)))
@@ -278,7 +280,9 @@ public enum ReviewPrompt {
                     let end = e.until.map { TimelineEntry.clock($0.timeIntervalSince(record.startedAt)) } ?? "end"
                     return "[\(e.clock)] (the app was paused until \(end): nothing was heard or recognised — do not treat it as silence or a missing answer)"
                 }
-                return "[\(e.clock)] \(e.speaker == .owner ? r.owner : r.asker): \(clean(e.text, redactPII))"
+                let text = e.restored ?? e.text   // COPILOT-43: the review reads the question as the hint got it
+                guard !text.isEmpty else { return nil }
+                return "[\(e.clock)] \(e.speaker == .owner ? r.owner : r.asker): \(clean(text, redactPII))"
             }
         } else if !record.exchanges.isEmpty {
             lines = record.exchanges.map { "\(r.asker): \(clean($0.question, redactPII))\n\(r.owner): \(clean($0.answerText, redactPII))" }

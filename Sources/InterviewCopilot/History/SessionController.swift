@@ -81,6 +81,7 @@ final class SessionController {
 
     private(set) var current: SessionRecord?
     private var saveTask: Task<Void, Never>?
+    private var questionLines = QuestionLines()
     /// Текущий источник звука (имя приложения) — для сессии, начатой при запуске, когда источник ещё не выбран.
     var currentSource: () -> String? = { nil }
 
@@ -91,6 +92,7 @@ final class SessionController {
         store.restrictPermissions()
         self.retentionDays = retentionDays
         current = nil
+        questionLines = QuestionLines()
         applyRetention()
         current = store.newSession(source: source)
         current?.config = config
@@ -113,10 +115,18 @@ final class SessionController {
 
     /// Вопрос хода целиком (фоновый проход Whisper, COPILOT-15 R-07): первая фраза получает весь текст, остальные убираются.
     func reviseQuestion(utterances ids: [Int], text: String, language: String) {
-        guard let first = ids.first, let i = current?.utterances.lastIndex(where: { $0.id == first }), let at = current?.utterances[i].at else { return }
-        current?.utterances[i] = .init(id: first, text: text, language: language, at: at)
+        guard let first = ids.first, let i = current?.utterances.lastIndex(where: { $0.id == first }) else { return }
+        current?.utterances[i].text = text   // in place: `restored` (COPILOT-43) stays
+        current?.utterances[i].language = language
         let rest = Set(ids.dropFirst())
         current?.utterances.removeAll { rest.contains($0.id) }
+        scheduleSave()
+    }
+
+    /// COPILOT-43: the question of turn `turnID` as the hint gets it, for the review (`QuestionLines`).
+    func restoreQuestion(_ question: String, turnID: Int, utterances ids: [Int], continuation: Bool) {
+        guard current != nil, !ids.isEmpty else { return }
+        questionLines.apply(&current!, question: question, turnID: turnID, utterances: ids, continuation: continuation)
         scheduleSave()
     }
 

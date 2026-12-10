@@ -1,3 +1,4 @@
+- Newest (2026-12-10, COPILOT-43 closed): PR #54 merged into `main` by the owner's decision (issue #23). Open: the live check of the review topics (`docs/changes/COPILOT-43/handoff.md` «Next»).
 - Newest (2026-12-10, COPILOT-42 closed): PR #22 merged into `main` by the owner's decision; stage closed. Open: live smokes H-01 and the follow-ups in `docs/changes/COPILOT-42/handoff.md` «Next».
 - Newest (2026-12-10, COPILOT-42 delivery): review fixes built and tested (1222 tests), full checks PASS; R-06/R-06b measured: neither `itTerms` nor `ownerTerms` adopted (legal set below `bank`). Pushed, PR to `main` (owner merges). Next: live smokes H-01 and the follow-ups in `docs/changes/COPILOT-42/handoff.md` «Next».
 - Newest (2026-12-10, COPILOT-42 review): review fixes committed on `feat/copilot-42-term-restore` but NOT built or tested; R-06/R-06b eval numbers pending; not pushed. Next: `docs/changes/COPILOT-42/handoff.md` «Next».

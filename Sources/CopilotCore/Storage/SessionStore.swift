@@ -7,6 +7,9 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
         public var text: String
         public var language: String
         public var at: Date
+        /// COPILOT-43: what the review reads instead of `text` — the question as the hint got it (repaired / check-restored);
+        /// "" — the line is part of the question stored on an earlier line; nil — `text` as it is.
+        public var restored: String?
 
         public init(id: Int, text: String, language: String, at: Date) {
             self.id = id
@@ -14,6 +17,16 @@ public struct SessionRecord: Codable, Equatable, Sendable, Identifiable {
             self.language = language
             self.at = at
         }
+    }
+
+    /// COPILOT-43: `ids` are the phrases the question was built from. The first line gets the whole question, the rest are
+    /// marked as part of it; `text` stays as recognised (the history shows it). An unchanged question leaves no mark, so a
+    /// later, more precise recognition pass still reaches the review.
+    public mutating func restoreQuestion(_ question: String, utterances ids: [Int]) {
+        let lines = ids.compactMap { id in utterances.lastIndex { $0.id == id } }
+        guard let first = lines.first, !question.isEmpty else { return }
+        let unchanged = question == lines.map { utterances[$0].text }.joined(separator: " ")
+        for i in lines { utterances[i].restored = unchanged ? nil : (i == first ? question : "") }
     }
 
     public struct TurnRecord: Codable, Equatable, Sendable {
@@ -265,5 +278,21 @@ public final class SessionStore: @unchecked Sendable {
             }
             return removed
         }
+    }
+}
+
+/// COPILOT-43: the phrases of each turn's chain, so a continued question replaces all of its lines.
+public struct QuestionLines: Sendable {
+    private var chains: [Int: [Int]] = [:]
+
+    public init() {}
+
+    /// `continuation` — `question` is the whole chain's; otherwise it covers only `ids`.
+    public mutating func apply(_ record: inout SessionRecord, question: String, turnID: Int, utterances ids: [Int],
+                               continuation: Bool) {
+        guard !ids.isEmpty else { return }
+        let all = (chains[turnID] ?? []).filter { !ids.contains($0) } + ids
+        chains[turnID] = all
+        record.restoreQuestion(question, utterances: continuation ? all : ids)
     }
 }
