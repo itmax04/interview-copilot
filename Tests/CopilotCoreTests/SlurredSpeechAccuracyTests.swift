@@ -314,7 +314,8 @@ struct SlurredSpeechAccuracyTests {
         #expect(user.contains("Репліка співрозмовника номер 6"))
 
         // Даже со всеми блоками украинский экзаменационный запрос компактный (~1 800–2 100 токенов).
-        #expect(user.count < 3_900 && req.system.count + user.count < 8_900)  // COPILOT-35 P-06: +~0.45k chars of citation rule + reminder (was 8_400)
+        #expect(user.count < 3_900)
+        #expect(req.system.count + user.count < 9_200)  // COPILOT-35 P-06: +~0.45k chars of citation rule + reminder (was 8_400); COPILOT-39 +~280 misheard-question note (was 8_900)
     }
 
     @Test("AC-05: ReconstructedHeading extracts standalone bold headings and refineRoot updates card title & follow-up rootTitle")

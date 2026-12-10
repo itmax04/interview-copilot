@@ -27,6 +27,8 @@ public enum PromptScenarios {
         public var check: @Sendable (String) -> String?
         /// COPILOT-36: adherence level of the hint request (citation rule on ⇔ level ≠ `.free`, as in the app).
         public var adherence: AdherenceLevel = .standard
+        /// COPILOT-39 R-03: the app path — `--smoke-memory` runs the question check first and gives the hint its `clean`.
+        public var viaCheck = false
 
         public init(name: String, question: String, language: String, memory: MemoryContext, profile: Profile? = nil,
                     general: String = "", materials: [MaterialHit] = [], base: BankCard? = nil, session: SessionPrompt? = nil,
@@ -268,21 +270,36 @@ public enum PromptScenarios {
                  }),
         Scenario(name: "COPILOT-38: термин «процес відпотоку»", question: "Чим відрізняється процес відпотоку?", language: "uk",
                  memory: MemoryContext(),
-                 check: { text in
-                     let t = text.lowercased()
-                     if t.contains("відпот") { return "выдуманный термин: «\(firstLine(text))»" }
-                     return t.contains("пот") ? nil : "нет «потік»: «\(firstLine(text))»"
-                 }),
+                 check: processVsThreadCheck),
         Scenario(name: "COPILOT-38: термин «індексу бази даних»", question: "Ще таки, індексу бази даних і новіші потреби", language: "uk",
                  memory: MemoryContext(),
-                 check: { text in
-                     let t = text.lowercased()
-                     if t.contains("новіш") { return "выдуманный смысл: «\(firstLine(text))»" }
-                     return t.contains("індекс") ? nil : "нет «індекс»: «\(firstLine(text))»"
-                 }),
+                 check: indexWhyCheck),
     ]
 
+    @Sendable static func processVsThreadCheck(_ text: String) -> String? {
+        let t = text.lowercased()
+        if t.contains("відпот") { return "выдуманный термин: «\(firstLine(text))»" }
+        return t.contains("пот") ? nil : "нет «потік»: «\(firstLine(text))»"
+    }
+
+    @Sendable static func indexWhyCheck(_ text: String) -> String? {
+        let t = text.lowercased()
+        if t.contains("новіш") { return "выдуманный смысл: «\(firstLine(text))»" }
+        return t.contains("індекс") ? nil : "нет «індекс»: «\(firstLine(text))»"
+    }
+
+    /// COPILOT-39 R-03: the same garbled phrases on the app path — question check first, the hint gets its `clean`.
+    static let garbledViaCheckScenarios: [Scenario] = [
+        ("COPILOT-39: термин «процес відпотоку» через проверку", "Чим відрізняється процес відпотоку?", processVsThreadCheck),
+        ("COPILOT-39: термин «індексу бази даних» через проверку", "Ще таки, індексу бази даних і новіші потреби", indexWhyCheck),
+    ].map { name, question, check in
+        var s = Scenario(name: name, question: question, language: "uk", memory: MemoryContext(), check: check)
+        s.viaCheck = true
+        return s
+    }
+
     public static let all: [Scenario] = base + examScenarios + citationScenarios + adherenceScenarios + splitQuestionScenarios
+        + garbledViaCheckScenarios
 
     static let base: [Scenario] = [
         // Живой тест COPILOT-06 (распознанный текст как есть): Kafka только в показанной подсказке прошлого хода.
@@ -529,8 +546,21 @@ public enum PromptScenarios {
     ]
 
     /// Запрос подсказки сценария — как в приложении (с профилем или «Без профиля»); уточнение — поверх него.
-    public static func request(_ s: Scenario) -> LLMRequest {
-        let base = PromptBuilder.hintRequest(question: s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
+    /// COPILOT-39 R-03: the question the hint gets after the check, as in the app (`QuestionGate.deliver` → `Turn.question`):
+    /// the check's `clean` on a `question` verdict; the raw text after fail-open or `auto_after_wait`.
+    public static func checkedQuestion(raw: String, outcome: QuestionCheckOutcome) -> String {
+        if case .verdict(let r) = outcome.result, usesClean(outcome) { return r.clean }
+        return raw
+    }
+
+    /// A `question` verdict with a `clean` text: only then does the hint get something other than the raw text.
+    public static func usesClean(_ outcome: QuestionCheckOutcome) -> Bool {
+        if case .verdict(let r) = outcome.result { return r.verdict == .question && !r.clean.isEmpty }
+        return false
+    }
+
+    public static func request(_ s: Scenario, question: String? = nil) -> LLMRequest {
+        let base = PromptBuilder.hintRequest(question: question ?? s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
                                   answerLanguage: s.language, memory: s.memory, generalInstructions: s.general, materials: s.materials,
                                   session: s.session, followUp: s.followUp, forced: s.forced,
                                   strictCitations: s.adherence != .free, adherence: s.adherence)

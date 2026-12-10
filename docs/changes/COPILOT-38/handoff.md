@@ -87,3 +87,22 @@ ID: COPILOT-38-handoff · Branch: `feat/copilot-38-question-continuation` (from 
 ## Next
 1. Branch pushed, PR to `main` opened (owner's standing permission); never merged by Claude.
 2. Owner: live smokes after allowing Keychain access, review and merge decision.
+
+## Live smokes (2026-12-09/10, owner allowed Keychain; app build 37.607 `c46d584`, same code as `main` `08e97c8`)
+- `--smoke-question-check` run 1: **FAIL** — cases 62, questions 34/42, junk_rejected 17/20, terms_kept 14/24,
+  fail_open 10 (all `rate_limited`), p50 323 ms, p90 451 ms. COPILOT-38 cases: `vague-uk-1`, `vague-uk-2` → `incomplete`
+  (R-01 PASS); `mis-uk-1` → `question` (PASS); `vague-ru-1`, `vague-en-1`, `vague-ctl-uk*`, `tail-uk-1…3`, `mis-uk-2…4`
+  → `fail_open:rate_limited` (**not checked**). `small-uk-2` (small talk) → `question` (model error, not a COPILOT-38 case).
+- `--smoke-question-check` run 2 (2 min after the memory smoke): **FAIL**, fail_open 38/62 (`rate_limited`, 2 `timeout`) —
+  Groq limit, likely daily; no new evidence. Rerun on a fresh Groq quota.
+- `INTERVIEWCOPILOT_SMOKE_ONLY="COPILOT-38" --smoke-memory 3` (hint model groq/openai/gpt-oss-120b): **FAIL**.
+  R-06 «заголовок общего вопроса не из прошлой темы» 3/3 PASS. **R-07 6/6 FAIL**: «процес відпотоку» — the heading keeps
+  the garbled word as a term («відмінності процесу відпотоку»), no «(?)»; «індексу бази даних і новіші потреби» — heading
+  keeps «новіші потреби». The hint prompt rule alone does not restore word boundaries. In the app the question check
+  `clean` runs first (`mis-uk-2…4` cover it) — not verified live (rate limit).
+- R-09 live check (quit during a review, relaunch, `review_resume` in the log): NOT RUN (owner, by hand).
+
+## Next (after the live smokes)
+1. New task (R-07 follow-up): make the hint restore garbled words live — e.g. pass the check's `clean` text as the hint
+   question when it differs, and/or a stronger hint rule with the two failing examples; red = `--smoke-memory` R-07
+   scenarios. Rerun `--smoke-question-check` on a fresh Groq quota for `tail-*`, `mis-uk-2…4`, `vague-*`.
