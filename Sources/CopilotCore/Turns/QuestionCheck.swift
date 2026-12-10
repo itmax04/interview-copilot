@@ -254,7 +254,10 @@ public enum QuestionCheck {
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —
     /// чистый или сырой текст этого же хода.
     public static func draftAdoptable(draftText: String, turn: Turn) -> Bool {
-        draftText == turn.text || (turn.cleanQuestion.map { $0 == draftText } ?? false)
+        // COPILOT-41 F-1: a draft has no « (?)» marks; after a repair only a draft on the repaired text matches.
+        if !turn.suspectWords.isEmpty { return false }
+        if turn.glueRepaired { return draftText == turn.question }
+        return draftText == turn.text || (turn.cleanQuestion.map { $0 == draftText } ?? false)
     }
 }
 
@@ -718,6 +721,7 @@ public final class QuestionGate {
             let start = DispatchTime.now().uptimeNanoseconds
             let r = repair(clean ?? t.text)
             if clean != nil || r.text != t.text { t.cleanQuestion = r.text }
+            t.glueRepaired = r.text != (clean ?? t.text)
             t.suspectWords = r.suspects
             if !r.repairs.isEmpty || !r.suspects.isEmpty {
                 let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)

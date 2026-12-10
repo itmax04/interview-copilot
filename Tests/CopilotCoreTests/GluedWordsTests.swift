@@ -207,6 +207,26 @@ struct FakeLexicon: WordLexicon {
         #expect(sink.answered.first?.suspectWords == ["фрубляція"])
     }
 
+    @Test("R-05: a draft built on the glued text is not adopted once the gate repaired it or found suspects")
+    func staleDraftRejected() async {
+        let sink = Sink()
+        let g = QuestionGate(checker: nil, context: { QuestionCheckContext(subject: "", terms: []) })
+        let detector = GluedWords(lexicon: FakeLexicon("що таке від сервера"))
+        g.repair = { detector.repair($0) }
+        g.onAnswer = { sink.answered.append($0) }
+        for raw in ["Що таке відсервера?", "Що таке фрубляція?"] {
+            var manual = turn(raw)
+            manual.manual = true
+            await g.submit(manual)
+            #expect(!QuestionCheck.draftAdoptable(draftText: raw, turn: sink.answered.last!), "\(raw)")
+        }
+        // A draft already built on the repaired text has the same words as the answer request.
+        var manual = turn("Що таке відсервера?")
+        manual.manual = true
+        await g.submit(manual)
+        #expect(QuestionCheck.draftAdoptable(draftText: "Що таке від сервера?", turn: sink.answered.last!))
+    }
+
     @Test("R-05: a manual turn is repaired too; without a detector nothing changes")
     func manualAndNoDetector() async {
         let sink = Sink()
