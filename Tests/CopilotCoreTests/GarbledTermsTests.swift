@@ -9,7 +9,7 @@ import Testing
     @Test("R-01: the misheard-question note follows <question> in every hint and strong request", arguments: SessionType.allCases)
     func noteNextToQuestion(type: SessionType) throws {
         let note = PromptBuilder.misheardQuestionNote
-        for text in ["makes no sense", "real words", "by sound", "(?)"] { #expect(note.contains(text), "\(text)") }
+        for text in ["makes no sense", "words are real", "by sound", "(?)"] { #expect(note.contains(text), "\(text)") }
         for forced in [false, true] {
             let user = PromptBuilder.hintRequest(question: Self.raw, transcript: [], cards: [], baseCard: nil, profile: nil,
                                                  redactPII: false, session: SessionPrompt(type: type), forced: forced).messages[0].text

@@ -127,8 +127,9 @@ public enum QuestionCheck {
     asked is a "question", not "incomplete": "clean" is the whole question, merged with the pending phrases. New text that \
     adds a topic or a detail to the answered question is a "question" too, with the whole merged question in "clean".
     Speech recognition also breaks words at wrong word boundaries and swaps similar-sounding words («Ще таки» -> «Що таке», \
-    «стекомі купою» -> «стеком і купою»): write the restored real words in "clean". Never write a word or a term that does \
-    not exist; when you cannot tell what was meant, keep the words as heard.
+    «стекомі купою» -> «стеком і купою»): write the restored real words in "clean". This holds for real words that make no \
+    sense together too: re-read such a phrase by sound and write what was most likely asked. Never write a word or a term \
+    that does not exist; when you cannot tell what was meant, keep the words as heard.
     """
 
     /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).

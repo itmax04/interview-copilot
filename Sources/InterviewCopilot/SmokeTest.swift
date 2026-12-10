@@ -136,12 +136,31 @@ enum SmokeTest {
             let chain = ChainFactory.chain(settings: settings, secrets: secrets, providers: ChainFactory.providers())
             var passed = 0, total = 0
             let only = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_ONLY"]
+            let checkKeys = secrets.keys(.groq).map(\.key)
             for scenario in PromptScenarios.all where only.map({ scenario.name.contains($0) }) ?? true {
                 for run in 1...runs {
                     var text = ""
                     var provider = "?"
                     var failure = ""
-                    for await e in chain.run(PromptScenarios.request(scenario)) {
+                    // COPILOT-39 R-03: the app path — the question check runs first and the hint gets its `clean` (synthetic text).
+                    var question = scenario.question
+                    if scenario.viaCheck {
+                        let input = QuestionCheckInput(pending: "", turnText: scenario.question, answeredContext: nil, subject: "", terms: [])
+                        var outcome = await QuestionChecker(keys: { checkKeys }, model: settings.modelIDs.groqCheck).check(input)
+                        if outcome.result == .failOpen(.rateLimited) || outcome.result == .failOpen(.timeout) {
+                            // Free tier: wait out the window once, as `--smoke-question-check` (the app itself would answer raw).
+                            print("  check [\(scenario.name) #\(run)] first try fail_open, retry")
+                            try? await Task.sleep(for: .seconds(12))
+                            outcome = await QuestionChecker(keys: { checkKeys }, model: settings.modelIDs.groqCheck, budget: 5).check(input)
+                        }
+                        question = PromptScenarios.checkedQuestion(raw: scenario.question, outcome: outcome)
+                        let verdict: String = switch outcome.result {
+                        case .verdict(let r): r.verdict.rawValue
+                        case .failOpen(let reason): "fail_open:" + reason.rawValue
+                        }
+                        print("  check [\(scenario.name) #\(run)] \(outcome.model) \(verdict) ms=\(outcome.ms) → \(question)")
+                    }
+                    for await e in chain.run(PromptScenarios.request(scenario, question: question)) {
                         switch e {
                         case .finished(let p, let m): provider = "\(p.rawValue)/\(m)"
                         case .text(let t): text += t

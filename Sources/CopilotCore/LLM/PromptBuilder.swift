@@ -189,8 +189,13 @@ public enum PromptBuilder {
         NEVER output "didn't catch clearly" / "не розчув" disclaimers.
         """
 
-    /// COPILOT-39 R-01 (stub, P-02 red).
-    static let misheardQuestionNote = ""
+    /// COPILOT-39 R-01: the system rule alone did not make the hint re-read «процес відпотоку» / «новіші потреби» (live,
+    /// 2026-12-10): its trigger was a non-word, and it sits far from <question>. The note stands right after the question.
+    static let misheardQuestionNote = """
+        <question> is live ASR: a phrase that makes no sense there was misheard, even if its words are real — re-read it by \
+        sound (glued or split words, sound-alikes) and answer what was most likely asked; never explain misheard words as a \
+        term; unsure → end the title with « (?)».
+        """
 
     /// COPILOT-28 R-07: обязательное покрытие всех частей составного билета или многосоставного вопроса.
     static let compoundTicketRule = """
@@ -621,6 +626,7 @@ public enum PromptBuilder {
         // COPILOT-22 R-02: решение «нужна ли подсказка» — первым в задании. Живой прогон P-02: когда задание начиналось с «Write
         // the candidate's answer», а проверка шла в конце, «Sam, could you drop the link…» получало «Sure, here's the link» ~50 %.
         if !forced { task = (examMode ? examNonQuestionGate : nonQuestionGate) + " Otherwise, put no word or detail from the preamble before the question into your answer. " + task }
+        task += " " + misheardQuestionNote
         if followUp.isFollowUp {
             // R-16 + E-02: «почему так?», «а статья?», «а винятки?» — к активной задаче или активной теме/последнему ответу.
             if followUp.activeTask != nil {

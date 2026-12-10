@@ -1,6 +1,6 @@
 @testable import CopilotCore
 
-/// COPILOT-38 R-06/R-07 changed the hint prompts on purpose. Older golden tests (sha256 of prompts before a task) keep their
+/// COPILOT-38 R-06/R-07 and COPILOT-39 R-01 changed the hint prompts on purpose. Older golden tests (sha256 of prompts before a task) keep their
 /// meaning by undoing exactly these additions first: any other change to a prompt still breaks them.
 enum Copilot38PromptBaseline {
     static let phoneticBefore = """
@@ -32,8 +32,16 @@ enum Copilot38PromptBaseline {
         NEVER output "didn't catch clearly" / "не розчув" disclaimers.
         """
 
+    /// COPILOT-39 R-01: the misheard-question note after <question> (literal copy, same reason as F-4).
+    static let misheardQuestionNote = """
+        <question> is live ASR: a phrase that makes no sense there was misheard, even if its words are real — re-read it by \
+        sound (glued or split words, sound-alikes) and answer what was most likely asked; never explain misheard words as a \
+        term; unsure → end the title with « (?)».
+        """
+
     static func undo(_ s: String) -> String {
-        s.replacingOccurrences(of: "\n- " + titleSourceRule, with: "")
+        s.replacingOccurrences(of: " " + misheardQuestionNote, with: "")
+            .replacingOccurrences(of: "\n- " + titleSourceRule, with: "")
             .replacingOccurrences(of: phoneticAfter, with: phoneticBefore)
             .replacingOccurrences(of: shortStatementNote, with: "")
     }
