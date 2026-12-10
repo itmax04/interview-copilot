@@ -134,7 +134,7 @@ enum SmokeTest {
         let result = ResultBox()
         Task.detached {
             let chain = ChainFactory.chain(settings: settings, secrets: secrets, providers: ChainFactory.providers())
-            var passed = 0, total = 0
+            var passed = 0, total = 0, notMeasured = 0
             let only = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_ONLY"]
             let checkKeys = secrets.keys(.groq).map(\.key)
             for scenario in PromptScenarios.all where only.map({ scenario.name.contains($0) }) ?? true {
@@ -159,6 +159,12 @@ enum SmokeTest {
                         case .failOpen(let reason): "fail_open:" + reason.rawValue
                         }
                         print("  check [\(scenario.name) #\(run)] \(outcome.model) \(verdict) ms=\(outcome.ms) → \(question)")
+                        // Review F-1: without the check's `clean` this run would measure the raw text, not the via-check path.
+                        if !PromptScenarios.usesClean(outcome) {
+                            notMeasured += 1
+                            print("NOT MEASURED [\(scenario.name) #\(run)] no clean text from the check (\(verdict))")
+                            continue
+                        }
                     }
                     for await e in chain.run(PromptScenarios.request(scenario, question: question)) {
                         switch e {
@@ -179,8 +185,8 @@ enum SmokeTest {
                     if verdict != nil, ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_FULL"] != nil { print(text) }
                 }
             }
-            print("memory smoke: \(passed)/\(total)")
-            result.ok = passed == total
+            print("memory smoke: \(passed)/\(total)" + (notMeasured > 0 ? ", not measured \(notMeasured)" : ""))
+            result.ok = passed == total && notMeasured == 0
             done.signal()
         }
         done.wait()

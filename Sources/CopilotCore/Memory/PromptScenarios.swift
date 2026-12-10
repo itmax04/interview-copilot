@@ -549,8 +549,14 @@ public enum PromptScenarios {
     /// COPILOT-39 R-03: the question the hint gets after the check, as in the app (`QuestionGate.deliver` → `Turn.question`):
     /// the check's `clean` on a `question` verdict; the raw text after fail-open or `auto_after_wait`.
     public static func checkedQuestion(raw: String, outcome: QuestionCheckOutcome) -> String {
-        if case .verdict(let r) = outcome.result, r.verdict == .question, !r.clean.isEmpty { return r.clean }
+        if case .verdict(let r) = outcome.result, usesClean(outcome) { return r.clean }
         return raw
+    }
+
+    /// A `question` verdict with a `clean` text: only then does the hint get something other than the raw text.
+    public static func usesClean(_ outcome: QuestionCheckOutcome) -> Bool {
+        if case .verdict(let r) = outcome.result { return r.verdict == .question && !r.clean.isEmpty }
+        return false
     }
 
     public static func request(_ s: Scenario, question: String? = nil) -> LLMRequest {

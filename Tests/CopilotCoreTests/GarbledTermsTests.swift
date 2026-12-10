@@ -17,9 +17,18 @@ import Testing
             let n = try #require(user.range(of: note), "\(type) forced=\(forced)")
             #expect(q.upperBound <= n.lowerBound)
         }
+        let base = PromptBuilder.hintRequest(question: Self.raw, transcript: [], cards: [], baseCard: nil, profile: nil,
+                                             redactPII: false, session: SessionPrompt(type: type))
+        let followUp = PromptBuilder.hintRequest(question: "А чому?", transcript: [], cards: [], baseCard: nil, profile: nil,
+                                                 redactPII: false, session: SessionPrompt(type: type),
+                                                 followUp: .init(isFollowUp: true))
         let strong = PromptBuilder.strongRequest(question: Self.raw, transcript: [], cards: [], baseCard: nil, profile: nil,
-                                                 redactPII: false, session: SessionPrompt(type: type)).messages[0].text
-        #expect(strong.contains(note))
+                                                 redactPII: false, session: SessionPrompt(type: type))
+        let refined = PromptBuilder.refine(base, previousAnswer: "**A**", instruction: "shorter")
+        for request in [base, followUp, strong, refined] {
+            #expect(request.messages.map(\.text).joined().components(separatedBy: note).count == 2, "\(type): exactly once")
+            #expect(!request.system.contains(note))
+        }
     }
 
     @Test("R-02: the question check restores real words that make no sense together")
@@ -37,8 +46,8 @@ import Testing
         #expect(PromptScenarios.checkedQuestion(raw: Self.raw, outcome: outcome(.failOpen(.rateLimited))) == Self.raw)
     }
 
-    @Test("R-03: the gate hands the check's clean text to the answer as the turn's question")
-    func gateDeliversClean() {
+    @Test("R-03: a turn with the check's clean text puts it in <question>")
+    func cleanTextInQuestion() {
         var turn = Turn(id: 1, text: Self.raw, speechEndedAt: 0, firedAt: 0, forced: false)
         turn.cleanQuestion = Self.restored
         let request = PromptBuilder.hintRequest(question: turn.question, transcript: [], cards: [], baseCard: nil, profile: nil, redactPII: false)

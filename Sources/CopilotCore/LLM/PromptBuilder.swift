@@ -190,7 +190,7 @@ public enum PromptBuilder {
         """
 
     /// COPILOT-39 R-01: the system rule alone did not make the hint re-read «процес відпотоку» / «новіші потреби» (live,
-    /// 2026-12-10): its trigger was a non-word, and it sits far from <question>. The note stands right after the question.
+    /// 2026-12-10): its trigger was a non-word, and it sits far from <question>. The note stands in the task block after <question>.
     static let misheardQuestionNote = """
         <question> is live ASR: a phrase that makes no sense there was misheard, even if its words are real — re-read it by \
         sound (glued or split words, sound-alikes) and answer what was most likely asked; never explain misheard words as a \
