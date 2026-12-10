@@ -131,4 +131,13 @@ struct TurnRedecodeTests {
         let audio = QuestionAudio(samples: [Float](repeating: 0.1, count: 16_000), source: .ring, utterances: [1])
         #expect(await redecoder.run(audio, language: nil, turn: 1, provisionalWords: 3) == nil)
     }
+
+    @Test("COPILOT-45: an invented closing from the whole-audio pass is a failure, the phrase text stays")
+    func inventedClosing() async {
+        let fake = FakeRecognizer()
+        fake.text = "Кінець брифінгу."
+        let redecoder = QuestionRedecoder(recognizer: fake)
+        let audio = QuestionAudio(samples: [Float](repeating: 0.1, count: 64_000), source: .ring, utterances: [1])
+        #expect(await redecoder.run(audio, language: "uk", turn: -1, provisionalWords: 3) == nil)
+    }
 }

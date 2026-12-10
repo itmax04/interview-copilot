@@ -82,6 +82,9 @@ public final class QuestionRedecoder: @unchecked Sendable {
             Log.metrics.notice("hint_wait_whisper turn=\(turn) waited_ms=\(elapsedMs) used=\(used, privacy: .public)")
         }
         switch outcome {
+        // COPILOT-45: перераспознавание целиком тоже может вернуть выдумку — тогда остаётся текст фраз.
+        case .success(let t) where HallucinationFilter.isLikely(t.text, audioSeconds: audio.seconds, lowConfidence: t.isLowConfidence):
+            Log.metrics.notice("redecode_failed turn=\(turn) reason=hallucination audio_ms=\(audioMs) elapsed_ms=\(elapsedMs)")
         case .success(let t) where !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
             let text = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
             Log.metrics.notice("redecode turn=\(turn) audio_ms=\(audioMs) decode_ms=\(elapsedMs) source=\(audio.source.rawValue, privacy: .public) words_provisional=\(provisionalWords) words_final=\(text.split { $0.isWhitespace }.count)")

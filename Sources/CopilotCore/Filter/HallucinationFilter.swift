@@ -19,6 +19,8 @@ public enum HallucinationFilter {
         // ru
         "спасибо", "спасибо за просмотр", "спасибо за внимание", "продолжение следует", "подписывайтесь на канал",
         "внимание на экран",
+        // COPILOT-45: фоновая чужая речь при заданном языке сессии давала «конец брифинга» в обоих каналах.
+        "кінець брифінгу", "кінець брифінґу", "конец брифинга", "end of briefing", "end of the briefing",
         "субтитры сделал dimatorzok", "редактор субтитров а.семкин корректор а.егорова", "субтитры создавал dimatorzok",
         // en
         "thank you", "thanks for watching", "thank you for watching", "please subscribe", "you", "bye",
@@ -64,7 +66,9 @@ public enum HallucinationFilter {
         guard !normalized.isEmpty else { return false }
         let words = normalized.split(separator: " ")
         if audioSeconds <= maxCreditSeconds, words.count <= 8, creditPrefixes.contains(where: normalized.hasPrefix) { return true }
-        if outroPhrases.contains(normalized) { return true }
+        // COPILOT-45: реплика целиком из таких фраз (в том числе повтор дважды) — тоже выдумка.
+        let sentences = normalized.split(separator: ".").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if !sentences.isEmpty, sentences.allSatisfy(outroPhrases.contains) { return true }
         if isPartial, words.allSatisfy({ isSoundTag(String($0)) }) { return true }
         if isInterjectionOnly(words) { return true }
         guard audioSeconds <= maxAudioSeconds || lowConfidence else { return false }
