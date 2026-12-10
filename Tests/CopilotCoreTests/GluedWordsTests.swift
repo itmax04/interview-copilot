@@ -213,6 +213,20 @@ struct FakeLexicon: WordLexicon {
         #expect(sink.answered.first?.suspectWords == ["фрубляція"])
     }
 
+    @Test("R-05: a turn answered without the gate (manual «Answer») is repaired and marked the same way")
+    func repairsTurnOutsideTheGate() {
+        let g = QuestionGate(checker: nil, context: { QuestionCheckContext(subject: "", terms: []) })
+        var manual = turn("Що таке фрубляція відсервера?")
+        manual.manual = true
+        #expect(g.repaired(manual) == manual)
+        let detector = GluedWords(lexicon: FakeLexicon("що таке від сервера"))
+        g.repair = { detector.repair($0) }
+        let out = g.repaired(manual)
+        #expect(out.question == "Що таке фрубляція від сервера?")
+        #expect(out.suspectWords == ["фрубляція"])
+        #expect(out.glueRepaired)
+    }
+
     @Test("R-05: a draft built on the glued text is not adopted once the gate repaired it or found suspects")
     func staleDraftRejected() async {
         let sink = Sink()

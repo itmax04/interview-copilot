@@ -725,7 +725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ручной ход и ход без ключа Groq отвечаются сразу. Ответ — в `answerTurn`.
         if turn.manual || turn.forced {
             resetQuestionGate()   // владелец попросил ответ сам: ожидающий текст отвечен этим ходом
-            answerTurn(turn)
+            answerTurn(questionGate.repaired(turn))   // COPILOT-41 R-05: no check, but the same repair and marks
             return
         }
         questionGate.checker = questionChecker()

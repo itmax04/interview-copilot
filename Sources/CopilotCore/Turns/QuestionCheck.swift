@@ -711,23 +711,30 @@ public final class QuestionGate {
         return t
     }
 
+    /// COPILOT-41 R-05: glued words repaired in the delivered question (the check may have copied them); suspects for the
+    /// hint. Also called by the app for manual / forced turns, which are answered without `submit`.
+    public func repaired(_ turn: Turn) -> Turn {
+        guard let repair else { return turn }
+        var t = turn
+        let start = DispatchTime.now().uptimeNanoseconds
+        let delivered = t.cleanQuestion ?? t.text
+        let r = repair(delivered)
+        t.glueRepaired = r.text != delivered
+        if t.glueRepaired { t.cleanQuestion = r.text }
+        t.suspectWords = r.suspects
+        if !r.repairs.isEmpty || !r.suspects.isEmpty {
+            let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+            Log.metrics.notice("\(GluedWords.logLine(turn: t.id, result: r, ms: ms), privacy: .public)")
+        }
+        return t
+    }
+
     /// `mustAnswer` (H-02 audit 2 F-1): the gate decided to answer without a `question` verdict — the hint model must not veto it.
     private func deliver(_ turn: Turn, clean: String?, outcome: String?, mustAnswer: Bool = false, noCheck: Bool = false) {
         var t = turn
         t.noCheck = noCheck
         t.cleanQuestion = clean
-        // COPILOT-41 R-05: glued words repaired in the delivered question (the check may have copied them); suspects for the hint.
-        if let repair {
-            let start = DispatchTime.now().uptimeNanoseconds
-            let r = repair(clean ?? t.text)
-            if clean != nil || r.text != t.text { t.cleanQuestion = r.text }
-            t.glueRepaired = r.text != (clean ?? t.text)
-            t.suspectWords = r.suspects
-            if !r.repairs.isEmpty || !r.suspects.isEmpty {
-                let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
-                Log.metrics.notice("\(GluedWords.logLine(turn: t.id, result: r, ms: ms), privacy: .public)")
-            }
-        }
+        t = repaired(t)
         t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
         t.checkOutcome = outcome
