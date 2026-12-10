@@ -830,6 +830,39 @@ case "question-check":
                  s.termsKept, s.termCases, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
+case "gluing":
+    // COPILOT-41 R-06: the glued-word detector on evals/gluing/catalog.jsonl with the macOS spell checker (uk + ru).
+    // Usage: copilot-eval gluing [--verbose] [--no-it-stems] [--keep-other-forms] [--cases <path>]. Synthetic catalog only.
+    args.removeFirst()
+    let verbose = flag("--verbose")
+    let itStems = !flag("--no-it-stems")
+    let casesURL = URL(fileURLWithPath: option("--cases") ?? "evals/gluing/catalog.jsonl")
+    guard let text = try? String(contentsOf: casesURL, encoding: .utf8) else { fail("gluing: cannot read \(casesURL.path)", code: 1) }
+    let lexicon = SystemSpellLexicon(languages: ["uk", "ru"])
+    guard lexicon.languages.count == 2 else { fail("gluing: NOT RUN — the system spell checker has no uk/ru dictionary (\(lexicon.languages))", code: 2) }
+    let detector = GluedWords(lexicon: lexicon, useITStems: itStems, splitOtherForms: !flag("--keep-other-forms"))
+    var rows: [GluedWordsEval.Row] = []
+    let started = Date()
+    for line in text.split(separator: "\n") {
+        guard let item = try? GluedWordsCatalogCase.decode(String(line)) else { fail("gluing: bad line \(line)", code: 1) }
+        rows.append(.init(item: item, result: detector.repair(item.text)))
+    }
+    let ms = Date().timeIntervalSince(started) * 1000
+    let lines = GluedWordsEval.lines(rows)
+    for l in lines {
+        var out = "gluing \(l.lang) \(l.kind): total=\(l.total) exact=\(l.exact) changed=\(l.changed) marked=\(l.marked)"
+        if l.suspectCases > 0 { out += " suspect_hit=\(l.suspectHit)/\(l.suspectCases)" }
+        print(out)
+    }
+    if verbose {
+        for r in rows where r.item.kind == "clean" ? (r.changed || r.marked) : !r.exact || (r.item.suspect != nil && !r.marked) {
+            print("\(r.item.id): \(r.item.text) -> \(r.result.text) suspects=\(r.result.suspects)")
+        }
+    }
+    let ok = GluedWordsEval.passed(lines)
+    print(String(format: "gluing: cases=%d it_stems=%@ ms_per_case=%.2f %@", rows.count, itStems ? "on" : "off",
+                 ms / Double(max(rows.count, 1)), ok ? "PASS" : "FAIL"))
+    finish(ok ? 0 : 1)
 case "latency":
     // COPILOT-33 R-02: per-stage hint latency from a unified-log export (numbers-only lines; `hint_timing`, or older
     // `turn_end` / `redecode` / `question_check` / `first_token`). Usage: copilot-eval latency [--log <file>]

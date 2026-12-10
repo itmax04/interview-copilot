@@ -58,6 +58,28 @@ struct FakeLexicon: WordLexicon {
         #expect(run("Це на рівні сервера.", "це на рівні нарівні сервера").text == "Це на рівні сервера.")
     }
 
+    @Test("R-03: prefix compounds stay whole — case government decides (held-out false splits, COPILOT-41 P-05)")
+    func prefixCompounds() {
+        #expect(run("Що таке підграф?", "що таке під граф").text == "Що таке підграф?")
+        #expect(run("Що таке надклас?", "що таке над клас").text == "Що таке надклас?")
+        #expect(run("Що таке недетермінований алгоритм?", "що таке не детермінований алгоритм").text
+                == "Що таке недетермінований алгоритм?")
+        #expect(run("Що відбувається піднавантаженням?", "що відбувається під навантаженням").text
+                == "Що відбувається під навантаженням?")
+        #expect(run("Робота відпотоків.", "робота від потоків").text == "Робота від потоків.")
+    }
+
+    @Test("R-03: a sentence-initial conjunction is split only before a question or function word")
+    func startConjunction() {
+        #expect(run("Ачому так повільно?", "а чому так повільно").text == "А чому так повільно?")
+        #expect(run("Алокація — що це?", "а локація що це").text == "Алокація — що це?")
+    }
+
+    @Test("R-03: a shifted boundary wins over a one-letter tail («схемаб ази» is not «схема б ази»)")
+    func shiftBeforeTail() {
+        #expect(run("Що таке схемаб ази?", "що таке схема бази ази б").text == "Що таке схема бази?")
+    }
+
     // MARK: R-03 / R-04 known words
 
     @Test("R-03: session and profile terms are always known, also in other forms")

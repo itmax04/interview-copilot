@@ -428,6 +428,7 @@ public final class QuestionGate {
     /// The partial text of a closing phrase: ≥ 3 words, same text twice is one check, no-op when off or without a checker.
     public func precheck(partial: String) {
         guard checkOnPartial, let checker else { return }
+        let partial = repair?(partial).text ?? partial   // COPILOT-41: same words as the repaired final
         let words = Self.normalizedWords(partial)
         guard words.count >= 3, precheckState?.words != words else { return }
         precheckState?.task.cancel()
@@ -552,7 +553,8 @@ public final class QuestionGate {
         let mine = token
 
         let answeredContext = turn.isContinuation ? answered[turn.id] : nil
-        let newText = turn.isContinuation ? turn.newPartText : turn.text
+        let heard = turn.isContinuation ? turn.newPartText : turn.text
+        let newText = repair?(heard).text ?? heard   // COPILOT-41 R-05: the check reads the repaired words
         let ctx = context()
         let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
                                        subject: ctx.subject, terms: ctx.terms)
@@ -711,6 +713,17 @@ public final class QuestionGate {
         var t = turn
         t.noCheck = noCheck
         t.cleanQuestion = clean
+        // COPILOT-41 R-05: glued words repaired in the delivered question (the check may have copied them); suspects for the hint.
+        if let repair {
+            let start = DispatchTime.now().uptimeNanoseconds
+            let r = repair(clean ?? t.text)
+            if clean != nil || r.text != t.text { t.cleanQuestion = r.text }
+            t.suspectWords = r.suspects
+            if !r.repairs.isEmpty || !r.suspects.isEmpty {
+                let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+                Log.metrics.notice("\(GluedWords.logLine(turn: t.id, result: r, ms: ms), privacy: .public)")
+            }
+        }
         t.mustAnswer = mustAnswer
         // COPILOT-33 R-01: stamp the check for `hint_timing` (manual / forced turns had no check).
         t.checkOutcome = outcome

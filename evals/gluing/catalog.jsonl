@@ -477,6 +477,78 @@
 {"id": "uk-clean-290", "lang": "uk", "kind": "clean", "text": "На мій погляд, це складно.", "expected": "На мій погляд, це складно."}
 {"id": "uk-clean-291", "lang": "uk", "kind": "clean", "text": "Чи є у вас питання до нас?", "expected": "Чи є у вас питання до нас?"}
 {"id": "uk-clean-292", "lang": "uk", "kind": "clean", "text": "По суті, це черга.", "expected": "По суті, це черга."}
+{"id": "uk-heldout-001", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: інкремент.", "expected": "Поясніть своїми словами: інкремент."}
+{"id": "uk-heldout-002", "lang": "uk", "kind": "heldout", "text": "Інкремент — що це і навіщо?", "expected": "Інкремент — що це і навіщо?"}
+{"id": "uk-heldout-003", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: декремент.", "expected": "Поясніть своїми словами: декремент."}
+{"id": "uk-heldout-004", "lang": "uk", "kind": "heldout", "text": "Декремент — що це і навіщо?", "expected": "Декремент — що це і навіщо?"}
+{"id": "uk-heldout-005", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: конкатенація.", "expected": "Поясніть своїми словами: конкатенація."}
+{"id": "uk-heldout-006", "lang": "uk", "kind": "heldout", "text": "Конкатенація — що це і навіщо?", "expected": "Конкатенація — що це і навіщо?"}
+{"id": "uk-heldout-007", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: мемоізація.", "expected": "Поясніть своїми словами: мемоізація."}
+{"id": "uk-heldout-008", "lang": "uk", "kind": "heldout", "text": "Мемоізація — що це і навіщо?", "expected": "Мемоізація — що це і навіщо?"}
+{"id": "uk-heldout-009", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: вебхук.", "expected": "Поясніть своїми словами: вебхук."}
+{"id": "uk-heldout-010", "lang": "uk", "kind": "heldout", "text": "Вебхук — що це і навіщо?", "expected": "Вебхук — що це і навіщо?"}
+{"id": "uk-heldout-011", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: плагін.", "expected": "Поясніть своїми словами: плагін."}
+{"id": "uk-heldout-012", "lang": "uk", "kind": "heldout", "text": "Плагін — що це і навіщо?", "expected": "Плагін — що це і навіщо?"}
+{"id": "uk-heldout-013", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: скрипт.", "expected": "Поясніть своїми словами: скрипт."}
+{"id": "uk-heldout-014", "lang": "uk", "kind": "heldout", "text": "Скрипт — що це і навіщо?", "expected": "Скрипт — що це і навіщо?"}
+{"id": "uk-heldout-015", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: дашборд.", "expected": "Поясніть своїми словами: дашборд."}
+{"id": "uk-heldout-016", "lang": "uk", "kind": "heldout", "text": "Дашборд — що це і навіщо?", "expected": "Дашборд — що це і навіщо?"}
+{"id": "uk-heldout-017", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: фіча.", "expected": "Поясніть своїми словами: фіча."}
+{"id": "uk-heldout-018", "lang": "uk", "kind": "heldout", "text": "Фіча — що це і навіщо?", "expected": "Фіча — що це і навіщо?"}
+{"id": "uk-heldout-019", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: реліз.", "expected": "Поясніть своїми словами: реліз."}
+{"id": "uk-heldout-020", "lang": "uk", "kind": "heldout", "text": "Реліз — що це і навіщо?", "expected": "Реліз — що це і навіщо?"}
+{"id": "uk-heldout-021", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: хотфікс.", "expected": "Поясніть своїми словами: хотфікс."}
+{"id": "uk-heldout-022", "lang": "uk", "kind": "heldout", "text": "Хотфікс — що це і навіщо?", "expected": "Хотфікс — що це і навіщо?"}
+{"id": "uk-heldout-023", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: бекап.", "expected": "Поясніть своїми словами: бекап."}
+{"id": "uk-heldout-024", "lang": "uk", "kind": "heldout", "text": "Бекап — що це і навіщо?", "expected": "Бекап — що це і навіщо?"}
+{"id": "uk-heldout-025", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: спринт.", "expected": "Поясніть своїми словами: спринт."}
+{"id": "uk-heldout-026", "lang": "uk", "kind": "heldout", "text": "Спринт — що це і навіщо?", "expected": "Спринт — що це і навіщо?"}
+{"id": "uk-heldout-027", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: беклог.", "expected": "Поясніть своїми словами: беклог."}
+{"id": "uk-heldout-028", "lang": "uk", "kind": "heldout", "text": "Беклог — що це і навіщо?", "expected": "Беклог — що це і навіщо?"}
+{"id": "uk-heldout-029", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: ретроспектива.", "expected": "Поясніть своїми словами: ретроспектива."}
+{"id": "uk-heldout-030", "lang": "uk", "kind": "heldout", "text": "Ретроспектива — що це і навіщо?", "expected": "Ретроспектива — що це і навіщо?"}
+{"id": "uk-heldout-031", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: алокація.", "expected": "Поясніть своїми словами: алокація."}
+{"id": "uk-heldout-032", "lang": "uk", "kind": "heldout", "text": "Алокація — що це і навіщо?", "expected": "Алокація — що це і навіщо?"}
+{"id": "uk-heldout-033", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: деалокація.", "expected": "Поясніть своїми словами: деалокація."}
+{"id": "uk-heldout-034", "lang": "uk", "kind": "heldout", "text": "Деалокація — що це і навіщо?", "expected": "Деалокація — що це і навіщо?"}
+{"id": "uk-heldout-035", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: поліфіл.", "expected": "Поясніть своїми словами: поліфіл."}
+{"id": "uk-heldout-036", "lang": "uk", "kind": "heldout", "text": "Поліфіл — що це і навіщо?", "expected": "Поліфіл — що це і навіщо?"}
+{"id": "uk-heldout-037", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: мініфікація.", "expected": "Поясніть своїми словами: мініфікація."}
+{"id": "uk-heldout-038", "lang": "uk", "kind": "heldout", "text": "Мініфікація — що це і навіщо?", "expected": "Мініфікація — що це і навіщо?"}
+{"id": "uk-heldout-039", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: обфускація.", "expected": "Поясніть своїми словами: обфускація."}
+{"id": "uk-heldout-040", "lang": "uk", "kind": "heldout", "text": "Обфускація — що це і навіщо?", "expected": "Обфускація — що це і навіщо?"}
+{"id": "uk-heldout-041", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: тротлінг.", "expected": "Поясніть своїми словами: тротлінг."}
+{"id": "uk-heldout-042", "lang": "uk", "kind": "heldout", "text": "Тротлінг — що це і навіщо?", "expected": "Тротлінг — що це і навіщо?"}
+{"id": "uk-heldout-043", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: пагінація.", "expected": "Поясніть своїми словами: пагінація."}
+{"id": "uk-heldout-044", "lang": "uk", "kind": "heldout", "text": "Пагінація — що це і навіщо?", "expected": "Пагінація — що це і навіщо?"}
+{"id": "uk-heldout-045", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: кодогенерація.", "expected": "Поясніть своїми словами: кодогенерація."}
+{"id": "uk-heldout-046", "lang": "uk", "kind": "heldout", "text": "Кодогенерація — що це і навіщо?", "expected": "Кодогенерація — що це і навіщо?"}
+{"id": "uk-heldout-047", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: інтроспекція.", "expected": "Поясніть своїми словами: інтроспекція."}
+{"id": "uk-heldout-048", "lang": "uk", "kind": "heldout", "text": "Інтроспекція — що це і навіщо?", "expected": "Інтроспекція — що це і навіщо?"}
+{"id": "uk-heldout-049", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: рефлексія.", "expected": "Поясніть своїми словами: рефлексія."}
+{"id": "uk-heldout-050", "lang": "uk", "kind": "heldout", "text": "Рефлексія — що це і навіщо?", "expected": "Рефлексія — що це і навіщо?"}
+{"id": "uk-heldout-051", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: сабмодуль.", "expected": "Поясніть своїми словами: сабмодуль."}
+{"id": "uk-heldout-052", "lang": "uk", "kind": "heldout", "text": "Сабмодуль — що це і навіщо?", "expected": "Сабмодуль — що це і навіщо?"}
+{"id": "uk-heldout-053", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: передкоміт.", "expected": "Поясніть своїми словами: передкоміт."}
+{"id": "uk-heldout-054", "lang": "uk", "kind": "heldout", "text": "Передкоміт — що це і навіщо?", "expected": "Передкоміт — що це і навіщо?"}
+{"id": "uk-heldout-055", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: постобробка.", "expected": "Поясніть своїми словами: постобробка."}
+{"id": "uk-heldout-056", "lang": "uk", "kind": "heldout", "text": "Постобробка — що це і навіщо?", "expected": "Постобробка — що це і навіщо?"}
+{"id": "uk-heldout-057", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: підписка.", "expected": "Поясніть своїми словами: підписка."}
+{"id": "uk-heldout-058", "lang": "uk", "kind": "heldout", "text": "Підписка — що це і навіщо?", "expected": "Підписка — що це і навіщо?"}
+{"id": "uk-heldout-059", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: перевикористання.", "expected": "Поясніть своїми словами: перевикористання."}
+{"id": "uk-heldout-060", "lang": "uk", "kind": "heldout", "text": "Перевикористання — що це і навіщо?", "expected": "Перевикористання — що це і навіщо?"}
+{"id": "uk-heldout-061", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: безблокувальний.", "expected": "Поясніть своїми словами: безблокувальний."}
+{"id": "uk-heldout-062", "lang": "uk", "kind": "heldout", "text": "Безблокувальний — що це і навіщо?", "expected": "Безблокувальний — що це і навіщо?"}
+{"id": "uk-heldout-063", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: недетермінований.", "expected": "Поясніть своїми словами: недетермінований."}
+{"id": "uk-heldout-064", "lang": "uk", "kind": "heldout", "text": "Недетермінований — що це і навіщо?", "expected": "Недетермінований — що це і навіщо?"}
+{"id": "uk-heldout-065", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: передзавантаження.", "expected": "Поясніть своїми словами: передзавантаження."}
+{"id": "uk-heldout-066", "lang": "uk", "kind": "heldout", "text": "Передзавантаження — що це і навіщо?", "expected": "Передзавантаження — що це і навіщо?"}
+{"id": "uk-heldout-067", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: підграф.", "expected": "Поясніть своїми словами: підграф."}
+{"id": "uk-heldout-068", "lang": "uk", "kind": "heldout", "text": "Підграф — що це і навіщо?", "expected": "Підграф — що це і навіщо?"}
+{"id": "uk-heldout-069", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: надклас.", "expected": "Поясніть своїми словами: надклас."}
+{"id": "uk-heldout-070", "lang": "uk", "kind": "heldout", "text": "Надклас — що це і навіщо?", "expected": "Надклас — що це і навіщо?"}
+{"id": "uk-heldout-071", "lang": "uk", "kind": "heldout", "text": "Поясніть своїми словами: відписка.", "expected": "Поясніть своїми словами: відписка."}
+{"id": "uk-heldout-072", "lang": "uk", "kind": "heldout", "text": "Відписка — що це і навіщо?", "expected": "Відписка — що це і навіщо?"}
 {"id": "ru-glued-001", "lang": "ru", "kind": "glued", "text": "Объясните, пожалуйста, что происходит отсервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-clean-001", "lang": "ru", "kind": "clean", "text": "Объясните, пожалуйста, что происходит от сервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-glued-002", "lang": "ru", "kind": "glued", "text": "Расскажите про ваш опыт работы отсервера.", "expected": "Расскажите про ваш опыт работы от сервера."}
@@ -982,3 +1054,75 @@
 {"id": "ru-clean-309", "lang": "ru", "kind": "clean", "text": "На мой взгляд, это сложно.", "expected": "На мой взгляд, это сложно."}
 {"id": "ru-clean-310", "lang": "ru", "kind": "clean", "text": "Есть ли у вас вопросы к нам?", "expected": "Есть ли у вас вопросы к нам?"}
 {"id": "ru-clean-311", "lang": "ru", "kind": "clean", "text": "По сути, это очередь.", "expected": "По сути, это очередь."}
+{"id": "ru-heldout-001", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: инкремент.", "expected": "Объясните своими словами: инкремент."}
+{"id": "ru-heldout-002", "lang": "ru", "kind": "heldout", "text": "Инкремент — что это и зачем?", "expected": "Инкремент — что это и зачем?"}
+{"id": "ru-heldout-003", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: декремент.", "expected": "Объясните своими словами: декремент."}
+{"id": "ru-heldout-004", "lang": "ru", "kind": "heldout", "text": "Декремент — что это и зачем?", "expected": "Декремент — что это и зачем?"}
+{"id": "ru-heldout-005", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: конкатенация.", "expected": "Объясните своими словами: конкатенация."}
+{"id": "ru-heldout-006", "lang": "ru", "kind": "heldout", "text": "Конкатенация — что это и зачем?", "expected": "Конкатенация — что это и зачем?"}
+{"id": "ru-heldout-007", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: мемоизация.", "expected": "Объясните своими словами: мемоизация."}
+{"id": "ru-heldout-008", "lang": "ru", "kind": "heldout", "text": "Мемоизация — что это и зачем?", "expected": "Мемоизация — что это и зачем?"}
+{"id": "ru-heldout-009", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: вебхук.", "expected": "Объясните своими словами: вебхук."}
+{"id": "ru-heldout-010", "lang": "ru", "kind": "heldout", "text": "Вебхук — что это и зачем?", "expected": "Вебхук — что это и зачем?"}
+{"id": "ru-heldout-011", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: плагин.", "expected": "Объясните своими словами: плагин."}
+{"id": "ru-heldout-012", "lang": "ru", "kind": "heldout", "text": "Плагин — что это и зачем?", "expected": "Плагин — что это и зачем?"}
+{"id": "ru-heldout-013", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: скрипт.", "expected": "Объясните своими словами: скрипт."}
+{"id": "ru-heldout-014", "lang": "ru", "kind": "heldout", "text": "Скрипт — что это и зачем?", "expected": "Скрипт — что это и зачем?"}
+{"id": "ru-heldout-015", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: дашборд.", "expected": "Объясните своими словами: дашборд."}
+{"id": "ru-heldout-016", "lang": "ru", "kind": "heldout", "text": "Дашборд — что это и зачем?", "expected": "Дашборд — что это и зачем?"}
+{"id": "ru-heldout-017", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: фича.", "expected": "Объясните своими словами: фича."}
+{"id": "ru-heldout-018", "lang": "ru", "kind": "heldout", "text": "Фича — что это и зачем?", "expected": "Фича — что это и зачем?"}
+{"id": "ru-heldout-019", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: релиз.", "expected": "Объясните своими словами: релиз."}
+{"id": "ru-heldout-020", "lang": "ru", "kind": "heldout", "text": "Релиз — что это и зачем?", "expected": "Релиз — что это и зачем?"}
+{"id": "ru-heldout-021", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: хотфикс.", "expected": "Объясните своими словами: хотфикс."}
+{"id": "ru-heldout-022", "lang": "ru", "kind": "heldout", "text": "Хотфикс — что это и зачем?", "expected": "Хотфикс — что это и зачем?"}
+{"id": "ru-heldout-023", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: бэкап.", "expected": "Объясните своими словами: бэкап."}
+{"id": "ru-heldout-024", "lang": "ru", "kind": "heldout", "text": "Бэкап — что это и зачем?", "expected": "Бэкап — что это и зачем?"}
+{"id": "ru-heldout-025", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: спринт.", "expected": "Объясните своими словами: спринт."}
+{"id": "ru-heldout-026", "lang": "ru", "kind": "heldout", "text": "Спринт — что это и зачем?", "expected": "Спринт — что это и зачем?"}
+{"id": "ru-heldout-027", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: бэклог.", "expected": "Объясните своими словами: бэклог."}
+{"id": "ru-heldout-028", "lang": "ru", "kind": "heldout", "text": "Бэклог — что это и зачем?", "expected": "Бэклог — что это и зачем?"}
+{"id": "ru-heldout-029", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: ретроспектива.", "expected": "Объясните своими словами: ретроспектива."}
+{"id": "ru-heldout-030", "lang": "ru", "kind": "heldout", "text": "Ретроспектива — что это и зачем?", "expected": "Ретроспектива — что это и зачем?"}
+{"id": "ru-heldout-031", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: аллокация.", "expected": "Объясните своими словами: аллокация."}
+{"id": "ru-heldout-032", "lang": "ru", "kind": "heldout", "text": "Аллокация — что это и зачем?", "expected": "Аллокация — что это и зачем?"}
+{"id": "ru-heldout-033", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: деаллокация.", "expected": "Объясните своими словами: деаллокация."}
+{"id": "ru-heldout-034", "lang": "ru", "kind": "heldout", "text": "Деаллокация — что это и зачем?", "expected": "Деаллокация — что это и зачем?"}
+{"id": "ru-heldout-035", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: полифилл.", "expected": "Объясните своими словами: полифилл."}
+{"id": "ru-heldout-036", "lang": "ru", "kind": "heldout", "text": "Полифилл — что это и зачем?", "expected": "Полифилл — что это и зачем?"}
+{"id": "ru-heldout-037", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: минификация.", "expected": "Объясните своими словами: минификация."}
+{"id": "ru-heldout-038", "lang": "ru", "kind": "heldout", "text": "Минификация — что это и зачем?", "expected": "Минификация — что это и зачем?"}
+{"id": "ru-heldout-039", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: обфускация.", "expected": "Объясните своими словами: обфускация."}
+{"id": "ru-heldout-040", "lang": "ru", "kind": "heldout", "text": "Обфускация — что это и зачем?", "expected": "Обфускация — что это и зачем?"}
+{"id": "ru-heldout-041", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: троттлинг.", "expected": "Объясните своими словами: троттлинг."}
+{"id": "ru-heldout-042", "lang": "ru", "kind": "heldout", "text": "Троттлинг — что это и зачем?", "expected": "Троттлинг — что это и зачем?"}
+{"id": "ru-heldout-043", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: пагинация.", "expected": "Объясните своими словами: пагинация."}
+{"id": "ru-heldout-044", "lang": "ru", "kind": "heldout", "text": "Пагинация — что это и зачем?", "expected": "Пагинация — что это и зачем?"}
+{"id": "ru-heldout-045", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: кодогенерация.", "expected": "Объясните своими словами: кодогенерация."}
+{"id": "ru-heldout-046", "lang": "ru", "kind": "heldout", "text": "Кодогенерация — что это и зачем?", "expected": "Кодогенерация — что это и зачем?"}
+{"id": "ru-heldout-047", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: интроспекция.", "expected": "Объясните своими словами: интроспекция."}
+{"id": "ru-heldout-048", "lang": "ru", "kind": "heldout", "text": "Интроспекция — что это и зачем?", "expected": "Интроспекция — что это и зачем?"}
+{"id": "ru-heldout-049", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: рефлексия.", "expected": "Объясните своими словами: рефлексия."}
+{"id": "ru-heldout-050", "lang": "ru", "kind": "heldout", "text": "Рефлексия — что это и зачем?", "expected": "Рефлексия — что это и зачем?"}
+{"id": "ru-heldout-051", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: сабмодуль.", "expected": "Объясните своими словами: сабмодуль."}
+{"id": "ru-heldout-052", "lang": "ru", "kind": "heldout", "text": "Сабмодуль — что это и зачем?", "expected": "Сабмодуль — что это и зачем?"}
+{"id": "ru-heldout-053", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: предкоммит.", "expected": "Объясните своими словами: предкоммит."}
+{"id": "ru-heldout-054", "lang": "ru", "kind": "heldout", "text": "Предкоммит — что это и зачем?", "expected": "Предкоммит — что это и зачем?"}
+{"id": "ru-heldout-055", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: постобработка.", "expected": "Объясните своими словами: постобработка."}
+{"id": "ru-heldout-056", "lang": "ru", "kind": "heldout", "text": "Постобработка — что это и зачем?", "expected": "Постобработка — что это и зачем?"}
+{"id": "ru-heldout-057", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: подписка.", "expected": "Объясните своими словами: подписка."}
+{"id": "ru-heldout-058", "lang": "ru", "kind": "heldout", "text": "Подписка — что это и зачем?", "expected": "Подписка — что это и зачем?"}
+{"id": "ru-heldout-059", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: переиспользование.", "expected": "Объясните своими словами: переиспользование."}
+{"id": "ru-heldout-060", "lang": "ru", "kind": "heldout", "text": "Переиспользование — что это и зачем?", "expected": "Переиспользование — что это и зачем?"}
+{"id": "ru-heldout-061", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: безблокировочный.", "expected": "Объясните своими словами: безблокировочный."}
+{"id": "ru-heldout-062", "lang": "ru", "kind": "heldout", "text": "Безблокировочный — что это и зачем?", "expected": "Безблокировочный — что это и зачем?"}
+{"id": "ru-heldout-063", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: недетерминированный.", "expected": "Объясните своими словами: недетерминированный."}
+{"id": "ru-heldout-064", "lang": "ru", "kind": "heldout", "text": "Недетерминированный — что это и зачем?", "expected": "Недетерминированный — что это и зачем?"}
+{"id": "ru-heldout-065", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: предзагрузка.", "expected": "Объясните своими словами: предзагрузка."}
+{"id": "ru-heldout-066", "lang": "ru", "kind": "heldout", "text": "Предзагрузка — что это и зачем?", "expected": "Предзагрузка — что это и зачем?"}
+{"id": "ru-heldout-067", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: подграф.", "expected": "Объясните своими словами: подграф."}
+{"id": "ru-heldout-068", "lang": "ru", "kind": "heldout", "text": "Подграф — что это и зачем?", "expected": "Подграф — что это и зачем?"}
+{"id": "ru-heldout-069", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: надкласс.", "expected": "Объясните своими словами: надкласс."}
+{"id": "ru-heldout-070", "lang": "ru", "kind": "heldout", "text": "Надкласс — что это и зачем?", "expected": "Надкласс — что это и зачем?"}
+{"id": "ru-heldout-071", "lang": "ru", "kind": "heldout", "text": "Объясните своими словами: отписка.", "expected": "Объясните своими словами: отписка."}
+{"id": "ru-heldout-072", "lang": "ru", "kind": "heldout", "text": "Отписка — что это и зачем?", "expected": "Отписка — что это и зачем?"}

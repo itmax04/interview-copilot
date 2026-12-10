@@ -11,6 +11,7 @@ Kinds (one JSON object per line: id, lang, kind, text, expected, suspect?, meant
   split       a term split in two words, the first a preposition                   expected: the joined sentence
   shift       a word boundary moved by one letter                                   expected: the original sentence
   soundalike  a term heard as a non-word (suspect) or as another real word (meant)  expected: the text unchanged
+  heldout     correct sentences with IT words never used to tune the detector's IT stems (report only)
   clean       correct sentences (the unglued positives, IT words the system dictionaries miss, prefix compounds)
               expected: unchanged, no suspects
 """
@@ -123,6 +124,20 @@ CLEAN_TERM_TEMPLATES = {
     "uk": ["Поясніть своїми словами: {x}.", "{X} — що це і навіщо?"],
     "ru": ["Объясните своими словами: {x}.", "{X} — что это и зачем?"],
 }
+# Held out (COPILOT-41): IT words never used to tune GluedWords.itStems — they measure how the detector treats IT
+# words it has no list entry for. Report-only kind `heldout` (expected: unchanged).
+HELDOUT = {
+    "uk": ["інкремент", "декремент", "конкатенація", "мемоізація", "вебхук", "плагін", "скрипт", "дашборд", "фіча",
+           "реліз", "хотфікс", "бекап", "спринт", "беклог", "ретроспектива", "алокація", "деалокація", "поліфіл",
+           "мініфікація", "обфускація", "тротлінг", "пагінація", "кодогенерація", "інтроспекція", "рефлексія",
+           "сабмодуль", "передкоміт", "постобробка", "підписка", "перевикористання", "безблокувальний",
+           "недетермінований", "передзавантаження", "підграф", "надклас", "відписка"],
+    "ru": ["инкремент", "декремент", "конкатенация", "мемоизация", "вебхук", "плагин", "скрипт", "дашборд", "фича",
+           "релиз", "хотфикс", "бэкап", "спринт", "бэклог", "ретроспектива", "аллокация", "деаллокация", "полифилл",
+           "минификация", "обфускация", "троттлинг", "пагинация", "кодогенерация", "интроспекция", "рефлексия",
+           "сабмодуль", "предкоммит", "постобработка", "подписка", "переиспользование", "безблокировочный",
+           "недетерминированный", "предзагрузка", "подграф", "надкласс", "отписка"],
+}
 # Common phrases where a preposition + pronoun could be joined into a real word by mistake.
 CLEAN_PHRASES = {
     "uk": ["Яке питання до мене?", "Розкажіть про себе.", "Що у вас за проєкт?", "Як це пов'язано з ним?",
@@ -191,6 +206,10 @@ def cases():
                 add(lang, "clean", s, s)
         for s in CLEAN_PHRASES[lang]:
             add(lang, "clean", s, s)
+        for term in HELDOUT[lang]:
+            for t in CLEAN_TERM_TEMPLATES[lang]:
+                s = fill(t, term)
+                add(lang, "heldout", s, s)
     # Deduplicate clean sentences (the same correct sentence can come from two lists).
     seen, unique = set(), []
     for c in out:

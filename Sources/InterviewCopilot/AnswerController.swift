@@ -464,7 +464,8 @@ final class AnswerController {
                     ChainFactory.chain(settings: settings, secrets: secrets, providers: providers)
                 }.value
                 let (memory, chain) = await (memoryTask, chainTask)
-                let request = self.hintRequest(question: turn.text, base: base, top: top, settings: settings, memory: memory,
+                let request = self.hintRequest(question: GluedWords.mark(turn.text, suspects: turn.suspectWords), base: base,   // COPILOT-41 R-05
+                                                top: top, settings: settings, memory: memory,
                                                materials: materials, isFollowUp: isFollowUp, forced: turn.answerRequired)
                 guard !Task.isCancelled, self.activeGenerationID == genID, self.lastQuestion?.id == turn.id else { return }
                 self.generate(turn: turn, chain: chain, request: request, fallbackTop: top, slot: slot,

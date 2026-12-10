@@ -802,6 +802,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         gate.onStatus = { [weak self] status in self?.questionCheckStatusChanged(status) }
         gate.onNoAnswer = { [weak self] in self?.turns.markAnswered(false); self?.answers.cancelDraft() }   // R-02: черновик не забирается
         gate.silenceMs = { [weak self] in self?.turns.interviewerSilenceMs() }   // COPILOT-37 R-23
+        // COPILOT-41: glued / split words repaired with the system uk + ru dictionaries before the check and the hint.
+        if SystemSpellLexicon.shared.isAvailable {
+            gate.repair = { [weak self] text in
+                let terms = self?.questionCheckContext().terms ?? []
+                return GluedWords(lexicon: SystemSpellLexicon.shared, terms: terms).repair(text)
+            }
+        }
         return gate
     }()
     private var cachedQuestionChecker: QuestionChecker?
@@ -918,6 +925,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let sessionTerms = SessionTerms.runtime(text: c.terms, isAuto: c.termsAuto, extracted: extracted, enabled: autoTermsOn)
         Log.metrics.notice("\(SessionTerms.logLine(auto: sessionTerms.auto), privacy: .public)")
         sessionVocabulary.reset(subject: c.subject, terms: sessionTerms.terms)
+        Task.detached(priority: .utility) { SystemSpellLexicon.shared.warmUp() }   // COPILOT-41: first check loads the dictionaries
         updateRecognitionPrompt()
         updateFilterTerms()
         resetQuestionGate()
