@@ -1,5 +1,5 @@
 {
- "_comment": "COPILOT-42 R-06. Synthetic IT interview questions (fictional). kind=term: the spoken Cyrillic IT term is in RecognitionVocabulary.cyrillicITTerms; kind=decoy: a spoken word sounds close to a list term but means something else (list-term intrusions). Audio: scripts/make-prompt-fixtures.py --cases evals/stt-prompt/it-cases.json.",
+ "_comment": "COPILOT-42 R-06. Synthetic IT interview questions (fictional). kind=term: the spoken Cyrillic IT term is in RecognitionVocabulary.cyrillicITTerms; kind=decoy: a spoken word sounds close to a list term but means something else (list-term intrusions). ownerTerms (R-06b): a synthetic owner term list in spoken form for policy `terms`. Audio: scripts/make-prompt-fixtures.py --cases evals/stt-prompt/it-cases.json.",
  "fillers": {
   "uk": [
    "Розкажіть про свій досвід з SwiftUI.",
@@ -11,6 +11,10 @@
    "Как вы тестируете сетевой слой?",
    "Что такое retain cycle?"
   ]
+ },
+ "ownerTerms": {
+  "uk": ["кешування", "інвалідація", "інкапсуляція", "серіалізація", "ідемпотентність", "багатопотоковість", "асинхронність", "замикання", "делегат", "протокол", "взаємне блокування", "рефакторинг", "мемоізація", "впровадження залежностей", "транзакція", "індексація"],
+  "ru": ["кэширование", "инвалидация", "инкапсуляция", "сериализация", "идемпотентность", "многопоточность", "асинхронность", "замыкание", "делегат", "протокол", "взаимная блокировка", "рефакторинг", "мемоизация", "внедрение зависимостей", "транзакция", "индексация"]
  },
  "cases": [
   {

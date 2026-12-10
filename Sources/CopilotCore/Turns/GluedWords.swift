@@ -463,7 +463,17 @@ public struct GluedWords: Sendable {
         "ее", "её", "их", "будет", "есть", "был", "была", "были", "надо", "нужно", "интересно", "хорошо", "лучше",
         "хуже", "важно", "верно", "понятно", "согласен", "согласна", "ладно", "спасибо", "наверное", "возможно",
         "вопрос", "кажется", "стоит",
+        // A preposition, conjunction or possessive is a remark («все-таки на мою думку») or a choice («Kafka чи RabbitMQ»).
+        "з", "із", "зі", "на", "в", "у", "по", "до", "від", "для", "про", "при", "за", "над", "під", "без", "через", "перед",
+        "після", "а", "але", "чи", "або", "якщо", "що", "як", "коли", "бо", "тому", "мій", "моя", "моє", "мої", "мою", "наш",
+        "наша", "ваш", "ваша", "свій", "цей", "ця", "це", "цьому", "цим", "цього", "ці", "цю", "такий",
+        "с", "со", "во", "о", "об", "к", "ко", "от", "из", "под", "после", "но", "или", "если", "что", "как", "когда",
+        "потому", "мой", "моё", "мои", "свой", "этот", "эта", "эти", "этом", "этого", "эту", "такой",
     ]
+
+    /// Past tense, 1st person singular and «-но» adverbs: «все-таки вийшло», «все-таки пропоную», «все-таки складно».
+    static let leadInRemarkEndings = ["ала", "ила", "яла", "ела", "али", "или", "яли", "ало", "ило", "яло", "шло", "шла",
+                                      "шли", "ав", "ив", "яв", "ув", "ую", "юю", "аю", "яю"]
 
     /// Verb endings (reflexive, present / future plural): «все-таки спробуємо», «все-таки договорились» are remarks.
     static let leadInVerbEndings = ["ся", "сь", "ємо", "емо", "имо", "імо", "ете", "єте", "ите", "іте", "ють", "ют",
@@ -480,10 +490,15 @@ public struct GluedWords: Sendable {
         var i = 0
         while i < chars.count {
             // One sentence: up to and including a run of sentence-final punctuation.
-            var j = i
-            while j < chars.count, !".!?…".contains(chars[j]) { j += 1 }
-            var end = j
-            while end < chars.count, ".!?…".contains(chars[end]) { end += 1 }
+            var j = i, end = i
+            while j < chars.count {
+                end = j
+                while end < chars.count, ".!?…".contains(chars[end]) { end += 1 }
+                // A dot inside a token («Node.js») does not end the sentence.
+                if end > j, end == chars.count || chars[end].isWhitespace { break }
+                j = max(end, j + 1)
+                end = j
+            }
             let body = String(chars[i..<j]), punct = String(chars[j..<end])
             if let (heard, rest) = leadIn(body) {
                 let leading = String(body.prefix { $0.isWhitespace })
@@ -507,6 +522,8 @@ public struct GluedWords: Sendable {
             let words = Self.letterRuns(rest.lowercased())
             guard (1...3).contains(words.count), !words.contains(where: Self.leadInStop.contains),
                   !words.contains(where: { w in w.count >= 4 && Self.leadInVerbEndings.contains { w.hasSuffix($0) } }),
+                  !words.contains(where: { w in w.count >= 5 && Self.leadInRemarkEndings.contains { w.hasSuffix($0) } }),
+                  !words.contains(where: { $0.count >= 6 && $0.hasSuffix("но") }),
                   words.contains(where: { $0.count >= 4 }) else { return nil }
             return (String(trimmed.prefix(variant.count)), rest)
         }

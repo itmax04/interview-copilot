@@ -269,12 +269,15 @@ public enum QuestionCheck {
         let sources = [input.pending, input.turnText, input.answeredContext ?? "", input.subject] + input.terms
         var known = Set<String>()
         for text in sources {
-            for word in GluedWords.letterRuns(text) { known.insert(skeleton(word)) }
+            // Also 2–3 neighbours joined: recognition splits a term («web socket» → WebSocket).
+            let words = GluedWords.letterRuns(text)
+            for start in words.indices {
+                for end in start..<min(start + 3, words.count) { known.formUnion(skeletons(words[start...end].joined())) }
+            }
         }
         var out: [String] = []
         for word in GluedWords.letterRuns(clean) where word.count >= 4 && word.allSatisfy(isLatinLetter) {
-            let key = skeleton(word)
-            guard key.count >= 2, !known.contains(key), !out.contains(word) else { continue }
+            guard skeleton(word).count >= 2, known.isDisjoint(with: skeletons(word)), !out.contains(word) else { continue }
             out.append(word)
         }
         return out
@@ -292,9 +295,19 @@ public enum QuestionCheck {
 
     static func isLatinLetter(_ c: Character) -> Bool { c.isASCII && c.isLetter }
 
+    /// Skeletons of the spellings a Latin word can be said as: «ch» as к / х, soft «g», silent «g» in «ign», «sch» as сх.
+    static func skeletons(_ word: String) -> Set<String> {
+        let w = word.lowercased()
+        var spellings = [w, w.replacingOccurrences(of: "ch", with: "k"), w.replacingOccurrences(of: "ch", with: "g"),
+                         w.replacingOccurrences(of: "sch", with: "sg"), w.replacingOccurrences(of: "ign", with: "in")]
+        spellings.append(w.replacingOccurrences(of: "g(?=[eiy])", with: "j", options: .regularExpression))
+        return Set(spellings.map { skeleton($0) })
+    }
+
     /// The first three consonant classes of a word, Latin or Cyrillic (vowels dropped): «кафка» and "Kafka" → "KFK".
     static func skeleton(_ word: String) -> String {
-        var w = word.lowercased()
+        // A doubled consonant sounds once («commit» ~ «комит»); «cc» stays (two sounds in «access»).
+        var w = word.lowercased().replacingOccurrences(of: #"([bdfgklmnprstz])\1"#, with: "$1", options: .regularExpression)
         for (from, to) in [("sch", "s"), ("sh", "s"), ("ch", "s"), ("zh", "s"), ("kh", "g"), ("gh", "g"), ("th", "t"),
                            ("ph", "f"), ("ck", "k"), ("x", "ks"), ("дж", "ж")] {
             w = w.replacingOccurrences(of: from, with: to)
@@ -671,6 +684,11 @@ public final class QuestionGate {
         if exact, let usable {
             outcome = await usable.task.value
             reused = 1
+            // COPILOT-42 R-02: a guarded partial verdict carries the partial's raw text — the final's replaces it.
+            if outcome.novelTerms > 0, case .verdict(var r) = outcome.result, r.verdict == .question {
+                r.clean = input.pending.isEmpty ? newText : input.pending + " " + newText
+                outcome.result = .verdict(r)
+            }
         } else if near, let usable {
             outcome = await usable.task.value
             if case .verdict(var r) = outcome.result, r.verdict == .question {
@@ -710,7 +728,9 @@ public final class QuestionGate {
             switch r.verdict {
             case .question:
                 onStatus(.question)
-                deliver(asAnswered(turn, context: answeredContext), clean: r.clean, outcome: "question")
+                // COPILOT-42 R-02: a guarded continuation keeps its glue heading (as on fail-open), not the raw tail alone.
+                let dropped = outcome.novelTerms > 0 && answeredContext != nil
+                deliver(asAnswered(turn, context: answeredContext), clean: dropped ? nil : r.clean, outcome: "question")
             case .incomplete, .notQuestion:
                 pending.append(newText, at: now())
                 // F-2: a tail of an answered question waits only for its own chain's continuation.

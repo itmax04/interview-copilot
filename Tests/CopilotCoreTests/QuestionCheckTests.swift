@@ -209,13 +209,17 @@ final class ScriptedChecker: QuestionChecking, @unchecked Sendable {
     private let lock = NSLock()
     private var script: [QuestionCheckOutcome.Result]
     private(set) var inputs: [QuestionCheckInput] = []
-    init(_ script: [QuestionCheckOutcome.Result]) { self.script = script }
+    private var novel: [Int]
+    init(_ script: [QuestionCheckOutcome.Result], novel: [Int] = []) {
+        self.script = script
+        self.novel = novel
+    }
     func check(_ input: QuestionCheckInput) async -> QuestionCheckOutcome {
-        let next: QuestionCheckOutcome.Result = lock.withLock {
+        let (next, count): (QuestionCheckOutcome.Result, Int) = lock.withLock {
             inputs.append(input)
-            return script.isEmpty ? .failOpen(.parse) : script.removeFirst()
+            return (script.isEmpty ? .failOpen(.parse) : script.removeFirst(), novel.isEmpty ? 0 : novel.removeFirst())
         }
-        return QuestionCheckOutcome(result: next, model: "stub", ms: 1)
+        return QuestionCheckOutcome(result: next, model: "stub", ms: 1, novelTerms: count)
     }
     var recorded: [QuestionCheckInput] { lock.withLock { inputs } }
 }

@@ -63,6 +63,17 @@ import Testing
         #expect(QuestionCheck.novelLatinWords(in: "Що таке API та SQL?", input: input("Що таке апі та ес кю ель?")).isEmpty)
     }
 
+    @Test("R-02: split words, doubled consonants, soft g and ch are the same sound, not a new term")
+    func soundVariantsPass() {
+        let heard = [("WebSocket", "веб сокет"), ("TypeScript", "тайп скрипт"), ("commit", "комит"), ("buffer", "буфер"),
+                     ("rollback", "ролбэк"), ("middleware", "мидлвар"), ("design", "дизайн"), ("schema", "схема"),
+                     ("generics", "дженерики"), ("manager", "менеджер"), ("merge", "мердж"), ("Chrome", "хром"),
+                     ("nginx", "энджинкс")]
+        for (term, said) in heard {
+            #expect(QuestionCheck.novelLatinWords(in: "Что такое \(term)?", input: input("Что такое \(said)?")).isEmpty, "\(term)")
+        }
+    }
+
     @Test("R-02: a verdict other than question, or a clean with nothing novel, is unchanged")
     func unchangedOtherwise() {
         let i = input("Що таке Cash One?")
@@ -101,6 +112,12 @@ import Testing
         #expect(r.repairs.count == 1)
     }
 
+    @Test("R-03: a dot inside a term does not end the sentence")
+    func dottedTerm() {
+        #expect(run("Все-таки Node.js.").text == "Що таке Node.js?")
+        #expect(run("Все таке реплікація...Далі.").text.contains("реплікація"))
+    }
+
     @Test("R-03: Russian text, or the Russian session language, gives «Что такое»")
     func leadInRussian() {
         #expect(run("Всё-таки репликация?").text == "Что такое репликация?")
@@ -114,7 +131,9 @@ import Testing
         for text in ["Все-таки я думаю, що це краще.", "Все-таки цікаво.", "Все таки це важливо.", "Ще таке питання було?",
                      "Все-таки ви праві.", "Все-таки мы договорились.", "Я все-таки спитаю про кеш.",
                      "Все-таки варто поговорити про тести детальніше.", "Все-таки.", "Все-таки спробуємо ще раз.",
-                     "Все-таки договорились.", "Всё таки вернёмся к архитектуре."] {
+                     "Все-таки договорились.", "Всё таки вернёмся к архитектуре.", "Все-таки з іншого боку.",
+                     "Все-таки на мою думку.", "Все-таки в цьому випадку.", "Все-таки складно.", "Все-таки вийшло.",
+                     "Все-таки пропоную Kafka.", "Все-таки Kafka или RabbitMQ?", "Все-таки сделала."] {
             #expect(run(text).text == text, "\(text)")
         }
     }
@@ -130,6 +149,20 @@ import Testing
                 == "glued_words turn=3 stage=check repaired=1 leadin=1 suspects=1 ms=2")
         #expect(GluedWords.logLine(turn: 3, stage: .deliver, result: r, ms: 0)
                 == "glued_words turn=3 stage=deliver repaired=1 leadin=1 suspects=1 ms=0")
+    }
+
+    @Test("R-02: a guarded continuation of an answered question keeps its heading, not the raw tail")
+    func guardedContinuation() async {
+        let checker = ScriptedChecker([.verdict(.init(verdict: .question, clean: "Що таке реплікація?")),
+                                       .verdict(.init(verdict: .question, clean: "x"))], novel: [0, 1])
+        let g = QuestionGate(checker: checker, context: { QuestionCheckContext(subject: "", terms: []) })
+        var answered: [Turn] = []
+        g.onAnswer = { answered.append($0) }
+        await g.submit(Turn(id: 1, text: "Що таке реплікація?", speechEndedAt: 0, firedAt: 0, forced: false))
+        await g.submit(Turn(id: 1, text: "Що таке реплікація? І шардування.", speechEndedAt: 1, firedAt: 1, forced: false,
+                            isContinuation: true, newPartText: "І шардування."))
+        #expect(answered.count == 2)
+        #expect(answered.last?.cleanQuestion != "x")
     }
 
     @Test("R-03/R-04: the gate checks the lead-in-repaired text")

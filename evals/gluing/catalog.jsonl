@@ -662,6 +662,12 @@
 {"id": "uk-leadin-clean-011", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки домовилися.", "expected": "Все-таки домовилися."}
 {"id": "uk-leadin-clean-012", "lang": "uk", "kind": "leadin-clean", "text": "Ще таке буває.", "expected": "Ще таке буває."}
 {"id": "uk-leadin-clean-013", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки згоден.", "expected": "Все-таки згоден."}
+{"id": "uk-leadin-clean-014", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки з іншого боку.", "expected": "Все-таки з іншого боку."}
+{"id": "uk-leadin-clean-015", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки на мою думку.", "expected": "Все-таки на мою думку."}
+{"id": "uk-leadin-clean-016", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки складно.", "expected": "Все-таки складно."}
+{"id": "uk-leadin-clean-017", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки вийшло.", "expected": "Все-таки вийшло."}
+{"id": "uk-leadin-clean-018", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки пропоную чергу.", "expected": "Все-таки пропоную чергу."}
+{"id": "uk-leadin-clean-019", "lang": "uk", "kind": "leadin-clean", "text": "Все-таки черга чи стек?", "expected": "Все-таки черга чи стек?"}
 {"id": "ru-glued-001", "lang": "ru", "kind": "glued", "text": "Объясните, пожалуйста, что происходит отсервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-clean-001", "lang": "ru", "kind": "clean", "text": "Объясните, пожалуйста, что происходит от сервера?", "expected": "Объясните, пожалуйста, что происходит от сервера?"}
 {"id": "ru-glued-002", "lang": "ru", "kind": "glued", "text": "Расскажите про ваш опыт работы отсервера.", "expected": "Расскажите про ваш опыт работы от сервера."}
@@ -1330,3 +1336,9 @@
 {"id": "ru-leadin-clean-009", "lang": "ru", "kind": "leadin-clean", "text": "Я всё-таки уточню про индексы.", "expected": "Я всё-таки уточню про индексы."}
 {"id": "ru-leadin-clean-010", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки договорились.", "expected": "Все-таки договорились."}
 {"id": "ru-leadin-clean-011", "lang": "ru", "kind": "leadin-clean", "text": "Всё-таки согласен.", "expected": "Всё-таки согласен."}
+{"id": "ru-leadin-clean-012", "lang": "ru", "kind": "leadin-clean", "text": "Всё-таки с другой стороны.", "expected": "Всё-таки с другой стороны."}
+{"id": "ru-leadin-clean-013", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки по моему опыту.", "expected": "Все-таки по моему опыту."}
+{"id": "ru-leadin-clean-014", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки сделала.", "expected": "Все-таки сделала."}
+{"id": "ru-leadin-clean-015", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки получилось.", "expected": "Все-таки получилось."}
+{"id": "ru-leadin-clean-016", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки предлагаю очередь.", "expected": "Все-таки предлагаю очередь."}
+{"id": "ru-leadin-clean-017", "lang": "ru", "kind": "leadin-clean", "text": "Все-таки очередь или стек?", "expected": "Все-таки очередь или стек?"}
