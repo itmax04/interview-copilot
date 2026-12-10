@@ -78,20 +78,35 @@ bank, exam-followup, materials evals, `profile.example`, `PromptScenarios`)
   legal set) — result unknown, **rerun** (fixtures: `python3 -I scripts/make-prompt-fixtures.py --cases
   evals/stt-prompt/it-cases.json`, git-ignored audio). Not yet: run-evals, secret-scan, l10n, build-app, review.
 
+## Review (2026-12-10, sdlc:reviewer, Sonnet medium, `04384bb..9604d3e`, verdict changes-required)
+Fixes are in the commit «review fixes F-1..F-5, F-7» — **not yet built or tested**:
+- F-1 (P1) guarded continuation of an answered question delivers `clean: nil` (keeps the glue heading); gate test added
+  (`ScriptedChecker` got a `novel:` script).
+- F-2 (P1) `.!?…` ends a sentence only before whitespace / end («Node.js» stays).
+- F-3 (P1) lead-in stop list + prepositions / conjunctions / possessives; `leadInRemarkEndings` (past tense, 1st
+  person) for words of 5+ letters, «-но» for 6+; 12 new `leadin-clean` rows (catalog regenerated, 1344 cases).
+- F-4 (P2) source words are also joined in 2–3 for the skeleton; F-5 (P2) spelling variants (ch → к/х, soft g, «ign»,
+  «sch») and doubled consonants collapsed.
+- F-6 (P2) false negatives (short / colliding keys: Spring ~ «спрашивать») — accepted, not fixed: the guard is lenient
+  on purpose. F-5 leftovers: spelled-out acronyms («эйч ти ти пи»), Java ~ «ява».
+- F-7 (P3) reused exact precheck with a guarded verdict takes the final's text.
+
 ## Next
-1. R-06: run `swift run -c release copilot-eval stt-prompt --cases evals/stt-prompt/it-cases.json` and
-   `… stt-prompt` (legal set), record the policy lines here. Adopt IT terms in the app (`App.updateRecognitionPrompt`,
-   pass `itTerms: RecognitionVocabulary.cyrillicITTerms[language]`) only if `it` has more term hits than `bank` and no
-   more bank / owner / it intrusions or decoy words on BOTH sets; else leave off and say so.
-1b. R-06b (peer finding): add `ownerTerms` (uk/ru, spoken form, incl. «кешування», «інвалідація») to
-   `evals/stt-prompt/it-cases.json`, compare `terms` vs `bank` vs `it`; if `terms` wins with no new intrusions, pass
-   `ownerTerms: profile.terms + session terms` in `App.updateRecognitionPrompt` (budget order in spec R-06b). Note: the
-   16:47 test session had no session terms (`terms` empty, `termsAuto` false), so the live prompt had no owner terms.
-2. P-06 full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&
-   scripts/build-app.sh`), independent review (relay-review, standard tier, Sonnet medium, diff `04384bb..HEAD`;
-   focus: guard false positives on legitimate Latin restorations, lead-in false rewrites, gate log placement), fix,
-   push, PR to `main` (owner's standing permission; never merge).
-3. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
-   on fresh Groq quota, never on a manual-test day.
-4. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр» (an IT stem with up to 4 extra letters makes the
-   join «known»); a vowel-swap repair «кушування» → «кешування» (out of scope here).
+1. Build and test the review fixes (`swift test`); check `copilot-eval gluing`: `leadin` ≥ 90 % per language (the new
+   endings may reject some terms), `leadin-clean` 0 changed, COPILOT-41 numbers unchanged.
+2. R-06 / R-06b numbers: an eval run (IT then legal set, `--verbose`) was running from the previous session into
+   `/private/tmp/claude-501/s/570855680219/scratchpad/stt-it.txt` and `stt-legal.txt` (each ends with `exit N`). If
+   missing or unfinished and no `copilot-eval stt-prompt` process is alive, rerun:
+   `swift run -c release copilot-eval stt-prompt --cases evals/stt-prompt/it-cases.json` and `… stt-prompt`.
+   `ownerTerms` (16 uk + 16 ru) are already in the IT set. Adopt in `App.updateRecognitionPrompt` only if the policy
+   has more term hits than `bank` and no more bank / owner / it intrusions or decoy words on BOTH sets: `it` → pass
+   `itTerms:`, `terms` → pass `ownerTerms: profile.terms + snap.terms`. Note: `prompt` appends owner → IT → card
+   phrases, while spec R-06b names owner → card phrases → IT; reorder or record the decision if both are adopted.
+3. Full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&
+   scripts/build-app.sh`; flakes `resetDropsThePrecheck` / `differentFinalIsCheckedAgainAndUsesTheFinalVerdict`: rerun
+   once). Re-review only the fix diff `9604d3e..HEAD` if the fixes change after testing.
+4. Update this file and `.relay/handoff.md`, commit, push, PR to `main` (owner's standing permission; never merge,
+   never force-push). Owner is answered in Russian.
+5. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
+   on fresh Groq quota, never on a manual-test day. Live smokes are NOT run.
+6. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр»; a vowel-swap repair «кушування» → «кешування».
