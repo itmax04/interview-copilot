@@ -46,7 +46,7 @@ Also found: `utterances` are Parakeet text even when the hint used the Whisper r
   review may read it twice.
 
 ## State
-Committed on the branch (base `e595dc1`), pushed, PR to `main` open. Not merged.
+Committed on the branch (base `e595dc1`), pushed, PR to `main` open: https://github.com/itmax04/interview-copilot/pull/54. Not merged.
 
 ## Next
 1. Owner reviews and merges the PR.
