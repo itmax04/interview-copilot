@@ -752,6 +752,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return QuestionCheckContext(subject: snap.subject, terms: QuestionCheck.cappedTerms(terms))
     }
 
+    /// COPILOT-41 F-2: the detector (term sets) is rebuilt only when a term source changes, not on every precheck partial.
+    private var cachedGluedWords: (sources: [[String]], detector: GluedWords)?
+
+    private func gluedWords() -> GluedWords {
+        let sources = [bank.profile.terms, sessionVocabulary.snapshot().terms, questionCheckAutoKeywords]
+        if let cached = cachedGluedWords, cached.sources == sources { return cached.detector }
+        let detector = GluedWords(lexicon: SystemSpellLexicon.shared, terms: questionCheckContext().terms)
+        cachedGluedWords = (sources, detector)
+        return detector
+    }
+
     /// R-07: плашка проверки; «Не вопрос» и «Вопрос» гаснут через 2 с, «Жду продолжения» держится до следующего хода.
     private func questionCheckStatusChanged(_ status: QuestionCheckStatus?) {
         questionStatusToken += 1
@@ -805,8 +816,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // COPILOT-41: glued / split words repaired with the system uk + ru dictionaries before the check and the hint.
         if SystemSpellLexicon.shared.isAvailable {
             gate.repair = { [weak self] text in
-                let terms = self?.questionCheckContext().terms ?? []
-                return GluedWords(lexicon: SystemSpellLexicon.shared, terms: terms).repair(text)
+                (self?.gluedWords() ?? GluedWords(lexicon: SystemSpellLexicon.shared)).repair(text)
             }
         }
         return gate

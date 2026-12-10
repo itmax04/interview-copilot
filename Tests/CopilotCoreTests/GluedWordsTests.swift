@@ -139,6 +139,12 @@ struct FakeLexicon: WordLexicon {
         #expect(GluedWords.mark("фрубляціям і фрубляція", suspects: ["фрубляція"]) == "фрубляціям і фрубляція (?)")
     }
 
+    @Test("F-4: a glued conjunction is split at a sentence start, not after a comma")
+    func conjunctionOnlyAtSentenceStart() {
+        #expect(run("Добре. Ачому так?", "добре а чому так").text == "Добре. А чому так?")
+        #expect(run("Добре, ачому так?", "добре а чому так").text == "Добре, ачому так?")
+    }
+
     @Test("R-05: the log line has counts only")
     func logLine() {
         let r = run("Що таке фрубляція відсервера?", "що таке від сервера")

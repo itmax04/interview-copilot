@@ -222,15 +222,20 @@ public struct GluedWords: Sendable {
     /// A capitalized word that does not start a sentence is a name: never repaired, never a suspect.
     static func isNameMidSentence(_ pieces: [Piece], _ i: Int) -> Bool {
         guard let first = pieces[i].text.first, first.isUppercase else { return false }
+        return !startsSentence(pieces, i)
+    }
+
+    /// Nothing before the word, or sentence-final punctuation.
+    static func startsSentence(_ pieces: [Piece], _ i: Int) -> Bool {
         var j = i - 1
         while j >= 0 {
-            if pieces[j].isWord { return true }
+            if pieces[j].isWord { return false }
             if let end = pieces[j].text.last(where: { !$0.isWhitespace && !"«»\"“”„'(".contains($0) }) {
-                return !".!?…".contains(end)
+                return ".!?…".contains(end)
             }
             j -= 1
         }
-        return false
+        return true
     }
 
     static func separatedBySpace(_ pieces: [Piece], _ i: Int) -> Bool {
@@ -285,7 +290,7 @@ public struct GluedWords: Sendable {
                 i += 1; continue
             }
             guard splitOtherForms || !hasKnownOtherForm(lw) else { i += 1; continue }
-            let atStart = !(i >= 2 && p[i - 2].isWord && p[i - 1].text.allSatisfy(\.isWhitespace))
+            let atStart = Self.startsSentence(p, i)
             if lw.count >= 4, let (head, rest) = splitPrefix(w, atStart ? prefixes + Self.startConjunctions : prefixes) {
                 repairs.append(GluedWordsRepair(heard: w, meant: head + " " + rest))
                 p.replaceSubrange(i...i, with: [Piece(text: head, isWord: true), Piece(text: " ", isWord: false),
@@ -433,17 +438,24 @@ public final class SystemSpellLexicon: WordLexicon, @unchecked Sendable {
     public static let shared = SystemSpellLexicon(languages: ["uk", "ru"])
 
     public let languages: [String]
-    private let lock = NSLock()
+    /// Static: every instance talks to the one `NSSpellChecker.shared` (init, `hasLanguages` and checks).
+    private static let lock = NSLock()
     private var cache: [String: Bool] = [:]
 
     public static func hasLanguages(_ languages: [String]) -> Bool {
-        let available = Set(NSSpellChecker.shared.availableLanguages)
+        let available = availableLanguages()
         return languages.allSatisfy { available.contains($0) }
     }
 
     public init(languages: [String]) {
-        let available = Set(NSSpellChecker.shared.availableLanguages)
+        let available = Self.availableLanguages()
         self.languages = languages.filter { available.contains($0) }
+    }
+
+    private static func availableLanguages() -> Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        return Set(NSSpellChecker.shared.availableLanguages)
     }
 
     public var isAvailable: Bool { !languages.isEmpty }
@@ -452,8 +464,8 @@ public final class SystemSpellLexicon: WordLexicon, @unchecked Sendable {
     public func warmUp() { _ = knows("потоку") }
 
     public func knows(_ word: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         if let hit = cache[word] { return hit }
         let checker = NSSpellChecker.shared
         var forms = [word]
