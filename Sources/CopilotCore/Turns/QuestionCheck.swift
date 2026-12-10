@@ -132,6 +132,11 @@ public enum QuestionCheck {
     that does not exist; when you cannot tell what was meant, keep the words as heard.
     """
 
+    /// COPILOT-40 R-04: smokes may measure another check model (`INTERVIEWCOPILOT_CHECK_MODEL`); the app keeps `groqCheck`.
+    public static func smokeModel(settings: String, environment: [String: String]) -> String {
+        settings
+    }
+
     /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).
     public static func cappedTerms(_ terms: [String]) -> [String] {
         var out: [String] = []
