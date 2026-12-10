@@ -190,3 +190,20 @@ import Testing
         }
     }
 }
+
+@Suite struct ITTermsPromptTests {
+    @Test("R-06: the Whisper prompt is unchanged without IT terms and carries them when asked")
+    func itTermsOptIn() {
+        let cards = [BankCard(id: "c0", questions: ["Як ви організуєте архітектуру застосунку?"], answer: "")]
+        let plain = RecognitionVocabulary.prompt(cards: cards, sessionSubject: "Співбесіда", recentTopics: ["Що таке GCD?"],
+                                                 language: "uk")
+        let same = RecognitionVocabulary.prompt(cards: cards, sessionSubject: "Співбесіда", recentTopics: ["Що таке GCD?"],
+                                                itTerms: [], language: "uk")
+        #expect(plain == same)
+        let it = RecognitionVocabulary.prompt(cards: cards, sessionSubject: "Співбесіда", recentTopics: ["Що таке GCD?"],
+                                              itTerms: RecognitionVocabulary.cyrillicITTerms["uk"]!, language: "uk")
+        #expect(it.contains("кешування"))
+        #expect(it.utf8.count <= RecognitionVocabulary.maxPromptUTF8Bytes)
+        #expect(Set(RecognitionVocabulary.cyrillicITTerms.keys) == ["uk", "ru"])
+    }
+}

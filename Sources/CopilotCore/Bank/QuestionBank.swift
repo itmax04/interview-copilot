@@ -253,6 +253,15 @@ public enum RecognitionVocabulary {
         "tell", "about", "yourself", "what", "which", "explain", "describe", "how", "does", "work", "works", "difference",
     ]
 
+    /// COPILOT-42 R-06: Cyrillic IT terms Whisper turns into English sound-alikes or non-words (live: «кешування» →
+    /// «Cash One»). For the `it` policy of `copilot-eval stt-prompt`; the app sends them only if that measure allows.
+    public static let cyrillicITTerms: [String: [String]] = [
+        "uk": ["кешування", "інкапсуляція", "серіалізація", "багатопотоковість", "поліморфізм", "наслідування",
+               "ідемпотентність", "транзакція", "реплікація", "шардування", "рефакторинг", "асинхронність"],
+        "ru": ["кэширование", "инкапсуляция", "сериализация", "многопоточность", "полиморфизм", "наследование",
+               "идемпотентность", "транзакция", "репликация", "шардирование", "рефакторинг", "асинхронность"],
+    ]
+
     /// COPILOT-29 R-05: потолок prompt для Whisper в байтах UTF-8 (< 195 токенов, 0 ошибок HTTP 400 у Groq).
     public static let maxPromptUTF8Bytes = 420
 
@@ -282,6 +291,7 @@ public enum RecognitionVocabulary {
                               sessionSubject: String = "",
                               recentTopics: [String] = [],
                               ownerTerms: [String] = [],
+                              itTerms: [String] = [],
                               language: String,
                               limit: Int = 360,
                               maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
@@ -312,7 +322,7 @@ public enum RecognitionVocabulary {
                 if !fits(next) { return out }
                 out = next
             }
-            let terms = (ownerTerms + keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60))
+            let terms = (ownerTerms + itTerms + keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 60))
                 .filter { !out.localizedCaseInsensitiveContains($0) }
             return appendTermsSentence(to: out, terms: terms, book: book, fits: fits)
         }
@@ -335,6 +345,8 @@ public enum RecognitionVocabulary {
         for topic in cleanTopics.dropLast().reversed().prefix(4) { terms.append(clipWords(topic, maxChars: 60)) }
         // COPILOT-32 R-20: термины владельца (замер `stt-prompt` / `noise-bench`) — перед фразами карточек.
         terms.append(contentsOf: ownerTerms)
+        // COPILOT-42 R-06: Cyrillic IT terms (off unless measured: `copilot-eval stt-prompt`, policy `it`).
+        terms.append(contentsOf: itTerms)
         terms.append(contentsOf: cardPhrases(cards: cards, language: language, lang: lang))
         let extra = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 90)
         terms.append(contentsOf: extra.filter { term in

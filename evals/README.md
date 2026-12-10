@@ -178,6 +178,10 @@ With complete-word scoring on the same fixtures, all four policies yielded zero 
   terms, `RecognitionVocabulary.prompt(ownerTerms:)`) and `terms-guarded`; every policy also reports `owner_intrusions`
   (decoded owner-term words found in neither the reference nor the context). Terms enter the live prompt only if
   `terms` has no more intrusions than `bank` and the noise bench shows no more noise → text.
+- COPILOT-42 R-06: policy `it` (bank prompt + `RecognitionVocabulary.cyrillicITTerms`) and `it_intrusions` (decoded
+  IT-list words in neither the reference nor the context) on every set; `--cases evals/stt-prompt/it-cases.json` is a
+  synthetic IT set (16 cases: 12 `term`, 4 `decoy`), audio by `scripts/make-prompt-fixtures.py --cases …`. The live
+  prompt gets the IT terms only if `it` has more term hits than `bank` and no more intrusions or decoy words.
 
 ## `noise-bench` set (COPILOT-32 R-13, AC-05, AC-10) — noise → text and lost questions together
 - Cases: `evals/noise-bench/cases.json` — 38 synthetic cases: 12 noise-only (6 ESC-50 clips: cough, laughter, breathing;
@@ -204,6 +208,10 @@ With complete-word scoring on the same fixtures, all four policies yielded zero 
 cough word), exam topics, misheard terms with a term list (`must_contain` = the term that must be in `clean`), lead-in +
 continuation (`pending`), continuation of an answered question (`answered`), fragments, junk/sound words/subtitle credits,
 small talk and monologue. `expect`: `question` or `not_answer` (`incomplete` / `not_question`).
+COPILOT-42: kinds `invented` (a term heard as an English phrase, the right Cyrillic term in the pending text, the term
+list or nowhere), `leadin` (a sound-alike of «Що таке» / «Что такое» + a term) and `repeated` (the same question heard
+differently); `must_not_contain` = parts of words `clean` must not have (an invented term, a misheard lead-in). The
+summary adds `no_invented=<ok>/<cases>` and `guarded=<n>` (cases where the novel-term guard sent the raw text).
 
 ```bash
 GROQ_API_KEY=… swift run -c release copilot-eval question-check --model openai/gpt-oss-20b [--verbose]
@@ -221,6 +229,9 @@ the file is up to date). Kinds: `glued` (preposition / particle glued to the nex
 the previous word), `split` (a term split in two words), `shift` (a boundary moved by one letter), `soundalike` (a term heard
 as a non-word or another real word), `clean` (correct sentences, IT words the macOS dictionaries miss, prefix compounds),
 `heldout` (IT words never used to tune `GluedWords.itStems`, report only). No case contains a prompt example phrase.
+COPILOT-42 R-03: `leadin` (a sound-alike of «Що таке» / «Что такое» + 1–3 words → the question; threshold ≥ 90 %) and
+`leadin-clean` (real remarks starting with the same words; 0 changed). The case language stands in for the session
+language.
 
 ```bash
 swift run -c release copilot-eval gluing [--verbose] [--no-it-stems] [--keep-other-forms]

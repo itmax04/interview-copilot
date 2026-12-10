@@ -3,10 +3,12 @@
 
 uk — Lesya, ru — Milena. Text — fictional exam questions from evals/stt-prompt/cases.json.
 Output: evals/audio/stt-prompt/<id>.wav (not in Git).
+COPILOT-42 R-06: `--cases <json>` reads another case file (evals/stt-prompt/it-cases.json); ids are unique across files.
 """
 import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -17,7 +19,8 @@ VOICES = {"uk": "Lesya", "ru": "Milena", "en": "Samantha"}
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
+    path = pathlib.Path(sys.argv[sys.argv.index("--cases") + 1]) if "--cases" in sys.argv else CASES
+    cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
     with tempfile.TemporaryDirectory() as tmp:
         for case in cases:
             aiff = pathlib.Path(tmp) / f"{case['id']}.aiff"
