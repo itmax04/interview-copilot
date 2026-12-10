@@ -202,6 +202,22 @@ struct MicrophoneNoiseTests {
         #expect(!HallucinationFilter.isLikely("Увага", audioSeconds: 1))
     }
 
+    /// COPILOT-45: на фоновой речи чужого языка Whisper пишет «конец брифинга»; фраза целиком — выдумка при любой длине.
+    @Test func inventedBriefingClosingIsDroppedAtAnyLength() {
+        for text in ["Кінець брифінгу.", "кінець брифінгу", "Кінець брифінґу!", "Конец брифинга.", "End of briefing.",
+                     "End of the briefing", "Кінець брифінгу. Кінець брифінгу.", "Дякую за перегляд. Кінець брифінгу."] {
+            for seconds in [0.9, 4.0, 12.0] {
+                #expect(HallucinationFilter.isLikely(text, audioSeconds: seconds), "\(text) \(seconds)")
+            }
+        }
+        // Настоящая фраза, где эти слова только часть, — речь.
+        for text in ["Кінець брифінгу ми перенесли на п'ятницю.", "Що ви скажете в кінці брифінгу?",
+                     "Кінець брифінгу. А тепер поясніть строки позовної давності.", "Конец брифинга был скомкан",
+                     "At the end of the briefing we agreed on the budget.", "Брифінг"] {
+            #expect(!HallucinationFilter.isLikely(text, audioSeconds: 2), "\(text)")
+        }
+    }
+
     /// COPILOT-31 retest 4: первый клип сессии (852 мс) Groq расшифровал одной точкой — итог без букв и цифр не речь.
     @Test func punctuationOnlyTextIsDropped() {
         for text in [".", "...", "…", "?", "!", " . ", "-", "—", "?!", "*"] {
