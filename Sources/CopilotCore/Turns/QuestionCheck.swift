@@ -406,6 +406,8 @@ public final class QuestionGate {
     /// The verdict is reused only when the final has exactly the same words (so the heading is always the final text's);
     /// anything else is checked again on the final.
     public var checkOnPartial = false
+    /// COPILOT-41 R-05: the glued-word detector for the check input and the delivered question; nil — text as heard.
+    public var repair: ((String) -> GluedWordsResult)?
     private struct Precheck {
         let words: [String]
         let pending: String

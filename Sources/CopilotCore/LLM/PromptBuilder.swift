@@ -197,6 +197,8 @@ public enum PromptBuilder {
         term; unsure → end the title with « (?)».
         """
 
+    static let suspectWordsNote = ""
+
     /// COPILOT-28 R-07: обязательное покрытие всех частей составного билета или многосоставного вопроса.
     static let compoundTicketRule = """
         Compound / multi-part tickets and questions: when an utterance lists 2–3 sub-topics (even if one has an ASR typo), \
