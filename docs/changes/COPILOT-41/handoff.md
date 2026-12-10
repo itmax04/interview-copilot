@@ -129,6 +129,21 @@ Ablations on the same catalog:
   `suspectWordsNote` for marked ones), so the hint-only spread is model variance.
 - Groq: the `gpt-oss-20b` daily quota was only partly back — about 50 calls, then single calls minutes apart.
 
+- **Later run (2026-12-10, two extra Groq keys added by the owner; Keychain access already allowed)** — the
+  remaining question-check cases and the memory smoke were run, all on `536a200`:
+  - `tail-uk-2` question (439 ms), `tail-uk-3` question (631 ms) — `tail-` complete, `tail-uk-1` question (731 ms).
+  - `vague-`, 6/6 measured: `vague-ctl-uk` / `vague-ctl-uk-2` question — PASS. `vague-uk-1`, `vague-uk-2`,
+    `vague-ru-1`, `vague-en-1` returned `incomplete` where `not_answer` was expected; the smoke counts them as
+    junk-rejected, but **the label differs from the expected one**, so they are recorded as a label mismatch, not a clean PASS.
+  - `polite-`, 9/9 measured: all 9 `question` — PASS (p50 430 ms, p90 887 ms).
+  - **Question check now 62 of 62 cases measured**; the 12 NOT MEASURED above are all measured, the only open point is
+    the four `vague-` label mismatches. No new misses in the cases measured before this run.
+  - `INTERVIEWCOPILOT_SMOKE_ONLY="термин" --smoke-memory 3` (exit 1, the smoke fails on any FAIL): **2/9 PASS**.
+    - COPILOT-38 hint-only: «процес відпотоку» ×3 FAIL; «індексу бази даних» #1 FAIL, #2 and #3 PASS → 2/6 PASS.
+    - COPILOT-39 via-check «процес відпотоку» ×3: check returned the question, but the 120b hint FAIL ×3.
+    - COPILOT-39 via-check «індексу бази даних» ×3: **NOT MEASURED** — the check returned `incomplete` (no clean text).
+  - Still NOT MEASURED: via-check «індексу бази даних» ×3 (the memory row of the 6 via-check runs). The other 3 were measured, all FAIL.
+
 ## Next
 1. Owner: review and merge PR #21 (stacked on PR #20, merge that first).
 2. On a fuller Groq quota (Keychain access is already allowed): `INTERVIEWCOPILOT_SMOKE_ONLY=<polite-|vague-|tail->`
