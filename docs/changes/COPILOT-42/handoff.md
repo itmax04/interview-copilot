@@ -116,7 +116,7 @@ re-reviewed:
 - F-7 (P3) reused exact precheck with a guarded verdict takes the final's text.
 
 ## Next
-1. Owner merges the PR to `main` (never merged by the executor).
+1. Done: PR #22 merged into `main` by the owner's decision (2026-12-10). COPILOT-42 is closed.
 2. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
    on fresh Groq quota, never on a manual-test day. Live smokes are NOT RUN (R-07).
 3. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр»; a vowel-swap repair «кушування» → «кешування».
