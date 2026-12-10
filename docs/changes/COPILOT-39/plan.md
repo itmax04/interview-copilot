@@ -7,8 +7,8 @@
   `--smoke-memory` check step; golden baseline undoes the COPILOT-39 note. Targeted suites + `swift test`.
 - H-01 Owner: allow Keychain access for the live runs (`scripts/build-app.sh` first). Commands:
   - `INTERVIEWCOPILOT_SMOKE_ONLY="термин" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-memory 3`
-  - `INTERVIEWCOPILOT_SMOKE_ONLY="mis-uk" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-question-check`
     (`термин` = the 2 COPILOT-38 hint-only scenarios + the 2 COPILOT-39 via-check scenarios)
+  - `INTERVIEWCOPILOT_SMOKE_ONLY="mis-uk" dist/InterviewCopilot.app/Contents/MacOS/InterviewCopilot --smoke-question-check`
   - the same with `tail-` and `vague-` (fresh Groq quota; one prefix per run keeps the TPM low).
 - P-04 Live smokes, results in `handoff.md` (red before = COPILOT-38 live run, 6/6 FAIL hint-only).
 - P-05 Full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&

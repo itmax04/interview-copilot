@@ -27,6 +27,8 @@ public enum PromptScenarios {
         public var check: @Sendable (String) -> String?
         /// COPILOT-36: adherence level of the hint request (citation rule on ⇔ level ≠ `.free`, as in the app).
         public var adherence: AdherenceLevel = .standard
+        /// COPILOT-39 R-03 (stub, P-02 red).
+        public var viaCheck = false
 
         public init(name: String, question: String, language: String, memory: MemoryContext, profile: Profile? = nil,
                     general: String = "", materials: [MaterialHit] = [], base: BankCard? = nil, session: SessionPrompt? = nil,
@@ -529,8 +531,11 @@ public enum PromptScenarios {
     ]
 
     /// Запрос подсказки сценария — как в приложении (с профилем или «Без профиля»); уточнение — поверх него.
-    public static func request(_ s: Scenario) -> LLMRequest {
-        let base = PromptBuilder.hintRequest(question: s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
+    /// COPILOT-39 R-03 (stub, P-02 red).
+    public static func checkedQuestion(raw: String, outcome: QuestionCheckOutcome) -> String { raw }
+
+    public static func request(_ s: Scenario, question: String? = nil) -> LLMRequest {
+        let base = PromptBuilder.hintRequest(question: question ?? s.question, transcript: [], cards: [], baseCard: s.base, profile: s.profile, redactPII: true,
                                   answerLanguage: s.language, memory: s.memory, generalInstructions: s.general, materials: s.materials,
                                   session: s.session, followUp: s.followUp, forced: s.forced,
                                   strictCitations: s.adherence != .free, adherence: s.adherence)

@@ -256,7 +256,7 @@ struct PromptScenarioCheckTests {
     }
 
     @Test func scenariosUseNoProfileAndBackReference() {
-        #expect(PromptScenarios.all.count == 113)  // 46 + 11 цитат (COPILOT-35 P-06) + 53 уровня (COPILOT-36 P-06) + 3 COPILOT-38
+        #expect(PromptScenarios.all.count == 115)  // 46 + 11 цитат (COPILOT-35 P-06) + 53 уровня (COPILOT-36 P-06) + 3 COPILOT-38 + 2 COPILOT-39 via check
         // Сценарии уточнения (COPILOT-09 R-10) — поверх обычного запроса, прежний ответ — данными.
         let refine = PromptScenarios.all.filter { $0.refine != nil }
         #expect(refine.count == 7)
