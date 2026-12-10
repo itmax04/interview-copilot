@@ -77,14 +77,25 @@ Ablations on the same catalog:
   (table above); `scripts/gen-gluing-catalog.py --check` PASS.
 - Full checks (`swift test`, `run-evals.sh` incl. `gluing`, `secret-scan.sh`, `check-localization.sh`, catalog `--check`,
   `build-app.sh`) on `c1f3577`: **running at handoff — result unknown, rerun** (log was in the session scratchpad).
-- Independent review (relay-review, standard tier → Sonnet medium, `sdlc:reviewer`, diff `2ca2def..c1f3577`): **running at
-  handoff — result unknown, rerun** if this file has no verdict below.
+- Independent review (relay-review, standard tier — no security / data-loss / concurrency reason; `sdlc:reviewer` on Sonnet
+  medium, 7 tool calls, diff `2ca2def..c1f3577`, static read): **approve-with-notes**. Open findings (not fixed yet):
+  - F-1 P2 `AnswerController.swift` ~173 + `QuestionCheck.draftAdoptable` (~257): a prefetched draft built on the raw
+    partial is adopted when `draftText == turn.text`, so a repaired turn can get an answer built on the glued text with no
+    « (?)» marks. Fix: do not adopt the draft when the repair changed the text or found suspects (or repair before prefetch);
+    add a red test first.
+  - F-2 P3 `App.swift` ~807: a new `GluedWords` (term sets) and `questionCheckContext()` on every repair call, incl. every
+    precheck partial; `isTerm` scans 245 IT stems linearly per word. Cache per terms snapshot; check `glued_words ms=`.
+  - F-3 P3 `GluedWords.swift` `SystemSpellLexicon.init` / `hasLanguages` call `NSSpellChecker.shared` outside the lock
+    while `warmUp` runs detached. Take the lock or document startup-only use.
+  - F-4 P3 `GluedWords.swift` `atStart` is true after any non-word piece (", "); use sentence-final punctuation like
+    `isNameMidSentence`.
 - Live smokes (R-07): NOT RUN — wait for the Groq daily token limit to reset; owner H-01 (Keychain prompts).
 
 ## Next
 1. Rerun full checks on HEAD: `swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh && scripts/build-app.sh`
    (`QuestionGateLatencyTests` has a known load-dependent flake, see COPILOT-40 handoff). Record PASS/FAIL here.
-2. Independent review of `2ca2def..HEAD` (relay-review, standard), fix findings, re-review only the fix diff.
+2. Fix review findings F-1…F-4 above (F-1 test-first), rerun `swift test --filter "GluedWords|QuestionGate|Draft"` and
+   `copilot-eval gluing`, then re-review only the fix diff (relay-review, standard).
 3. Push + PR to `main` stacked on PR #20 (owner's standing permission for itmax04/*; never merge).
 4. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
    via-check `--smoke-memory 3` with `термин`; record in «Live smokes». A live call log line `glued_words …` shows repairs.
