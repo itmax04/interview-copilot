@@ -101,11 +101,39 @@ Ablations on the same catalog:
 - Full checks on `536a200`: `swift test` PASS (1203), `run-evals.sh` PASS (gluing table unchanged), `secret-scan.sh`
   PASS (0), `check-localization.sh` PASS, catalog `--check` PASS, `build-app.sh` PASS (signed).
 - The App-target wiring (detector cache, manual-turn branch) has no unit test; checked by build and reading only.
-- Live smokes (R-07): NOT RUN — wait for the Groq daily token limit to reset; owner H-01 (Keychain prompts).
+- Live smokes (R-07): PARTLY RUN — see «Live smokes»; 12 check cases and the via-check path NOT MEASURED (quota).
+
+## Live smokes (R-07, signed build 37.639 on `536a200`, 2026-12-10 14:43–15:01 CET; later commits are documents only)
+- H-01: the owner allowed Keychain access by hand in this session.
+- **The smoke commands do not run the detector**: `--smoke-question-check` calls the checker directly and `--smoke-memory`
+  builds its own request, both bypassing `QuestionGate.repair` and the « (?)» marks. These runs show no regression of the
+  check and hint prompts; they do not measure COPILOT-41 itself.
+- Offline probe (`copilot-eval gluing --cases`, no Groq) on the smoke phrases: «процес відпотоку» → «процес від потоку»
+  (with and without «?»), so the app now sends the repaired text to the check; «індексу бази даних і новіші потреби»
+  unchanged, no suspects (real words — out of reach).
+- `--smoke-question-check`, `gpt-oss-20b`, in order: `mis-uk` (4/4 measured), the full set (46/62, then `rate_limited`),
+  `tail-` / `vague-` / `polite-` after 5 min (only `tail-uk-1` got through). Combined: **50 of 62 cases measured** —
+  questions 33/34, junk rejected 16/16, terms kept 17/21, p50 410 / p90 615 ms. Misses: `mis-uk-3` (`incomplete`),
+  terms of `mis-uk-2`/`-3`, `mis-ru-1`/`-2` — all four also missed on COPILOT-40; **no new misses among the measured
+  cases**; `q-uk-2` and `small-uk-2` pass.
+  - `mis-uk`: questions 3/4, terms 2/4 — same as COPILOT-40.
+  - **NOT MEASURED (12)**: `polite-uk-2`/`-3`, `polite-en-1`/`-2`, `vague-uk-1`/`-2`, `vague-ru-1`, `vague-en-1`,
+    `vague-ctl-uk`, `vague-ctl-uk-2`, `tail-uk-2`/`-3`.
+- `INTERVIEWCOPILOT_SMOKE_ONLY="термин" --smoke-memory 3` (hint `groq/openai/gpt-oss-120b`): **1/6 PASS, 6 NOT MEASURED.**
+  | Scenario | Result |
+  |---|---|
+  | COPILOT-38 hint-only «процес відпотоку» ×3 | FAIL 3/3 (COPILOT-40: 0/3 too) |
+  | COPILOT-38 hint-only «індексу бази даних» ×3 | PASS 1/3 (COPILOT-40: 3/3, 2/3 with the 120b check) |
+  | COPILOT-39 via-check, both phrases ×3 | NOT MEASURED 6/6 (check `rate_limited`) |
+  The hint request for an unmarked question is unchanged since COPILOT-40 (`PromptBuilder` diff only adds
+  `suspectWordsNote` for marked ones), so the hint-only spread is model variance.
+- Groq: the `gpt-oss-20b` daily quota was only partly back — about 50 calls, then single calls minutes apart.
 
 ## Next
 1. Owner: review and merge PR #21 (stacked on PR #20, merge that first).
-2. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
-   via-check `--smoke-memory 3` with `термин`; record in «Live smokes». A live call log line `glued_words …` shows repairs.
+2. On a fuller Groq quota (Keychain access is already allowed): `INTERVIEWCOPILOT_SMOKE_ONLY=<polite-|vague-|tail->`
+   with `--smoke-question-check`, then `INTERVIEWCOPILOT_SMOKE_ONLY="термин" … --smoke-memory 3` for the via-check rows.
+   The detector itself is verified only by `copilot-eval gluing` and unit tests; a live call log line `glued_words …`
+   shows repairs.
 3. Later (separate task): Whisper vocabulary prompt with Cyrillic terms (owner item 4); language-specific lexicon to catch
    «сервери»-type misses; the draft (speculative hint) path is not repaired.
