@@ -67,6 +67,25 @@ bank, exam-followup, materials evals, `profile.example`, `PromptScenarios`)
 - The live prompt test file `RealWordRestoreTests` keeps its old asserts; `GluedWordsTests.logLine` moved to the
   staged format (R-04 changes the line on purpose).
 
+## R-06 / R-06b measure (local `whisper-large-v3` q5, `say` audio, clean + noise, this Mac, 2026-12-10)
+`copilot-eval stt-prompt --verbose` with `--cases evals/stt-prompt/it-cases.json` (16 cases × 2) and on the legal set
+(19 cases × 2); both exit 0. Run on `9604d3e` plus the uncommitted owner terms, committed with `65152ba`.
+
+| policy | IT WER | IT term hits /32 | IT intrusions / decoys | legal WER | legal term hits /54 | legal intrusions / decoys |
+|---|---|---|---|---|---|---|
+| none | 20.8 % | 18 | 0 / 0 | 10.7 % | 40 | 0 / 0 |
+| bank | 15.5 % | 23 | 0 / 0 | 8.3 % | 44 | 0 / 0 |
+| context | 14.9 % | 22 | 0 / 0 | 12.7 % | 40 | 0 / 0 |
+| guarded | 15.5 % | 23 | 0 / 0 | 9.9 % | 41 | 0 / 0 |
+| terms | 12.5 % | 27 | 0 / 0 | 9.1 % | 42 | **owner 1 / decoy 1** |
+| terms-guarded | 17.9 % | 19 | 0 / 0 | 9.5 % | 41 | 0 / 0 |
+| it | 13.1 % | 27 | 0 / 0 | 10.7 % | **39** | 0 / 0 |
+
+**Decision: neither `itTerms:` nor `ownerTerms:` is adopted; `App.updateRecognitionPrompt` is unchanged.** Both `terms`
+and `it` beat `bank` on the IT set (27 vs 23) but fail the spec rule on the legal set: `terms` has 42 < 44 term hits plus
+one owner intrusion and one decoy word, `it` has 39 < 44. No budget split (R-06b) is needed. The code stays off by
+default. A later attempt would have to send the IT list only for IT subjects and be measured the same way.
+
 ## Checks
 - P-02: `swift test --filter "TermRestore|NovelTermGuard|LeadInRepair|CommonWords"` → FAIL as intended (14 tests,
   31 issues) on `cbc6b27`.
@@ -74,12 +93,17 @@ bank, exam-followup, materials evals, `profile.example`, `PromptScenarios`)
   92 tests PASS; `QuestionGatePrecheck|QuestionGateLatency` intermittently FAIL 1 of 20 (`resetDropsThePrecheck`,
   `differentFinalIsCheckedAgainAndUsesTheFinalVerdict`) — the known pre-existing timing flakes (COPILOT-38/40 handoffs).
 - `swift test` (full) on `22bb65b`: **PASS**, 1219 tests in 186 suites.
-- R-06 measure: started at handoff (`copilot-eval stt-prompt --cases evals/stt-prompt/it-cases.json --verbose`, then the
-  legal set) — result unknown, **rerun** (fixtures: `python3 -I scripts/make-prompt-fixtures.py --cases
-  evals/stt-prompt/it-cases.json`, git-ignored audio). Not yet: run-evals, secret-scan, l10n, build-app, review.
+- R-06 / R-06b measure: done, table above (fixtures: `python3 -I scripts/make-prompt-fixtures.py --cases
+  evals/stt-prompt/it-cases.json`, git-ignored audio).
+- Review fixes (`41e07da`, no code change after `65152ba`): `swift test` **PASS**, 1222 tests in 186 suites;
+  `copilot-eval gluing` **PASS**, 1344 cases: `leadin` uk 100/100, ru 80/80, `leadin-clean` 0/19 uk and 0/17 ru
+  changed, the other rows as in the table above (COPILOT-41 numbers unchanged).
+- Full checks on the same code: `scripts/run-evals.sh` **PASS** (exit 0), `scripts/secret-scan.sh` **PASS** (0 findings),
+  `scripts/check-localization.sh` **PASS** (0 missing, 0 format mismatches), `scripts/build-app.sh` **PASS**.
 
 ## Review (2026-12-10, sdlc:reviewer, Sonnet medium, `04384bb..9604d3e`, verdict changes-required)
-Fixes are in the commit «review fixes F-1..F-5, F-7» — **not yet built or tested**:
+Fixes are in the commit «review fixes F-1..F-5, F-7» (`65152ba`), built and tested (see «Checks»); the fix diff was not
+re-reviewed:
 - F-1 (P1) guarded continuation of an answered question delivers `clean: nil` (keeps the glue heading); gate test added
   (`ScriptedChecker` got a `novel:` script).
 - F-2 (P1) `.!?…` ends a sentence only before whitespace / end («Node.js» stays).
@@ -92,21 +116,7 @@ Fixes are in the commit «review fixes F-1..F-5, F-7» — **not yet built or te
 - F-7 (P3) reused exact precheck with a guarded verdict takes the final's text.
 
 ## Next
-1. Build and test the review fixes (`swift test`); check `copilot-eval gluing`: `leadin` ≥ 90 % per language (the new
-   endings may reject some terms), `leadin-clean` 0 changed, COPILOT-41 numbers unchanged.
-2. R-06 / R-06b numbers: an eval run (IT then legal set, `--verbose`) was running from the previous session into
-   `/private/tmp/claude-501/s/570855680219/scratchpad/stt-it.txt` and `stt-legal.txt` (each ends with `exit N`). If
-   missing or unfinished and no `copilot-eval stt-prompt` process is alive, rerun:
-   `swift run -c release copilot-eval stt-prompt --cases evals/stt-prompt/it-cases.json` and `… stt-prompt`.
-   `ownerTerms` (16 uk + 16 ru) are already in the IT set. Adopt in `App.updateRecognitionPrompt` only if the policy
-   has more term hits than `bank` and no more bank / owner / it intrusions or decoy words on BOTH sets: `it` → pass
-   `itTerms:`, `terms` → pass `ownerTerms: profile.terms + snap.terms`. Note: `prompt` appends owner → IT → card
-   phrases, while spec R-06b names owner → card phrases → IT; reorder or record the decision if both are adopted.
-3. Full checks (`swift test && scripts/run-evals.sh && scripts/secret-scan.sh && scripts/check-localization.sh &&
-   scripts/build-app.sh`; flakes `resetDropsThePrecheck` / `differentFinalIsCheckedAgainAndUsesTheFinalVerdict`: rerun
-   once). Re-review only the fix diff `9604d3e..HEAD` if the fixes change after testing.
-4. Update this file and `.relay/handoff.md`, commit, push, PR to `main` (owner's standing permission; never merge,
-   never force-push). Owner is answered in Russian.
-5. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
-   on fresh Groq quota, never on a manual-test day. Live smokes are NOT run.
-6. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр»; a vowel-swap repair «кушування» → «кешування».
+1. Owner merges the PR to `main` (never merged by the executor).
+2. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
+   on fresh Groq quota, never on a manual-test day. Live smokes are NOT RUN (R-07).
+3. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр»; a vowel-swap repair «кушування» → «кешування».
