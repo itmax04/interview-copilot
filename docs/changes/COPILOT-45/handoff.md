@@ -33,4 +33,4 @@ Self-review of the diff only (small change, no independent reviewer).
 Live recognition (no live Groq smokes by the task) and the app UI.
 
 ## Next
-Owner decides on the merge into `main`. Watch for other invented closings in later sessions.
+PR https://github.com/itmax04/interview-copilot/pull/55 is open, no CI checks configured. Owner decides on the merge into `main`. Watch for other invented closings in later sessions.
