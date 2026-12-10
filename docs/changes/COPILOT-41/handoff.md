@@ -104,9 +104,7 @@ Ablations on the same catalog:
 - Live smokes (R-07): NOT RUN — wait for the Groq daily token limit to reset; owner H-01 (Keychain prompts).
 
 ## Next
-0. Delivery (if not done): verify the push with `git ls-remote`, then open the PR to `main`, noting it is stacked on the
-   COPILOT-40 branch.
-1. Owner: review and merge the PR (stacked on PR #20, merge that first).
+1. Owner: review and merge PR #21 (stacked on PR #20, merge that first).
 2. H-01, after the Groq daily limit resets (not on a manual-test day): `--smoke-question-check` `mis-uk` then the full set,
    via-check `--smoke-memory 3` with `термин`; record in «Live smokes». A live call log line `glued_words …` shows repairs.
 3. Later (separate task): Whisper vocabulary prompt with Cyrillic terms (owner item 4); language-specific lexicon to catch
