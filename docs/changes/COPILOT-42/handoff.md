@@ -120,3 +120,13 @@ re-reviewed:
 2. H-01 owner: live `--smoke-question-check` (`INTERVIEWCOPILOT_SMOKE_ONLY=inv-` / `lead-` / `rep-`, then the full set)
    on fresh Groq quota, never on a manual-test day. Live smokes are NOT RUN (R-07).
 3. Later task: the COPILOT-41 IT-stem join «за просмотр» → «запросмотр»; a vowel-swap repair «кушування» → «кешування».
+
+## Live check and state after merge (2026-12-10)
+- PR #22 merged (`e595dc1`); build 37.657 installed in `/Applications` and on the Desktop (`scripts/install-app.sh`,
+  signature verified). Branches kept.
+- Owner's live test (session `2026-12-10T18-55-54`, uk, transcript not copied): owner reports no complaints; 8 of 8
+  answers on topic, no invented term, the lead-in repair and «від потоку» worked. NOT RUN live: Russian questions, an
+  ordinary «все-таки» remark, Groq smokes (H-01).
+- Found: the post-session review listed a topic derived from the misheard «відпотоку» that the hint had received
+  repaired. Cause not checked in code (assumption: the review reads raw utterances). Proposed as COPILOT-43
+  (task card `task_89634b27` in the delivery session; not started).
