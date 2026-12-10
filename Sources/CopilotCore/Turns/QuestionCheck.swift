@@ -100,11 +100,22 @@ public enum QuestionCheck {
     You check live speech-to-text transcripts of a job interview or an exam call before an assistant answers them. \
     The text is what the OTHER person (the interviewer or examiner) said; it may contain ASR errors, filler words, \
     coughs and sound words, repeated lead-ins and fragments.
-    Return ONLY a JSON object: {"verdict": "question" | "incomplete" | "not_question", "clean": "<text>"}.
+    Return ONLY a JSON object with the keys in this order: {"misheard": [{"heard": "<words as heard>", "meant": \
+    "<restored words>"}], "verdict": "question" | "incomplete" | "not_question", "clean": "<text>"}.
+    First restore the text. Speech recognition breaks words at wrong word boundaries and swaps similar-sounding words, \
+    so a phrase can be made of real words that make no sense together. Read every such word or phrase by sound and list \
+    it in "misheard" with what was most likely said ([] when every word makes sense). Then decide "verdict" and write \
+    "clean" on the restored text: a phrase that sounded like a fragment can be a whole question once restored.
+    Examples of "misheard": «Розкажіть про на слідування в ООП» -> [{"heard": "на слідування", "meant": "наслідування"}]; \
+    «Как вы пишете мокрые объекты в тестах?» -> [{"heard": "мокрые объекты", "meant": "мок-объекты"}]; \
+    "How do you handle cash in validation?" -> [{"heard": "cash in validation", "meant": "cache invalidation"}].
+    Keep a word as heard only when it makes sense in the question or no sound-alike reading exists. Never write a word \
+    or a term that does not exist.
     - "question": the speaker asks something or gives a task, a topic or an exam ticket to talk about. A bare topic \
     or ticket title (e.g. "Бюджетна система України") counts as a question. "clean" is the question as one sentence \
     (or a few), merged from the pending phrases and the new text, without filler words, sound words, ASR junk and \
-    repeated lead-ins; in the language of the original; terms kept as heard (no translation, no new facts, no answer).
+    repeated lead-ins; in the language of the original; with the restored words from "misheard"; terms kept (no \
+    translation, no new facts, no answer).
     A polite request or a statement that asks the candidate to speak ("Хотелось бы услышать про ваш опыт с ...", \
     "Розкажіть трохи про себе", "I'd like to hear how you ...") is a "question" even with no question mark: \
     ASR often drops it.
@@ -126,15 +137,12 @@ public enum QuestionCheck {
     New text that starts mid-sentence («з налаштуванням CI, зокрема як ви запускали тести паралельно») but says what is \
     asked is a "question", not "incomplete": "clean" is the whole question, merged with the pending phrases. New text that \
     adds a topic or a detail to the answered question is a "question" too, with the whole merged question in "clean".
-    Speech recognition also breaks words at wrong word boundaries and swaps similar-sounding words («Ще таки» -> «Що таке», \
-    «стекомі купою» -> «стеком і купою»): write the restored real words in "clean". This holds for real words that make no \
-    sense together too: re-read such a phrase by sound and write what was most likely asked. Never write a word or a term \
-    that does not exist; when you cannot tell what was meant, keep the words as heard.
     """
 
     /// COPILOT-40 R-04: smokes may measure another check model (`INTERVIEWCOPILOT_CHECK_MODEL`); the app keeps `groqCheck`.
     public static func smokeModel(settings: String, environment: [String: String]) -> String {
-        settings
+        let override = environment["INTERVIEWCOPILOT_CHECK_MODEL"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return override.isEmpty ? settings : override
     }
 
     /// Термины для запроса: по порядку, не больше 80 и 1200 символов вместе (R-19).
@@ -199,7 +207,27 @@ public enum QuestionCheck {
         else { return nil }
         let clean = (object["clean"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if verdict == .question, clean.isEmpty { return nil }
-        return QuestionCheckResult(verdict: verdict, clean: verdict == .question ? clean : "")
+        guard verdict == .question else { return QuestionCheckResult(verdict: verdict, clean: "") }
+        return QuestionCheckResult(verdict: verdict, clean: restore(clean, misheard: object["misheard"]))
+    }
+
+    /// COPILOT-40 R-02: the model lists a misheard phrase but sometimes still copies it into `clean` — write the restored
+    /// words there (whole words, any case). Malformed pairs are skipped.
+    static func restore(_ clean: String, misheard: Any?) -> String {
+        guard let pairs = misheard as? [[String: Any]] else { return clean }
+        var out = clean
+        for pair in pairs {
+            guard let heard = (pair["heard"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let meant = (pair["meant"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !heard.isEmpty, !meant.isEmpty, heard.lowercased() != meant.lowercased(),
+                  let regex = try? NSRegularExpression(
+                      pattern: #"(?<![\p{L}\p{N}])"# + NSRegularExpression.escapedPattern(for: heard) + #"(?![\p{L}\p{N}])"#,
+                      options: [.caseInsensitive])
+            else { continue }
+            out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out),
+                                                 withTemplate: NSRegularExpression.escapedTemplate(for: meant))
+        }
+        return out
     }
 
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —

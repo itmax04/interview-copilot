@@ -97,7 +97,7 @@ enum SmokeTest {
         guard let cases = try? QuestionCheckEval.load(URL(fileURLWithPath: path)) else { print("question-check: cannot read \(path)"); return 1 }
         let only = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_ONLY"]
         let selected = cases.filter { c in only.map { c.id.hasPrefix($0) } ?? true }
-        let model = settings.modelIDs.groqCheck
+        let model = QuestionCheck.smokeModel(settings: settings.modelIDs.groqCheck, environment: ProcessInfo.processInfo.environment)
         let done = DispatchSemaphore(value: 0)
         let result = ResultBox()
         Task.detached {
@@ -137,6 +137,8 @@ enum SmokeTest {
             var passed = 0, total = 0, notMeasured = 0
             let only = ProcessInfo.processInfo.environment["INTERVIEWCOPILOT_SMOKE_ONLY"]
             let checkKeys = secrets.keys(.groq).map(\.key)
+            // COPILOT-40 R-04: `INTERVIEWCOPILOT_CHECK_MODEL` measures another check model (smoke only).
+            let checkModel = QuestionCheck.smokeModel(settings: settings.modelIDs.groqCheck, environment: ProcessInfo.processInfo.environment)
             for scenario in PromptScenarios.all where only.map({ scenario.name.contains($0) }) ?? true {
                 for run in 1...runs {
                     var text = ""
@@ -146,12 +148,12 @@ enum SmokeTest {
                     var question = scenario.question
                     if scenario.viaCheck {
                         let input = QuestionCheckInput(pending: "", turnText: scenario.question, answeredContext: nil, subject: "", terms: [])
-                        var outcome = await QuestionChecker(keys: { checkKeys }, model: settings.modelIDs.groqCheck).check(input)
+                        var outcome = await QuestionChecker(keys: { checkKeys }, model: checkModel).check(input)
                         if outcome.result == .failOpen(.rateLimited) || outcome.result == .failOpen(.timeout) {
                             // Free tier: wait out the window once, as `--smoke-question-check` (the app itself would answer raw).
                             print("  check [\(scenario.name) #\(run)] first try fail_open, retry")
                             try? await Task.sleep(for: .seconds(12))
-                            outcome = await QuestionChecker(keys: { checkKeys }, model: settings.modelIDs.groqCheck, budget: 5).check(input)
+                            outcome = await QuestionChecker(keys: { checkKeys }, model: checkModel, budget: 5).check(input)
                         }
                         question = PromptScenarios.checkedQuestion(raw: scenario.question, outcome: outcome)
                         let verdict: String = switch outcome.result {
