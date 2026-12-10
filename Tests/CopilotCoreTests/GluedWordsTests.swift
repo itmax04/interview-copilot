@@ -148,8 +148,9 @@ struct FakeLexicon: WordLexicon {
     @Test("R-05: the log line has counts only")
     func logLine() {
         let r = run("Що таке фрубляція відсервера?", "що таке від сервера")
-        let line = GluedWords.logLine(turn: 7, result: r, ms: 3)
-        #expect(line == "glued_words turn=7 repaired=1 suspects=1 ms=3")
+        // COPILOT-42 R-04: the line names its stage and the lead-in count.
+        let line = GluedWords.logLine(turn: 7, stage: .deliver, result: r, ms: 3)
+        #expect(line == "glued_words turn=7 stage=deliver repaired=1 leadin=0 suspects=1 ms=3")
     }
 
     @Test("R-05: the hint gets the rule for marked words only when the question has a mark")

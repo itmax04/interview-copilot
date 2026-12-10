@@ -79,7 +79,8 @@ public struct GluedWords: Sendable {
     static let ukTails: [String] = ["та", "же", "би", "то", "і", "й", "ж", "б"]
     static let ruTails: [String] = ["ли", "же", "бы", "то", "и", "ж", "б"]
     /// One-letter words that stand alone.
-    static let singleLetters: Set<String> = ["в", "у", "з", "с", "к", "о", "і", "и", "й", "а", "я"]
+    /// COPILOT-42 R-05: + the particles «б», «ж» (probe: «могли б» was shifted to «мог либ»).
+    static let singleLetters: Set<String> = ["в", "у", "з", "с", "к", "о", "і", "и", "й", "а", "я", "б", "ж"]
     /// A preposition before a pronoun is never joined («до мене» ≠ «домене»).
     static let pronouns: Set<String> = ["мене", "мені", "мною", "тебе", "тобі", "тобою", "себе", "собі", "собою", "нас",
         "нам", "нами", "вас", "вам", "вами", "них", "ним", "ними", "нею", "неї", "нього", "ньому", "нім", "меня", "мне",
@@ -168,7 +169,7 @@ public struct GluedWords: Sendable {
     func isStrictlyKnown(_ word: String) -> Bool {
         let w = word.lowercased()
         if w.count <= 1 { return Self.singleLetters.contains(w) }
-        return lexicon.knows(w) || isTerm(w)
+        return lexicon.knows(w) || Self.commonWords.contains(w) || isTerm(w)
     }
 
     /// Strictly known, or another form of the word is (a dictionary gap, not a recognition error).
@@ -251,11 +252,13 @@ public struct GluedWords: Sendable {
     // MARK: Repair
 
     public func repair(_ text: String) -> GluedWordsResult {
+        // 0. COPILOT-42 R-03: a sound-alike lead-in of «Що таке» / «Что такое».
+        let (text, leadInRepairs) = restoreLeadIns(text)
         let lang = Self.language(of: text)
         let prefixes = Self.prefixes(lang), tails = Self.tails(lang)
         let prefixSet = Set(prefixes)
         var p = Self.pieces(text)
-        var repairs: [GluedWordsRepair] = []
+        var repairs: [GluedWordsRepair] = leadInRepairs
 
         // 1. Join: preposition + word whose join is a term, or whose second part is unknown.
         var i = 0
@@ -328,7 +331,8 @@ public struct GluedWords: Sendable {
             let w = p[j].text
             if !Self.isNameMidSentence(p, j), !isKnown(w), !suspects.contains(w) { suspects.append(w) }
         }
-        return GluedWordsResult(text: p.map(\.text).joined(), repairs: repairs, suspects: suspects)
+        return GluedWordsResult(text: p.map(\.text).joined(), repairs: repairs, suspects: suspects,
+                                leadIns: leadInRepairs.count)
     }
 
     /// The longest prefix whose rest is a known word (3+ letters; 4+ after a one-letter preposition) in a form the
@@ -420,18 +424,88 @@ public struct GluedWords: Sendable {
 
     public enum LogStage: String, Sendable { case check, deliver }
 
-    /// Counts only — never the words.
-    public static func logLine(turn: Int, result: GluedWordsResult, ms: Int) -> String {
-        "glued_words turn=\(turn) repaired=\(result.repairs.count) suspects=\(result.suspects.count) ms=\(ms)"
-    }
-
-    /// COPILOT-42 R-04 (stub).
+    /// Counts only — never the words. COPILOT-42 R-04: `check` = the check input, `deliver` = the answered question.
     public static func logLine(turn: Int, stage: LogStage, result: GluedWordsResult, ms: Int) -> String {
-        logLine(turn: turn, result: result, ms: ms)
+        "glued_words turn=\(turn) stage=\(stage.rawValue) repaired=\(result.repairs.count) leadin=\(result.leadIns) "
+            + "suspects=\(result.suspects.count) ms=\(ms)"
     }
 
-    /// COPILOT-42 R-05 (stub).
-    public static let commonWords: Set<String> = []
+    /// COPILOT-42 R-05: general words (and call jargon) the macOS uk / ru dictionaries miss, found by a probe over the
+    /// repository's synthetic texts and the live «різняється» suspect. Exact forms, not stems: they are strictly known
+    /// (never split, never suspects), so a loose stem must not make other words known.
+    public static let commonWords: Set<String> = [
+        // uk
+        "різняється", "різняться", "різниться", "різнитися", "різнився", "різнилася", "різнилося", "різнилися",
+        "різнитиметься", "різнитимуться", "зіставляємо", "зіставляєте", "зіставляють", "зіставляє", "зіставляти",
+        "зіставити", "зіставив", "зіставлення", "шифрується", "шифруються", "мінімальність", "мінімальності", "проді",
+        "трекері",
+        // ru
+        "распознавание", "распознавания", "распознаванию", "распознаванием", "распознавании", "подстройка",
+        "подстройки", "подстройку", "подстройкой", "экспоненциальный", "экспоненциальная", "экспоненциальной",
+        "экспоненциального", "экспоненциально", "логистический", "логистическая", "логистическую", "логистической",
+        "претензионный", "претензионная", "претензионного", "двухфакторный", "двухфакторная", "двухфакторную",
+        "двухфакторной", "созвон", "созвона", "созвоне", "созвоном", "созвоны", "проде", "трекере",
+    ]
+
+    // MARK: Lead-in (COPILOT-42 R-03)
+
+    /// Real words Whisper hears for a sentence-initial «Що таке» / «Что такое» (live test 2026-12-10).
+    static let leadInHeard: [String] = ["все-таки", "все таки", "все таке", "все-таке", "всё-таки", "всё таки", "ще таке",
+                                        "ще таки", "що таки"].sorted { $0.count > $1.count }
+    /// Words after the lead-in that make it a real remark («все-таки я думаю», «все-таки цікаво»), not a question.
+    static let leadInStop: Set<String> = [
+        "я", "ти", "ви", "ми", "він", "вона", "воно", "вони", "це", "то", "так", "ні", "не", "ну", "мені", "нам", "вам",
+        "тобі", "йому", "їй", "їм", "мене", "тебе", "нас", "вас", "його", "її", "їх", "було", "буде", "є", "був", "була",
+        "були", "треба", "можна", "цікаво", "добре", "краще", "гірше", "важливо", "правда", "вірно", "зрозуміло", "ясно",
+        "згоден", "згодна", "гаразд", "дякую", "мабуть", "можливо", "точно", "питання", "запитання", "слово", "думаю",
+        "здається", "варто",
+        "ты", "вы", "мы", "он", "она", "оно", "они", "это", "нет", "мне", "тебе", "ему", "ей", "им", "меня", "тебя",
+        "ее", "её", "их", "будет", "есть", "был", "была", "были", "надо", "нужно", "интересно", "хорошо", "лучше",
+        "хуже", "важно", "верно", "понятно", "согласен", "согласна", "ладно", "спасибо", "наверное", "возможно",
+        "вопрос", "кажется", "стоит",
+    ]
+
+    /// A sentence = a sound-alike lead-in + 1–3 words (no stop word, one of 4+ letters) → «Що таке …?» / «Что такое …?».
+    func restoreLeadIns(_ text: String) -> (text: String, repairs: [GluedWordsRepair]) {
+        let lang = Self.language(of: text)
+        let russian = lang == .ru || (lang == .both && sessionLanguage == "ru")
+        let lead = russian ? "Что такое" : "Що таке"
+        var out = "", repairs: [GluedWordsRepair] = []
+        let chars = Array(text)
+        var i = 0
+        while i < chars.count {
+            // One sentence: up to and including a run of sentence-final punctuation.
+            var j = i
+            while j < chars.count, !".!?…".contains(chars[j]) { j += 1 }
+            var end = j
+            while end < chars.count, ".!?…".contains(chars[end]) { end += 1 }
+            let body = String(chars[i..<j]), punct = String(chars[j..<end])
+            if let (heard, rest) = leadIn(body) {
+                let leading = String(body.prefix { $0.isWhitespace })
+                out += leading + lead + " " + rest + "?"
+                repairs.append(GluedWordsRepair(heard: heard, meant: lead))
+            } else {
+                out += body + punct
+            }
+            i = end
+        }
+        return (out, repairs)
+    }
+
+    private func leadIn(_ body: String) -> (heard: String, rest: String)? {
+        let trimmed = body.drop { $0.isWhitespace }
+        let lower = trimmed.lowercased()
+        for variant in Self.leadInHeard where lower.hasPrefix(variant) {
+            let after = trimmed.dropFirst(variant.count)
+            guard let next = after.first, next.isWhitespace || next == "," else { continue }
+            let rest = after.drop { $0.isWhitespace || $0 == "," }.trimmingCharacters(in: .whitespaces)
+            let words = Self.letterRuns(rest.lowercased())
+            guard (1...3).contains(words.count), !words.contains(where: Self.leadInStop.contains),
+                  words.contains(where: { $0.count >= 4 }) else { return nil }
+            return (String(trimmed.prefix(variant.count)), rest)
+        }
+        return nil
+    }
 }
 
 /// One line of `evals/gluing/catalog.jsonl` (COPILOT-41 R-02).

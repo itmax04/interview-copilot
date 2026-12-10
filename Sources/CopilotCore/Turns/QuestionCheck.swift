@@ -111,9 +111,17 @@ public enum QuestionCheck {
     "clean" on the restored text: a phrase that sounded like a fragment can be a whole question once restored.
     Examples of "misheard": «Розкажіть про на слідування в ООП» -> [{"heard": "на слідування", "meant": "наслідування"}]; \
     «Как вы пишете мокрые объекты в тестах?» -> [{"heard": "мокрые объекты", "meant": "мок-объекты"}]; \
-    "How do you handle cash in validation?" -> [{"heard": "cash in validation", "meant": "cache invalidation"}].
+    "How do you set up a cue for jobs?" -> [{"heard": "cue", "meant": "queue"}].
+    Restore a word only to an ordinary word of the language that sounds the same, or to a term that is already written \
+    in the pending phrases, the new text, the answered question or the term list (in any spelling or script, e.g. a \
+    Latin-sounding phrase heard for a Cyrillic term written in the pending phrases). Never restore to a term that \
+    appears nowhere in the input, even a likely one: then keep the words as heard. \
     Keep a word as heard only when it makes sense in the question or no sound-alike reading exists. Never write a word \
     or a term that does not exist.
+    Pending phrases and new text that repeat the same question heard differently are one question: write that question \
+    once, with the restored words, without the misheard lead-ins. \
+    A short sentence that starts with other real words that sound like «Що таке» / «Что такое» and then names only a \
+    term or a topic is that question: «Що таке <term>?».
     - "question": the speaker asks something or gives a task, a topic or an exam ticket to talk about. A bare topic \
     or ticket title (e.g. "Бюджетна система України") counts as a question. "clean" is the question as one sentence \
     (or a few), merged from the pending phrases and the new text, without filler words, sound words, ASR junk and \
@@ -254,12 +262,68 @@ public enum QuestionCheck {
         return out + source.substring(from: last)
     }
 
-    /// COPILOT-42 R-02 (stub).
-    public static func novelLatinWords(in clean: String, input: QuestionCheckInput) -> [String] { [] }
+    /// COPILOT-42 R-02: Latin-script words (4+ letters) of `clean` that sound like no word of the input — the model wrote
+    /// a term nobody said (live: «Cash One» → «cache invalidation»). «Sound like» is a rough consonant skeleton shared by
+    /// Latin and Cyrillic («кафка» ~ Kafka, «докер» ~ Docker): lenient on purpose, it only has to catch a new term.
+    public static func novelLatinWords(in clean: String, input: QuestionCheckInput) -> [String] {
+        let sources = [input.pending, input.turnText, input.answeredContext ?? "", input.subject] + input.terms
+        var known = Set<String>()
+        for text in sources {
+            for word in GluedWords.letterRuns(text) { known.insert(skeleton(word)) }
+        }
+        var out: [String] = []
+        for word in GluedWords.letterRuns(clean) where word.count >= 4 && word.allSatisfy(isLatinLetter) {
+            let key = skeleton(word)
+            guard key.count >= 2, !known.contains(key), !out.contains(word) else { continue }
+            out.append(word)
+        }
+        return out
+    }
 
-    /// COPILOT-42 R-02 (stub).
+    /// COPILOT-42 R-02: a `question` whose `clean` has a novel term is answered on the raw merged text (as on fail-open).
     public static func guarded(_ result: QuestionCheckResult, input: QuestionCheckInput) -> (result: QuestionCheckResult, novel: Int) {
-        (result, 0)
+        guard result.verdict == .question else { return (result, 0) }
+        let novel = novelLatinWords(in: result.clean, input: input).count
+        guard novel > 0 else { return (result, 0) }
+        let pending = input.pending.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = input.turnText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (QuestionCheckResult(verdict: .question, clean: pending.isEmpty ? text : pending + " " + text), novel)
+    }
+
+    static func isLatinLetter(_ c: Character) -> Bool { c.isASCII && c.isLetter }
+
+    /// The first three consonant classes of a word, Latin or Cyrillic (vowels dropped): «кафка» and "Kafka" → "KFK".
+    static func skeleton(_ word: String) -> String {
+        var w = word.lowercased()
+        for (from, to) in [("sch", "s"), ("sh", "s"), ("ch", "s"), ("zh", "s"), ("kh", "g"), ("gh", "g"), ("th", "t"),
+                           ("ph", "f"), ("ck", "k"), ("x", "ks"), ("дж", "ж")] {
+            w = w.replacingOccurrences(of: from, with: to)
+        }
+        let chars = Array(w)
+        var out = ""
+        for (i, c) in chars.enumerated() {
+            let cls: Character?
+            switch c {
+            case "b", "б": cls = "B"
+            case "p", "п": cls = "P"
+            case "v", "w", "в": cls = "V"
+            case "f", "ф": cls = "F"
+            case "g", "h", "г", "ґ", "х": cls = "G"
+            case "k", "q", "к": cls = "K"
+            case "c": cls = i + 1 < chars.count && "eiy".contains(chars[i + 1]) ? "S" : "K"
+            case "d", "д": cls = "D"
+            case "t", "т": cls = "T"
+            case "s", "z", "j", "с", "з", "ж", "ш", "щ", "ч", "ц": cls = "S"
+            case "l", "л": cls = "L"
+            case "m", "м": cls = "M"
+            case "n", "н": cls = "N"
+            case "r", "р": cls = "R"
+            default: cls = nil
+            }
+            if let cls { out.append(cls) }
+            if out.count == 3 { break }
+        }
+        return out
     }
 
     /// R-06: черновик забирается только ходом с вердиктом «вопрос» (или fail-open) и только если его текст —
@@ -340,7 +404,11 @@ public final class QuestionChecker: QuestionChecking, @unchecked Sendable {
               let content = message["content"] as? String,
               let result = QuestionCheck.parse(content)
         else { return done(.failOpen(.parse)) }
-        return done(.verdict(result))
+        // COPILOT-42 R-02: a term nobody said is not passed on — the raw text is answered instead.
+        let checked = QuestionCheck.guarded(result, input: input)
+        var outcome = done(.verdict(checked.result))
+        outcome.novelTerms = checked.novel
+        return outcome
     }
 
     enum RaceResult<T: Sendable>: Sendable {
@@ -568,7 +636,19 @@ public final class QuestionGate {
 
         let answeredContext = turn.isContinuation ? answered[turn.id] : nil
         let heard = turn.isContinuation ? turn.newPartText : turn.text
-        let newText = repair?(heard).text ?? heard   // COPILOT-41 R-05: the check reads the repaired words
+        // COPILOT-41 R-05: the check reads the repaired words; COPILOT-42 R-04: and the repair leaves a counts-only line.
+        let newText: String
+        if let repair {
+            let start = DispatchTime.now().uptimeNanoseconds
+            let r = repair(heard)
+            newText = r.text
+            if !r.repairs.isEmpty || !r.suspects.isEmpty {
+                let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+                Log.metrics.notice("\(GluedWords.logLine(turn: turn.id, stage: .check, result: r, ms: ms), privacy: .public)")
+            }
+        } else {
+            newText = heard
+        }
         let ctx = context()
         let input = QuestionCheckInput(pending: pending.text(at: now()), turnText: newText, answeredContext: answeredContext,
                                        subject: ctx.subject, terms: ctx.terms)
@@ -623,6 +703,9 @@ public final class QuestionGate {
             let merged = answeredContext == nil && !input.pending.isEmpty ? input.pending + " " + newText : nil
             deliver(asAnswered(turn, context: answeredContext), clean: merged, outcome: "fail_open", mustAnswer: true)
         case .verdict(let r):
+            if outcome.novelTerms > 0 {
+                Log.metrics.notice("question_check_guard turn=\(turn.id) novel=\(outcome.novelTerms)")   // COPILOT-42 R-02
+            }
             Log.metrics.notice("question_check turn=\(turn.id) verdict=\(r.verdict.rawValue, privacy: .public) reason=- model=\(outcome.model, privacy: .public) ms=\(outcome.ms) pending_words=\(pendingWords) clean_words=\(QuestionGate.words(r.clean))")
             switch r.verdict {
             case .question:
@@ -735,7 +818,7 @@ public final class QuestionGate {
         t.suspectWords = r.suspects
         if !r.repairs.isEmpty || !r.suspects.isEmpty {
             let ms = Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
-            Log.metrics.notice("\(GluedWords.logLine(turn: t.id, result: r, ms: ms), privacy: .public)")
+            Log.metrics.notice("\(GluedWords.logLine(turn: t.id, stage: .deliver, result: r, ms: ms), privacy: .public)")
         }
         return t
     }

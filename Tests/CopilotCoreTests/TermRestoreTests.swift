@@ -28,7 +28,7 @@ import Testing
         let p = QuestionCheck.systemPrompt
         #expect(p.contains("repeat the same question heard differently"))
         #expect(p.contains("write that question once"))
-        #expect(p.contains("sounds like «Що таке» / «Что такое»"))
+        #expect(p.contains("sound like «Що таке» / «Что такое» and then names only a term"))
     }
 }
 

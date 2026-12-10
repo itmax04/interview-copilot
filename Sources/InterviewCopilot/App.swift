@@ -756,9 +756,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cachedGluedWords: (sources: [[String]], detector: GluedWords)?
 
     private func gluedWords() -> GluedWords {
-        let sources = [bank.profile.terms, sessionVocabulary.snapshot().terms, questionCheckAutoKeywords]
+        // COPILOT-42 R-03: the session language picks «Що таке» / «Что такое» for a lead-in with no language letters.
+        let language = model.settings.language == .ru ? "ru" : "uk"
+        let sources = [bank.profile.terms, sessionVocabulary.snapshot().terms, questionCheckAutoKeywords, [language]]
         if let cached = cachedGluedWords, cached.sources == sources { return cached.detector }
-        let detector = GluedWords(lexicon: SystemSpellLexicon.shared, terms: questionCheckContext().terms)
+        let detector = GluedWords(lexicon: SystemSpellLexicon.shared, terms: questionCheckContext().terms,
+                                  sessionLanguage: language)
         cachedGluedWords = (sources, detector)
         return detector
     }
