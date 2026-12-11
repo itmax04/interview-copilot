@@ -44,7 +44,11 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - Gemini finals are merged with `CloudSTTBench.mergeFinal` (segments joined, a cumulative final replaces the buffer)
   because the docs describe a cumulative mode; a turn end counts only after the end of the audio.
 
+- Owner decision 2026-12-11: integrate now; the R-05 / H-01 / H-02 gate is waived (quality unmeasured). The brief for the
+  implementing agent is the GitHub issue of this task; the eval stays available for a later comparison.
+
 ## Next
+Stage B (R-06…R-10) per the GitHub issue, on macOS. Previous plan, kept for the optional measurement:
 H-01 (owner): in your own terminal, from the repository root:
 `GEMINI_API_KEY=… DEEPGRAM_API_KEY=… GROQ_API_KEY=… swift run -c release copilot-eval stt-cloud --report`
 (≈ 25 min; a free Gemini key is fine — synthetic audio only; a smoke first: `--limit 1 --vocab none`). Then P-04: read
