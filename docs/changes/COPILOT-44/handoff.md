@@ -98,5 +98,15 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
   finish immediately on that socket. The regression fixture now puts an interim and a final segment
   before the delayed completion, followed by a cumulative final.
 
+- Final targeted strong re-review (1 call) confirmed the last regression closed. Both reviewers returned PASS.
+
+## Verification after fixes (6580f6e)
+- PASS: `swift test` (repeat), `swift test --no-parallel`, each 1250/1250 tests in 190 suites.
+  The first parallel run on this revision hit the 0.7 s timing bound in OwnerAnswerRedecodeTests (1.37 s).
+- PASS: `scripts/run-evals.sh`, 9/9 suites. PASS: `scripts/check-localization.sh`, 0 missing/format mismatches.
+- PASS: `scripts/secret-scan.sh`, 0 findings. Full history checked again during review fixes.
+- PASS: `scripts/build-app.sh`, build 37.676 from 6580f6e0eecb, authority InterviewCopilot, strict deep verification.
+- Authenticated checks remain NOT RUN as listed above. Owner acceptance remains H-03.
+
 ## Next
-Recheck the fixes, complete verification, publish the PR and install the signed release.
+Push the reviewed branch, open the PR against main, then build and install from the published branch.
