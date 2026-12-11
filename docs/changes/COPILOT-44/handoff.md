@@ -47,10 +47,12 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - Owner decision 2026-12-11: integrate now; the R-05 / H-01 / H-02 gate is waived (quality unmeasured). The brief for the
   implementing agent is the GitHub issue of this task; the eval stays available for a later comparison.
 
+## Stage B
+- Starting branch tip: `316a836`. Owner authorized implementation, push, PR and signed installation.
+- Added synthetic integration contracts for chain migration, separate STT credentials, the models request,
+  prioritized Cyrillic vocabulary and fake-clock rotation. Existing parser fixtures cover multi-event frames.
+- RED: `swift test --filter GeminiLiveIntegrationTests` fails to compile against the previous provider set
+  (missing Gemini ID, vocabulary builder and rotation policy), as expected.
+
 ## Next
-Stage B (R-06…R-10) per https://github.com/itmax04/interview-copilot/issues/56, on macOS. Previous plan, kept for the optional measurement:
-H-01 (owner): in your own terminal, from the repository root:
-`GEMINI_API_KEY=… DEEPGRAM_API_KEY=… GROQ_API_KEY=… swift run -c release copilot-eval stt-cloud --report`
-(≈ 25 min; a free Gemini key is fine — synthetic audio only; a smoke first: `--limit 1 --vocab none`). Then P-04: read
-`evals/results/stt-cloud-<date>.md`, write the decision and the Deepgram cause here, full checks incl. full secret
-scan, review, push + PR.
+Implement the streaming adapter and app wiring, then run all local checks and independent review.
