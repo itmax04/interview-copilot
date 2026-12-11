@@ -108,5 +108,18 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - PASS: `scripts/build-app.sh`, build 37.676 from 6580f6e0eecb, authority InterviewCopilot, strict deep verification.
 - Authenticated checks remain NOT RUN as listed above. Owner acceptance remains H-03.
 
+## Delivery
+- [PR #57](https://github.com/itmax04/interview-copilot/pull/57) open against main. Branch pushed, no merge.
+- PASS: post-PR `scripts/build-app.sh` built 37.677 from published commit `a6a8d1eea0da`.
+- Default `scripts/install-app.sh` initially passed. A later deep/strict check at the Desktop path failed with
+  “resource fork, Finder information, or similar detritus not allowed”. The Desktop file provider had reattached
+  FinderInfo to the bundle and its frameworks.
+- PASS: `scripts/install-app.sh /Applications/InterviewCopilot.app` updated the existing installation. Replaced the
+  just-created Desktop copy with a symlink to it. Repeated `codesign --verify --deep --strict` at both paths passed.
+  Bundle ID com.itmax04.interviewcopilot; signing authority InterviewCopilot; installed ICGitCommit a6a8d1eea0da.
+  The delivery receipt is a documentation-only commit after the installed revision.
+
 ## Next
-Push the reviewed branch, open the PR against main, then build and install from the published branch.
+H-03 (owner): save a paid key in Settings → Model keys → Gemini Transcribe Live (STT).
+Check the active badge, partials and one final per question, uk/ru terms and latency. Speak adjacent questions
+near the ten-minute boundary and continue for at least twelve minutes. Authenticated checks remain NOT RUN.
