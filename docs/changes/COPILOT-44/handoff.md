@@ -48,7 +48,7 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
   implementing agent is the GitHub issue of this task; the eval stays available for a later comparison.
 
 ## Next
-Stage B (R-06…R-10) per the GitHub issue, on macOS. Previous plan, kept for the optional measurement:
+Stage B (R-06…R-10) per https://github.com/itmax04/interview-copilot/issues/56, on macOS. Previous plan, kept for the optional measurement:
 H-01 (owner): in your own terminal, from the repository root:
 `GEMINI_API_KEY=… DEEPGRAM_API_KEY=… GROQ_API_KEY=… swift run -c release copilot-eval stt-cloud --report`
 (≈ 25 min; a free Gemini key is fine — synthetic audio only; a smoke first: `--limit 1 --vocab none`). Then P-04: read
