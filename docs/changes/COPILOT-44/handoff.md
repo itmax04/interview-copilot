@@ -68,5 +68,15 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
   Parallel full suite: two pre-existing timing-sensitive QuestionGatePrecheckTests failures; serial rerun in progress.
   Localization: 0 missing and 0 format mismatches.
 
+## Verification of 8e72307
+- PASS: `swift test --no-parallel`, 1248/1248 across 190 suites. Parallel run: 2 timing failures above.
+- PASS: `scripts/run-evals.sh`, 9 default suites. This excludes the keyed cloud comparison.
+- PASS: `scripts/secret-scan.sh`, working tree, index and Git history, 0 findings.
+- PASS: `scripts/check-localization.sh`, 1057 keys, 0 missing and 0 format mismatches.
+- PASS: `scripts/build-app.sh`, signed build 37.673, InterviewCopilot identity, deep/strict verification.
+- PASS: synthetic UI snapshot mode completed 165/165. The Keys image is linked above.
+- NOT RUN: authenticated models probe, real Gemini frames, latency, uk/ru accuracy against Deepgram or Groq,
+  live fallback and a call over ten minutes. Owner waived R-05/H-01/H-02; quality is unmeasured.
+
 ## Next
-Complete local gates, independent review, push, open PR, build from the published commit and install.
+Review the feature diff independently, fix findings, open the PR and install the signed release.
