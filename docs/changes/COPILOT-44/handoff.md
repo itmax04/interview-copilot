@@ -54,5 +54,19 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - RED: `swift test --filter GeminiLiveIntegrationTests` fails to compile against the previous provider set
   (missing Gemini ID, vocabulary builder and rotation policy), as expected.
 
+
+- Implementation: separate Gemini STT slots and models probe, insert Gemini ahead of legacy custom orders,
+  keep explicit new orders. Use the existing cloud opt-in, key rotation and Groq/local fallback.
+- Use session terms then profile term heads, subject, and language-ranked card phrases (cap 100).
+  Respect the recognition vocabulary toggle. Auto omits the language hint.
+- Stream 100 ms JSON PCM frames after setup, send the local VAD end marker, merge authoritative finals.
+  Request rollover at 570 s or on goAway. Hold the next onset while the old turn finishes and buffer in order
+  through setup. Ignore callbacks from retired sockets. Cap handshake time at 10 s.
+- Log fixed diagnostic close categories, numerical codes and counts; a server can echo private data in a raw reason.
+- [Keys UI](settings-keys.png) captured and inspected using the synthetic UI snapshot mode (in-memory credentials).
+- Checks on implementation: mock socket tests passed for goAway and a simulated 585 s jump.
+  Parallel full suite: two pre-existing timing-sensitive QuestionGatePrecheckTests failures; serial rerun in progress.
+  Localization: 0 missing and 0 format mismatches.
+
 ## Next
-Implement the streaming adapter and app wiring, then run all local checks and independent review.
+Complete local gates, independent review, push, open PR, build from the published commit and install.

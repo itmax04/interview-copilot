@@ -176,7 +176,7 @@ struct AudioSettingsView: View {
                 Text("Подсказка запускается сразу по быстрому тексту Parakeet. Через 2–3 с строку в расшифровке заменяет текст Whisper large-v3-turbo с закреплённым языком: украинский не сползает в русский, термины пишутся правильно. Нужен файл модели turbo; если Mac тормозит на созвоне — выключите второй переключатель.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Toggle("Облачное распознавание речи на канале вопросов (Deepgram / Speechmatics / Groq Whisper)", isOn: $model.settings.cloudSTTEnabled)
+            Toggle("Облачное распознавание речи на канале вопросов (Gemini / Deepgram / Speechmatics / Groq Whisper)", isOn: $model.settings.cloudSTTEnabled)
             Toggle("Подсказывать распознаванию формулировки из базы вопросов", isOn: $model.settings.recognitionPromptFromBank)
             Text("Передаёт предметные термины и лексику вашего профиля (кириллица + английские IT-термины) в облачное и локальное распознавание.")
                 .font(.footnote).foregroundStyle(.secondary)

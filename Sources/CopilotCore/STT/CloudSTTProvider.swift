@@ -193,7 +193,11 @@ public struct STTKeyVerifier: Sendable {
             let (data, response) = try await transport.data(for: request)
             switch response.statusCode {
             case 200..<300:
-                let modelName = provider == .deepgram ? "nova-3" : "enhanced-rt"
+                let modelName = switch provider {
+                case .geminiLive: GeminiLiveProtocol.model
+                case .deepgram: "nova-3"
+                case .speechmatics: "enhanced-rt"
+                }
                 return .ok(models: [modelName])
             case 400, 401, 403:
                 return .invalidKey(status: response.statusCode, message: KeyVerifier.errorMessage(data, redacting: trimmed))
@@ -212,6 +216,11 @@ public struct STTKeyVerifier: Sendable {
 
     public static func verificationRequest(_ provider: STTProviderID, key: String) -> URLRequest {
         switch provider {
+        case .geminiLive:
+            var r = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!)
+            r.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            r.timeoutInterval = 8
+            return r
         case .deepgram:
             var r = URLRequest(url: URL(string: "https://api.deepgram.com/v1/projects")!)
             r.setValue("Token \(key)", forHTTPHeaderField: "Authorization")

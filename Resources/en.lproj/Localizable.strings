@@ -1106,12 +1106,12 @@
 
 "Groq (запасная)" = "Groq (backup)";
 "Передаёт предметные термины и лексику вашего профиля (кириллица + английские IT-термины) в облачное и локальное распознавание." = "Passes domain terms and vocabulary from your profile (Cyrillic + English tech terms) to cloud and local speech recognition.";
-"Облачное распознавание речи на канале вопросов (Deepgram / Speechmatics / Groq Whisper)" = "Cloud speech recognition on the question channel (Deepgram / Speechmatics / Groq Whisper)";
+"Облачное распознавание речи на канале вопросов (Gemini / Deepgram / Speechmatics / Groq Whisper)" = "Cloud speech recognition on the question channel (Gemini / Deepgram / Speechmatics / Groq Whisper)";
 "Облачное распознавание речи (STT)" = "Cloud speech recognition (STT)";
-"Цепочка на канале вопросов: Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → локальный Parakeet/Whisper. Ваш микрофон на созвоне остаётся локальным и не тратит лимиты." = "Question-channel chain: Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → local Parakeet/Whisper. Your microphone during online calls stays local and uses no quota.";
+"Цепочка на канале вопросов: Gemini Transcribe Live → Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → локальный Parakeet/Whisper. Ваш микрофон на созвоне остаётся локальным и не тратит лимиты." = "Question-channel chain: Gemini Transcribe Live → Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → local Parakeet/Whisper. Your microphone during online calls stays local and uses no quota.";
 "Облачное распознавание вопросов собеседника (точность ParakeetAI)" = "Cloud recognition of the other person's questions (ParakeetAI accuracy)";
 "Groq Cloud Whisper (whisper-large-v3-turbo) активен автоматически по вашему ключу Groq" = "Groq Cloud Whisper (whisper-large-v3-turbo) is active automatically using your Groq key";
-"Добавьте бесплатный ключ Groq ниже или ключ Deepgram / Speechmatics для облачного STT" = "Add a free Groq key below or a Deepgram / Speechmatics key for cloud STT";
+"Добавьте бесплатный ключ Groq ниже или ключ Gemini Transcribe Live, Deepgram или Speechmatics для облачного STT" = "Add a free Groq key below or a Gemini Transcribe Live, Deepgram or Speechmatics key for cloud STT";
 "Звонок" = "Call";
 "Весь Mac" = "All Mac";
 "Звонок (Meet / Zoom / Telegram)" = "Call (Meet / Zoom / Telegram)";
@@ -1161,13 +1161,13 @@
 "Нет доступа к звуку звонка" = "No access to call audio";
 "Без разрешения «Запись экрана и системного звука» приложение не слышит звонок. Можно слушать микрофон Mac вместо звука звонка: тогда ваш голос и всё, что слышно в комнате, станет каналом вопросов и при включённом облачном распознавании может уйти провайдеру распознавания. Микрофон — только на этот звонок: после End источник звука вернётся прежний." = "Without the “Screen & System Audio Recording” permission the app cannot hear the call. You can listen to the Mac microphone instead of call audio: then your voice and everything audible in the room becomes the question channel and, with cloud recognition on, may be sent to the speech recognition provider. The microphone is for this call only: after End the previous audio source returns.";
 "Слушать микрофон" = "Listen to microphone";
-"Речь собеседника распознаётся в облаке (Deepgram, Speechmatics или Groq), ваша речь — на этом Mac. В модели уходит текст вопроса и нужный контекст. Облако выключается в настройках «Звук»." = "The other side's speech is recognized in the cloud (Deepgram, Speechmatics or Groq), your speech on this Mac. The question text and the needed context go to the models. Cloud recognition can be turned off in Settings → Audio.";
+"Речь собеседника распознаётся в облаке (Gemini, Deepgram, Speechmatics или Groq), ваша речь — на этом Mac. В модели уходит текст вопроса и нужный контекст. Облако выключается в настройках «Звук»." = "The other side's speech is recognized in the cloud (Gemini, Deepgram, Speechmatics or Groq), your speech on this Mac. The question text and the needed context go to the models. Cloud recognition can be turned off in Settings → Audio.";
 "Распознавание речи — на этом Mac: облачное распознавание выключено или для него нет ключа. В модели уходит текст вопроса и нужный контекст." = "Speech recognition runs on this Mac: cloud recognition is off or has no key. The question text and the needed context go to the models.";
-"Ваша речь на созвоне распознаётся на этом Mac. Речь собеседника — в облаке (Deepgram, Speechmatics или Groq), если облачное распознавание включено и есть ключ; без облака — тоже на Mac." = "On a call your speech is recognized on this Mac. The other side's speech is recognized in the cloud (Deepgram, Speechmatics or Groq) when cloud recognition is on and a key is set; without the cloud, also on this Mac.";
+"Ваша речь на созвоне распознаётся на этом Mac. Речь собеседника — в облаке (Gemini, Deepgram, Speechmatics или Groq), если облачное распознавание включено и есть ключ; без облака — тоже на Mac." = "On a call your speech is recognized on this Mac. The other side's speech is recognized in the cloud (Gemini, Deepgram, Speechmatics or Groq) when cloud recognition is on and a key is set; without the cloud, also on this Mac.";
 "Нужен, чтобы понять, что вы говорите сами (тогда подсказка не мешает). Если включено «Учитывать мои ответы в подсказках» (по умолчанию), ваша речь расшифровывается на этом Mac, текст уходит модели как контекст и сохраняется в истории сессии, когда включено «Сохранять расшифровку». В режиме «Микрофон» он становится каналом вопросов и может распознаваться в облаке." = "Needed to tell when you are speaking (so the hint doesn't get in the way). If “Use my answers in hints” is on (the default), your speech is transcribed on this Mac, the text goes to the model as context and is saved in session history when “Save the transcript” is on. In Microphone mode it becomes the question channel and may be recognized in the cloud.";
 "Микрофон — канал вопросов: звук комнаты, включая ваш голос, распознаётся в облаке." = "Microphone is the question channel: room audio, including your voice, is recognized in the cloud.";
 "Микрофон — канал вопросов: звук комнаты, включая ваш голос, распознаётся на этом Mac." = "Microphone is the question channel: room audio, including your voice, is recognized on this Mac.";
-"Звук собеседника распознаётся в облаке (Deepgram, Speechmatics или Groq)." = "The other side's audio is recognized in the cloud (Deepgram, Speechmatics or Groq).";
+"Звук собеседника распознаётся в облаке (Gemini, Deepgram, Speechmatics или Groq)." = "The other side's audio is recognized in the cloud (Gemini, Deepgram, Speechmatics or Groq).";
 "Звук собеседника распознаётся на этом Mac." = "The other side's audio is recognized on this Mac.";
 "Ваша речь распознаётся на этом Mac и уходит модели как контекст." = "Your speech is recognized on this Mac and goes to the model as context.";
 "Ваша речь не расшифровывается: микрофон только определяет, что вы говорите." = "Your speech is not transcribed: the microphone only detects that you are speaking.";
@@ -1181,3 +1181,6 @@
 "Не всё удалено. На диске остались: %@." = "Not everything was deleted. Still on disk: %@.";
 "Не удалось удалить аудио: %@" = "Could not delete the audio: %@";
 "Версия" = "Version";
+
+"Gemini Transcribe Live (STT) — отдельный ключ Google" = "Gemini Transcribe Live (STT) — separate Google key";
+"Gemini отправляет звук вопросов в Google. На бесплатном тарифе Google использует его для улучшения своих продуктов. Для интервью нужен ключ платного тарифа." = "Gemini sends question audio to Google. On the free tier, Google uses it to improve its products. Use a paid-tier key for interviews.";

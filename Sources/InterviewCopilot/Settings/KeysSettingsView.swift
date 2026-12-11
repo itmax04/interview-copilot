@@ -170,11 +170,14 @@ private struct CloudSTTSection: View {
                     .accessibilityHidden(true)
                 Text(model.hasKey[.groq] == true
                      ? "Groq Cloud Whisper (whisper-large-v3-turbo) активен автоматически по вашему ключу Groq"
-                     : "Добавьте бесплатный ключ Groq ниже или ключ Deepgram / Speechmatics для облачного STT")
+                     : "Добавьте бесплатный ключ Groq ниже или ключ Gemini Transcribe Live, Deepgram или Speechmatics для облачного STT")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            Text("Цепочка на канале вопросов: Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → локальный Parakeet/Whisper. Ваш микрофон на созвоне остаётся локальным и не тратит лимиты.")
+            Text(SpeechPrivacyNotice.googleAudioNotice)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text("Цепочка на канале вопросов: Gemini Transcribe Live → Deepgram Nova-3 WebSocket → Speechmatics WebSocket → Groq Cloud Whisper → локальный Parakeet/Whisper. Ваш микрофон на созвоне остаётся локальным и не тратит лимиты.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -189,13 +192,14 @@ private struct STTKeyRow: View {
 
     private var title: String {
         switch provider {
+        case .geminiLive: "Gemini Transcribe Live (STT) — отдельный ключ Google"
         case .deepgram: "Deepgram Nova-3 (STT) — потоковый WebSocket, console.deepgram.com"
         case .speechmatics: "Speechmatics (STT) — потоковый WebSocket, portal.speechmatics.com"
         }
     }
 
     var body: some View {
-        Section(title) {
+        Section(L(title)) {
             HStack {
                 SecureField(model.hasSTTKey[provider] == true ? "Ключ сохранён — введите новый, чтобы заменить" : "Вставьте ключ",
                             text: $input)

@@ -18,11 +18,13 @@ public protocol SecretStore: Sendable {
 /// Облачные провайдеры потокового распознавания речи (COPILOT-27 R-04, R-05). Хранятся отдельно от `ProviderID`,
 /// чтобы не менять цепочку языковых моделей `AppSettings.chain`.
 public enum STTProviderID: String, Codable, CaseIterable, Sendable {
+    case geminiLive
     case deepgram
     case speechmatics
 
     public var displayName: String {
         switch self {
+        case .geminiLive: "Gemini Transcribe Live"
         case .deepgram: "Deepgram Nova-3"
         case .speechmatics: "Speechmatics"
         }

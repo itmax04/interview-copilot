@@ -192,3 +192,10 @@ At the owner's request for commercial ParakeetAI recognition parity on Ukrainian
   3. **Groq Cloud Whisper** (`POST /openai/v1/audio/transcriptions`, `whisper-large-v3-turbo` with profile vocabulary `prompt`, reusing the owner's existing Groq keys in Keychain);
   4. **Local Parakeet v3 + Whisper turbo** remains the automatic offline fallback and handles the owner's microphone channel during online calls so only the question channel uses cloud STT.
 - STT keys (`stt.deepgram`, `stt.speechmatics`) live exclusively in the macOS Keychain under the existing service `com.itmax04.interviewcopilot`. No audio is written to disk.
+
+### COPILOT-44 — Gemini Transcribe Live 1
+
+Use the native WebSocket transport for the question channel. A separate paid Gemini STT credential
+enables Google before Deepgram, Speechmatics, Groq and local recognition. The setup includes the session
+language and up to 100 vocabulary phrases. Rotate between utterances before the ten-minute limit or on
+a server goAway. The owner approved integration before measuring quality against Deepgram or Groq.
