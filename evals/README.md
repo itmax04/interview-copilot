@@ -259,7 +259,7 @@ GEMINI_API_KEY=… DEEPGRAM_API_KEY=… GROQ_API_KEY=… swift run -c release co
 
 Keys only from the environment (never printed); a candidate without a key is `NOT RUN`. `--candidates`, `--sets`,
 `--vocab`, `--limit N` (per set), `--speed` (pacing factor), `--verbose` (texts of synthetic clips). The report
-`evals/results/stt-cloud-<date>.md` holds numbers, failure codes, server close reasons, Gemini frame field names and the
+`evals/results/stt-cloud-<date>.md` holds numbers, failure codes, fixed close-reason categories, Gemini frame field names and the
 R-05 verdict (`ADOPT` / `REJECT` + failed conditions, baseline Deepgram if it works, else Groq).
 
 ## `enhance` set (COPILOT-05 R-04)

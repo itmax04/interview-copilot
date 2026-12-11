@@ -78,5 +78,19 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - NOT RUN: authenticated models probe, real Gemini frames, latency, uk/ru accuracy against Deepgram or Groq,
   live fallback and a call over ten minutes. Owner waived R-05/H-01/H-02; quality is unmeasured.
 
+## Independent review and fixes
+- Standard pass (13 shell calls) found three issues: missing hypotheses could retire a socket without a failure,
+  eval receive errors counted as successes, raw close reasons could enter reports. Strong concurrency pass
+  (5 inspection calls) found two boundary races: closely spaced questions could merge without turnComplete,
+  and a goAway during the next onset could freeze VAD and strand PCM.
+- Freeze input at each local VAD end, splitting a packet at the boundary. Publish the old final and rotate if due
+  before replaying the held onset; a missing result times out through health/fallback. A late standalone
+  completion after the final grace period cannot discard the next interim. Tests cover no interim, no turnComplete,
+  a late goAway, and age-triggered rollover.
+- Eval receive errors now carry a failure code, except for the expected Deepgram normal close after sending end.
+  Shared close-reason categories and numeric Gemini API errors keep diagnostic text out of reports.
+- PASS: synthetic invalid credential, one synthetic Gemini eval clip: ws_1007, reason category credentials,
+  no usable baseline. This did not authenticate or produce transcript frames.
+
 ## Next
-Review the feature diff independently, fix findings, open the PR and install the signed release.
+Recheck the fixes, complete verification, publish the PR and install the signed release.

@@ -262,9 +262,7 @@ enum CloudSTTEval {
     }
 
     static func closeReason(_ task: URLSessionWebSocketTask) -> String? {
-        guard let data = task.closeReason, let s = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
-        return String(s.prefix(160))
+        task.closeReason.map { CloudStreamingSession.closeCategory($0) }
     }
 
     static func failureCode(_ task: URLSessionWebSocketTask, fallback: String) -> String {
@@ -281,7 +279,10 @@ enum CloudSTTEval {
         let state = StreamState()
         let receiver = Task {
             while !Task.isCancelled {
-                guard let message = try? await task.receive() else { state.close(); return }
+                guard let message = try? await task.receive() else {
+                    state.close(failure: failureCode(task, fallback: "receive_failed"))
+                    return
+                }
                 let data: Data = switch message {
                 case .string(let s): Data(s.utf8)
                 case .data(let d): d
@@ -294,7 +295,7 @@ enum CloudSTTEval {
                     case .setupComplete: state.setReady()
                     case .final(let text): state.addFinal(text)
                     case .turnComplete: state.turnComplete()
-                    case .error(let code): state.fail("api_" + code.replacingOccurrences(of: " ", with: "_"))
+                    case .error(let code): state.fail("api_" + (Int(code.prefix(while: { $0.isNumber })).map(String.init) ?? "error"))
                     case .interim, .goAway, .other: state.touch()
                     }
                 }
@@ -311,7 +312,7 @@ enum CloudSTTEval {
             state.markEnd(end)
             try await task.send(.string(GeminiLiveProtocol.audioStreamEndMessage()))
             await state.waitDone(idle: 2.5, timeout: 15)
-            if let failure = state.failure { return Outcome(failure: failure) }
+            if let failure = state.failure { return Outcome(failure: failure, closeReason: closeReason(task)) }
             return Outcome(text: state.text, latencyMs: state.lastFinalAt.map { ms(end, $0) })
         } catch {
             return Outcome(failure: state.failure ?? failureCode(task, fallback: "send_failed"), closeReason: closeReason(task))
@@ -331,7 +332,11 @@ enum CloudSTTEval {
         state.setReady()
         let receiver = Task {
             while !Task.isCancelled {
-                guard let message = try? await task.receive() else { state.close(); return }
+                guard let message = try? await task.receive() else {
+                    state.close(failure: failureCode(task, fallback: "receive_failed"),
+                                normalAfterEnd: task.closeCode == .normalClosure)
+                    return
+                }
                 let data: Data = switch message {
                 case .string(let s): Data(s.utf8)
                 case .data(let d): d
@@ -352,7 +357,7 @@ enum CloudSTTEval {
             // CloseStream: Deepgram flushes the last finals, sends metadata and closes the socket.
             try await task.send(.string(#"{"type":"CloseStream"}"#))
             await state.waitDone(idle: 3, timeout: 10)
-            if let failure = state.failure { return Outcome(failure: failure) }
+            if let failure = state.failure { return Outcome(failure: failure, closeReason: closeReason(task)) }
             return Outcome(text: state.text, latencyMs: state.lastFinalAt.map { ms(end, $0) })
         } catch {
             return Outcome(failure: state.failure ?? failureCode(task, fallback: "send_failed"), closeReason: closeReason(task))
@@ -426,7 +431,7 @@ enum CloudSTTEval {
         for row in rows { if let f = row.failure { failureCounts["\(row.candidate) \(f)", default: 0] += 1 } }
         lines += ["", "## Failures", ""]
         lines += failureCounts.isEmpty ? ["none"] : failureCounts.sorted { $0.key < $1.key }.map { "- \($0.key): \($0.value)" }
-        lines += ["", "## Close reasons (server text)", ""]
+        lines += ["", "## Close reasons (diagnostic categories)", ""]
         lines += reasons.isEmpty ? ["none"] : reasons.sorted { $0.key < $1.key }.map { "- \($0.key): \($0.value)" }
         lines += ["", "## Gemini frames seen (field names, counts)", ""]
         lines += frames.isEmpty ? ["none"] : frames.sorted { $0.key < $1.key }.map { "- `\($0.key)`: \($0.value)" }
@@ -468,21 +473,29 @@ final class StreamState: @unchecked Sendable {
     private var ready = false, closed = false, complete = false
     private var endAt: UInt64?
     private var lastFrameAt = CloudSTTEval.now()
-    private(set) var lastFinalAt: UInt64?
-    private(set) var failure: String?
+    private var finalAt: UInt64?
+    private var errorCode: String?
+
+    var lastFinalAt: UInt64? { lock.withLock { finalAt } }
+    var failure: String? { lock.withLock { errorCode } }
 
     var text: String { lock.withLock { finals.joined(separator: " ") } }
 
     func setReady() { lock.withLock { ready = true; lastFrameAt = CloudSTTEval.now() } }
     func touch() { lock.withLock { lastFrameAt = CloudSTTEval.now() } }
-    func close() { lock.withLock { closed = true } }
+    func close(failure: String, normalAfterEnd: Bool = false) {
+        lock.withLock {
+            if !complete && !(normalAfterEnd && endAt != nil) && errorCode == nil { errorCode = failure }
+            closed = true
+        }
+    }
     func markEnd(_ t: UInt64) { lock.withLock { endAt = t; lastFrameAt = t } }
-    func fail(_ code: String) { lock.withLock { if failure == nil { failure = code }; closed = true } }
+    func fail(_ code: String) { lock.withLock { if errorCode == nil { errorCode = code }; closed = true } }
     func addFinal(_ text: String) {
         lock.withLock {
             finals = CloudSTTBench.mergeFinal(finals, text)
             let t = CloudSTTEval.now()
-            lastFinalAt = t; lastFrameAt = t
+            finalAt = t; lastFrameAt = t
         }
     }
     /// Only a turn end after the end of the audio finishes the clip: server VAD may close a turn at a pause mid-clip.
@@ -506,7 +519,7 @@ final class StreamState: @unchecked Sendable {
             if done || CloudSTTEval.now() > last + UInt64(idle * 1e9) { return }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        lock.withLock { if failure == nil && finals.isEmpty { failure = "timeout" } }
+        lock.withLock { if errorCode == nil && finals.isEmpty { errorCode = "timeout" } }
     }
 }
 

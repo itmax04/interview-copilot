@@ -91,7 +91,9 @@ private final class FixtureSocket: CloudSTTSocket, @unchecked Sendable {
 }
 
 extension GeminiLiveIntegrationTests {
-    @Test(arguments: [true, false]) func socketHandover(serverGoAway: Bool) throws {
+    enum Rollover: CaseIterable { case goAway, age, lateGoAway }
+
+    @Test(arguments: Rollover.allCases) func socketHandover(trigger: Rollover) throws {
         let first = FixtureSocket(), second = FixtureSocket()
         final class State: @unchecked Sendable {
             let lock = NSLock()
@@ -128,16 +130,21 @@ extension GeminiLiveIntegrationTests {
         setupAck(.success(.string(#"{"setupComplete":{}}"#)))
         stream.send(samples: Array(repeating: 0.1, count: 1600))
         try first.reply(#"{"serverContent":{"interimInputTranscription":{"text":"How"}}}"#)
-        if serverGoAway {
+        if trigger == .goAway {
             try first.reply(#"{"goAway":{}}"#)
-        } else {
+        } else if trigger == .age {
             state.lock.withLock { state.now += 585 }
         }
         stream.send(samples: Array(repeating: 0, count: 6400))
         // The last 100 ms of silence and this onset arrive before the old final and must cross to the new socket.
         stream.send(samples: Array(repeating: 0.1, count: 1600))
+        if trigger == .lateGoAway { try first.reply(#"{"goAway":{}}"#) }
         try first.reply(#"{"serverContent":{"inputTranscription":{"text":"How do caches"}}}"#)
-        try first.reply(#"{"serverContent":{"inputTranscription":{"text":"How do caches work?"},"turnComplete":true}}"#)
+        if trigger == .lateGoAway {
+            try first.reply(#"{"serverContent":{"inputTranscription":{"text":"How do caches work?"}}}"#)
+        } else {
+            try first.reply(#"{"serverContent":{"inputTranscription":{"text":"How do caches work?"},"turnComplete":true}}"#)
+        }
         let ack = try second.awaitReceive()
         stream.send(samples: quiet)
         #expect(first.messages.contains(GeminiLiveProtocol.audioStreamEndMessage()))
@@ -155,5 +162,57 @@ extension GeminiLiveIntegrationTests {
         }
         #expect(state.lock.withLock { state.disconnects } == 1)
         #expect(health.isCoolingDown("stt.geminiLive#1"))
+    }
+    @Test(arguments: [true, false]) func localEndWithoutInterim(receivesFinal: Bool) throws {
+        let socket = FixtureSocket()
+        final class ResultBox: @unchecked Sendable {
+            let lock = NSLock()
+            var finals: [String] = []
+            var starts = 0
+            var disconnected = false
+        }
+        let result = ResultBox(), health = CloudSTTHealth()
+        let stream = CloudStreamingSession(provider: .geminiLive, key: "synthetic", slot: 1, language: "en",
+                                           keywords: [], health: health, onEvent: { event in
+            switch event {
+            case .speechStarted: result.lock.withLock { result.starts += 1 }
+            case .final(_, let text, _, _, _): result.lock.withLock { result.finals.append(text) }
+            default: break
+            }
+        }, onDisconnected: { result.lock.withLock { result.disconnected = true } })
+        stream.makeTask = { _, _ in socket }
+        stream.start()
+        defer { stream.stop() }
+        try socket.reply(#"{"setupComplete":{}}"#)
+        let quiet = Array(repeating: Float(0), count: 1600)
+        let voice = Array(repeating: Float(0.1), count: 1600)
+        stream.send(samples: quiet + voice + Array(repeating: 0, count: 4800) + voice)
+        if receivesFinal {
+            try socket.reply(#"{"serverContent":{"inputTranscription":{"text":"Which index?"}}}"#)
+            let deadline = Date().addingTimeInterval(3)
+            while result.lock.withLock({ result.finals.isEmpty }), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            stream.send(samples: Array(repeating: 0, count: 4800))
+            try socket.reply(#"{"serverContent":{"interimInputTranscription":{"text":"Which"}}}"#)
+            try socket.reply(#"{"serverContent":{"turnComplete":true}}"#) // delayed Q1 completion
+            try socket.reply(#"{"serverContent":{"inputTranscription":{"text":"Which cache?"},"turnComplete":true}}"#)
+            _ = try socket.awaitReceive()
+            #expect(result.lock.withLock { result.finals } == ["Which index?", "Which cache?"])
+            #expect(result.lock.withLock { result.starts } == 2)
+        } else {
+            try socket.reply(#"{"goAway":{}}"#)
+            let deadline = Date().addingTimeInterval(5)
+            while !result.lock.withLock({ result.disconnected }), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            #expect(result.lock.withLock { result.disconnected })
+            #expect(health.isCoolingDown("stt.geminiLive#1"))
+        }
+    }
+
+    @Test func closeReasonsUseFixedLabels() {
+        #expect(CloudStreamingSession.closeCategory(Data("API key synthetic".utf8)) == "credentials")
+        #expect(CloudStreamingSession.closeCategory(Data("unexpected private detail".utf8)) == "other")
     }
 }
