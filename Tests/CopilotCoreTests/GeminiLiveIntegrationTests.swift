@@ -195,10 +195,11 @@ extension GeminiLiveIntegrationTests {
             }
             stream.send(samples: Array(repeating: 0, count: 4800))
             try socket.reply(#"{"serverContent":{"interimInputTranscription":{"text":"Which"}}}"#)
+            try socket.reply(#"{"serverContent":{"inputTranscription":{"text":"Which cache"}}}"#)
             try socket.reply(#"{"serverContent":{"turnComplete":true}}"#) // delayed Q1 completion
-            try socket.reply(#"{"serverContent":{"inputTranscription":{"text":"Which cache?"},"turnComplete":true}}"#)
+            try socket.reply(#"{"serverContent":{"inputTranscription":{"text":"Which cache policy?"},"turnComplete":true}}"#)
             _ = try socket.awaitReceive()
-            #expect(result.lock.withLock { result.finals } == ["Which index?", "Which cache?"])
+            #expect(result.lock.withLock { result.finals } == ["Which index?", "Which cache policy?"])
             #expect(result.lock.withLock { result.starts } == 2)
         } else {
             try socket.reply(#"{"goAway":{}}"#)

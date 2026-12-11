@@ -92,5 +92,11 @@ ID: COPILOT-44-handoff · Branch: `feat/copilot-44-gemini-live-stt` (from `feat/
 - PASS: synthetic invalid credential, one synthetic Gemini eval clip: ws_1007, reason category credentials,
   no usable baseline. This did not authenticate or produce transcript frames.
 
+- Re-review: standard (2 calls) closed all three findings. Strong (2 calls) closed the two P1 races and
+  found a P2 case when the old standalone completion follows a final segment of the *next* question.
+  Once any turn has needed the grace timer, only a completion paired with a final in the same frame can
+  finish immediately on that socket. The regression fixture now puts an interim and a final segment
+  before the delayed completion, followed by a cumulative final.
+
 ## Next
 Recheck the fixes, complete verification, publish the PR and install the signed release.

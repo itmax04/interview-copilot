@@ -202,7 +202,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
     private var preHandshakeQueue: [URLSessionWebSocketTask.Message] = []
     private var afterEndAudio: [[Float]] = []
     private var serverFinishedDuringSpeech = false
-    private var mayReceiveTrailingCompletion = false
+    private var requiresPairedCompletion = false
     private var rotation = GeminiLiveRotation(startedAt: 0)
     var uptime: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     private var geminiVAD = EnergyVAD()
@@ -310,7 +310,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
         let request: URLRequest
         switch provider {
         case .geminiLive:
-            mayReceiveTrailingCompletion = false
+            requiresPairedCompletion = false
             rotation = GeminiLiveRotation(startedAt: uptime())
             request = GeminiLiveProtocol.makeRequest(key: key)
             readyToSendAudio = false
@@ -417,7 +417,9 @@ public final class CloudStreamingSession: @unchecked Sendable {
     private func handleFrameLocked(_ data: Data) {
         switch provider {
         case .geminiLive:
-            for frame in GeminiLiveProtocol.parse(data) {
+            let frames = GeminiLiveProtocol.parse(data)
+            let finalInMessage = frames.contains { if case .final = $0 { true } else { false } }
+            for frame in frames {
                 switch frame {
                 case .setupComplete:
                     setupCompleteLocked()
@@ -435,9 +437,9 @@ public final class CloudStreamingSession: @unchecked Sendable {
                     lastAudioActivityAt = DispatchTime.now().uptimeNanoseconds
                     scheduleGeminiBoundaryLocked()
                 case .turnComplete:
-                    // A final published by the grace timer may still get a standalone completion on this socket.
-                    if !mayReceiveTrailingCompletion || !accumulatedFinals.isEmpty { finishGeminiTurnLocked() }
-                    mayReceiveTrailingCompletion = false
+                    // After a grace-published turn, a standalone completion on this socket has no turn ID.
+                    // A paired final is unambiguous. Other finals can still publish via the grace timer.
+                    if !requiresPairedCompletion || finalInMessage { finishGeminiTurnLocked() }
                 case .goAway:
                     rotation.goAway = true
                 case .error(let code):
@@ -578,7 +580,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
                 self.failLocked(status: nil)
                 return
             }
-            self.mayReceiveTrailingCompletion = !self.accumulatedFinals.isEmpty
+            if !self.accumulatedFinals.isEmpty { self.requiresPairedCompletion = true }
             self.finishGeminiTurnLocked()
             self.advanceGeminiInputLocked()
         }
