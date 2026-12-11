@@ -838,6 +838,25 @@ case "question-check":
                  s.termsKept, s.termCases, s.noInvented, s.inventCases, s.guarded, s.failOpen, s.p50Ms, s.p90Ms, s.passed ? "PASS" : "FAIL"))
     if !s.misses.isEmpty { print("misses: " + s.misses.joined(separator: " ")) }
     finish(s.passed ? 0 : 1)
+case "stt-cloud":
+    // Eval `stt-cloud` (COPILOT-44 R-02…R-05): Gemini Transcribe Live 1 vs Deepgram Nova-3 vs Groq Whisper on synthetic
+    // clips, with and without the session vocabulary; numbers-only report and the R-05 decision. Keys only from
+    // GEMINI_API_KEY / DEEPGRAM_API_KEY / GROQ_API_KEY (this CLI is unsigned and does not read the Keychain); never printed.
+    // Usage: copilot-eval stt-cloud [--candidates gemini-live,deepgram,groq] [--sets audio,noisy,nb-speech,prompt,noise]
+    //        [--vocab none,session] [--limit N] [--speed 1.0] [--verbose] [--report] [--date YYYY-MM-DD] [--list]
+    args.removeFirst()
+    let today: String = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }()
+    let cloudConfig = CloudSTTEval.Config(
+        candidates: option("--candidates")?.split(separator: ",").map(String.init) ?? CloudSTTEval.allCandidates,
+        sets: option("--sets")?.split(separator: ",").map(String.init) ?? CloudSTTEval.allSets,
+        vocabModes: option("--vocab")?.split(separator: ",").map(String.init) ?? ["none", "session"],
+        limit: option("--limit").flatMap(Int.init),
+        speed: option("--speed").flatMap(Double.init).map { max(0.25, min(4, $0)) } ?? 1,
+        verbose: flag("--verbose"), report: flag("--report"), date: option("--date") ?? today, list: flag("--list"))
+    finish(await CloudSTTEval.run(cloudConfig))
 case "gluing":
     // COPILOT-41 R-06: the glued-word detector on evals/gluing/catalog.jsonl with the macOS spell checker (uk + ru).
     // Usage: copilot-eval gluing [--verbose] [--no-it-stems] [--keep-other-forms] [--cases <path>]. Synthetic catalog only.

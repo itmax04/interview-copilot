@@ -586,8 +586,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                 sessionSubject: snap.subject, recentTopics: snap.recentTopics,
                                                 language: language)
         }
-        listening.setRecognitionKeywords { language in
+        listening.setRecognitionKeywords { provider, language in
             let snap = vocab.snapshot()
+            if provider == .geminiLive {
+                return RecognitionVocabulary.geminiLive(terms: snap.terms + profile.terms, subject: snap.subject,
+                                                        cards: cards, language: language)
+            }
             return RecognitionVocabulary.keywords(cards: cards, materials: materials, extraTexts: extra,
                                                   sessionSubject: snap.subject, recentTopics: snap.recentTopics,
                                                   ownerTerms: profile.terms + snap.terms, language: language)

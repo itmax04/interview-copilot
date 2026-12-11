@@ -295,11 +295,6 @@ public enum RecognitionVocabulary {
                               language: String,
                               limit: Int = 360,
                               maxUTF8Bytes: Int = maxPromptUTF8Bytes) -> String {
-        func lang(_ q: String) -> String {
-            if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
-            if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }
-            return "en"
-        }
         func fits(_ text: String) -> Bool { text.count <= limit && text.utf8.count <= maxUTF8Bytes }
         let book = Phrasebook.of(language)
         let cleanSubject = sessionSubject.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -307,8 +302,8 @@ public enum RecognitionVocabulary {
 
         var matchedQuestions: [String] = []
         for card in cards {
-            if let q = card.questions.first(where: { lang($0) == language }) ?? card.questions.first {
-                if lang(q) == language { matchedQuestions.append(q) }
+            if let q = card.questions.first(where: { phraseLanguage($0) == language }) ?? card.questions.first {
+                if phraseLanguage(q) == language { matchedQuestions.append(q) }
             }
         }
 
@@ -347,7 +342,7 @@ public enum RecognitionVocabulary {
         terms.append(contentsOf: ownerTerms)
         // COPILOT-42 R-06: Cyrillic IT terms (off unless measured: `copilot-eval stt-prompt`, policy `it`).
         terms.append(contentsOf: itTerms)
-        terms.append(contentsOf: cardPhrases(cards: cards, language: language, lang: lang))
+        terms.append(contentsOf: cardPhrases(cards: cards, language: language))
         let extra = keywords(cards: cards, materials: materials, extraTexts: extraTexts, language: language, maxCount: 90)
         terms.append(contentsOf: extra.filter { term in
             term.contains(" ") || term.contains("-") || !term.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
@@ -417,13 +412,25 @@ public enum RecognitionVocabulary {
         return lower.count >= 5 && endings.contains { lower.hasSuffix($0) }
     }
 
+    private static func phraseLanguage(_ q: String) -> String {
+        if q.range(of: "[іїєґІЇЄҐ]", options: .regularExpression) != nil { return "uk" }
+        if q.range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil { return "ru" }
+        return "en"
+    }
+
+    /// The Live API accepts Unicode phrases. Owner terms take precedence over the subject and card phrases.
+    public static func geminiLive(terms: [String], subject: String, cards: [BankCard], language: String) -> [String] {
+        GeminiLiveProtocol.vocabulary(terms.map(TermBank.head) + [subject] + cardPhrases(cards: cards, language: language),
+                                      limit: 100)
+    }
+
     /// Словосочетания карточек: подряд идущие предметные слова (2–3 слова) и составные термины через дефис.
     /// Порядок: проход по карточкам (по одной фразе с карточки), внутри прохода — самые редкие в банке первыми.
-    static func cardPhrases(cards: [BankCard], language: String, lang: (String) -> String) -> [String] {
+    static func cardPhrases(cards: [BankCard], language: String) -> [String] {
         var perCard: [[String]] = []
         var docFreq: [String: Int] = [:]
         for card in cards {
-            let matching = card.questions.filter { lang($0) == language }
+            let matching = card.questions.filter { phraseLanguage($0) == language }
             let texts = matching.isEmpty ? Array(card.questions.prefix(1)) : matching
             var phrases: [String] = []
             var seen = Set<String>()

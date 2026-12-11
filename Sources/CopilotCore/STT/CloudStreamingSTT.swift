@@ -155,13 +155,34 @@ public enum SpeechmaticsProtocol {
     }
 }
 
+protocol CloudSTTSocket: AnyObject, Sendable {
+    var response: URLResponse? { get }
+    var closeCode: URLSessionWebSocketTask.CloseCode { get }
+    var closeReason: Data? { get }
+    func resume()
+    func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?)
+    func send(_ message: URLSessionWebSocketTask.Message, completionHandler: @escaping @Sendable (Error?) -> Void)
+    func receive(completionHandler: @escaping @Sendable (Result<URLSessionWebSocketTask.Message, Error>) -> Void)
+}
+
+extension URLSessionWebSocketTask: CloudSTTSocket {}
+
+struct GeminiLiveRotation {
+    let startedAt: TimeInterval
+    var goAway = false
+
+    func isDue(now: TimeInterval, busy: Bool) -> Bool {
+        !busy && (goAway || now - startedAt >= GeminiLiveProtocol.sessionLimitSeconds - 30)
+    }
+}
+
 /// Потоковая WebSocket-сессия реального времени (Deepgram Nova-3 / Speechmatics) с автопереключением на локальный/Groq конвейер.
 public final class CloudStreamingSession: @unchecked Sendable {
     /// Номера фраз облачного WebSocket начинаются с 1_000_000: они уже распознаны целиком потоковой моделью,
     /// поэтому `QuestionRedecoder` их не перезаписывает локальным Parakeet.
     public static let utteranceIDBase = 1_000_000
 
-    private let provider: STTProviderID
+    public let provider: STTProviderID
     private let key: String
     private let slot: Int
     private let language: String?
@@ -172,13 +193,24 @@ public final class CloudStreamingSession: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.itmax04.interviewcopilot.cloud-ws-stt", qos: .userInitiated)
     private var urlSession: URLSession?
-    private var wsTask: URLSessionWebSocketTask?
+    private var wsTask: (any CloudSTTSocket)?
     private var keepAliveTimer: DispatchSourceTimer?
     private var flushTimer: DispatchSourceTimer?
     private var agc = StreamingAGC()
     private var pcmCarry: [Float] = []
     private var readyToSendAudio = false
-    private var preHandshakeQueue: [Data] = []
+    private var preHandshakeQueue: [URLSessionWebSocketTask.Message] = []
+    private var afterEndAudio: [[Float]] = []
+    private var serverFinishedDuringSpeech = false
+    private var requiresPairedCompletion = false
+    private var rotation = GeminiLiveRotation(startedAt: 0)
+    var uptime: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    private var geminiVAD = EnergyVAD()
+    private var awaitingGeminiFinal = false
+    private var geminiFinalDeadline: DispatchWorkItem?
+    private var setupDeadline: DispatchWorkItem?
+    // Socket factory is overridden by transport tests before start().
+    var makeTask: @Sendable (URLSession, URLRequest) -> any CloudSTTSocket = { $0.webSocketTask(with: $1) }
     private var closed = false
 
     private var currentUtterance = CloudStreamingSession.utteranceIDBase
@@ -213,7 +245,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
     }
 
     public func stop() {
-        queue.async { [weak self] in self?.teardownLocked(notifyFallback: false) }
+        queue.async { self.teardownLocked(notifyFallback: false) }
     }
 
     public func send(samples: [Float]) {
@@ -225,17 +257,63 @@ public final class CloudStreamingSession: @unchecked Sendable {
             while self.pcmCarry.count >= 1_600 {
                 let chunk = Array(self.pcmCarry.prefix(1_600))
                 self.pcmCarry.removeFirst(1_600)
-                let gained = self.agc.process(chunk)
-                let bytes = PCM16WAVEncoder.pcm16LE(gained, normalize: false)
-                self.transmitAudioLocked(bytes)
+                self.processChunkLocked(chunk)
             }
         }
+    }
+
+    private func processChunkLocked(_ chunk: [Float]) {
+        guard !closed else { return }
+        let gained = agc.process(chunk)
+        if provider == .geminiLive {
+            processGeminiAudioLocked(gained)
+        } else {
+            sendWhenReadyLocked(.data(PCM16WAVEncoder.pcm16LE(gained, normalize: false)))
+        }
+    }
+
+    private func processGeminiAudioLocked(_ samples: [Float]) {
+        guard !closed else { return }
+        // Freeze input to this turn at its end marker until its authoritative response arrives.
+        // This also preserves the next onset if goAway arrives while a final is still in flight.
+        if awaitingGeminiFinal {
+            guard afterEndAudio.count < 120 else { failLocked(status: nil); return }
+            afterEndAudio.append(samples)
+            return
+        }
+        // Split a packet only at a VAD end. The next attack can be in the very same 100 ms packet.
+        var offset = 0
+        while offset < samples.count {
+            let end = min(offset + geminiVAD.frameSize, samples.count)
+            let changes = geminiVAD.process(Array(samples[offset..<end]))
+            offset = end
+            if changes.contains(true) { serverFinishedDuringSpeech = false }
+            guard changes.contains(false) else { continue }
+            sendGeminiAudioLocked(Array(samples.prefix(end)))
+            sendWhenReadyLocked(.string(GeminiLiveProtocol.audioStreamEndMessage()))
+            awaitingGeminiFinal = !serverFinishedDuringSpeech
+            serverFinishedDuringSpeech = false
+            if awaitingGeminiFinal && readyToSendAudio { scheduleGeminiBoundaryLocked() }
+            if end < samples.count { processGeminiAudioLocked(Array(samples.dropFirst(end))) }
+            return
+        }
+        sendGeminiAudioLocked(samples)
+    }
+
+    private func sendGeminiAudioLocked(_ samples: [Float]) {
+        let bytes = PCM16WAVEncoder.pcm16LE(samples, normalize: false)
+        sendWhenReadyLocked(.string(GeminiLiveProtocol.audioMessage(pcm16: bytes)))
     }
 
     private func connectLocked() {
         guard !closed else { return }
         let request: URLRequest
         switch provider {
+        case .geminiLive:
+            requiresPairedCompletion = false
+            rotation = GeminiLiveRotation(startedAt: uptime())
+            request = GeminiLiveProtocol.makeRequest(key: key)
+            readyToSendAudio = false
         case .deepgram:
             guard let url = DeepgramProtocol.makeURL(language: language, keywords: keywords) else {
                 teardownLocked(notifyFallback: true)
@@ -257,17 +335,22 @@ public final class CloudStreamingSession: @unchecked Sendable {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.waitsForConnectivity = false
         let session = URLSession(configuration: cfg)
-        let task = session.webSocketTask(with: request)
+        let task = makeTask(session, request)
         self.urlSession = session
         self.wsTask = task
         task.resume()
 
-        if provider == .speechmatics {
-            let handshake = SpeechmaticsProtocol.startRecognitionMessage(language: language, keywords: keywords)
-            task.send(.string(handshake)) { [weak self] err in
-                guard err != nil, let self else { return }
-                self.queue.async { self.failLocked(status: nil) }
+        if !readyToSendAudio {
+            let handshake = provider == .geminiLive
+                ? GeminiLiveProtocol.setupMessage(language: language, vocabulary: keywords)
+                : SpeechmaticsProtocol.startRecognitionMessage(language: language, keywords: keywords)
+            sendLocked(.string(handshake), on: task)
+            let deadline = DispatchWorkItem { [weak self] in
+                guard let self, self.wsTask === task, !self.readyToSendAudio else { return }
+                self.failLocked(status: nil)
             }
+            setupDeadline = deadline
+            queue.asyncAfter(deadline: .now() + 10, execute: deadline)
         }
 
         startKeepAliveLocked()
@@ -275,18 +358,37 @@ public final class CloudStreamingSession: @unchecked Sendable {
         Log.stt.info("cloud_ws_connect provider=\(self.provider.rawValue, privacy: .public) slot=\(self.slot)")
     }
 
-    private func transmitAudioLocked(_ bytes: Data) {
+    private func sendWhenReadyLocked(_ message: URLSessionWebSocketTask.Message) {
         guard !closed, let task = wsTask else { return }
-        if !readyToSendAudio {
-            // Храним не больше ~3 секунд аудио до ответа RecognitionStarted.
-            preHandshakeQueue.append(bytes)
-            if preHandshakeQueue.count > 30 { preHandshakeQueue.removeFirst() }
+        guard readyToSendAudio else {
+            // The handshake has a 10 s deadline. Preserve audio and end markers in capture order.
+            guard preHandshakeQueue.count < 120 else {
+                failLocked(status: nil)
+                return
+            }
+            preHandshakeQueue.append(message)
             return
         }
-        task.send(.data(bytes)) { [weak self] error in
+        sendLocked(message, on: task)
+    }
+
+    private func sendLocked(_ message: URLSessionWebSocketTask.Message, on task: any CloudSTTSocket) {
+        task.send(message) { [weak self] error in
             guard error != nil, let self else { return }
-            self.queue.async { self.failLocked(status: nil) }
+            self.queue.async {
+                guard self.wsTask === task else { return }
+                self.failLocked(status: nil)
+            }
         }
+    }
+
+    private func setupCompleteLocked() {
+        setupDeadline?.cancel()
+        setupDeadline = nil
+        readyToSendAudio = true
+        for message in preHandshakeQueue { sendWhenReadyLocked(message) }
+        preHandshakeQueue.removeAll()
+        if awaitingGeminiFinal { scheduleGeminiBoundaryLocked() }
     }
 
     private func receiveNextLocked() {
@@ -294,7 +396,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
         task.receive { [weak self] result in
             guard let self else { return }
             self.queue.async {
-                guard !self.closed else { return }
+                guard !self.closed, self.wsTask === task else { return }
                 switch result {
                 case .success(let message):
                     self.health.reportSuccess(self.slotHealthID)
@@ -304,7 +406,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
                     @unknown default: nil
                     }
                     if let data { self.handleFrameLocked(data) }
-                    self.receiveNextLocked()
+                    if self.wsTask === task { self.receiveNextLocked() }
                 case .failure:
                     self.failLocked(status: nil)
                 }
@@ -314,6 +416,40 @@ public final class CloudStreamingSession: @unchecked Sendable {
 
     private func handleFrameLocked(_ data: Data) {
         switch provider {
+        case .geminiLive:
+            let frames = GeminiLiveProtocol.parse(data)
+            let finalInMessage = frames.contains { if case .final = $0 { true } else { false } }
+            for frame in frames {
+                switch frame {
+                case .setupComplete:
+                    setupCompleteLocked()
+                case .interim(let text):
+                    serverFinishedDuringSpeech = false
+                    ensureUtteranceStartedLocked()
+                    latestInterim = text
+                    lastAudioActivityAt = DispatchTime.now().uptimeNanoseconds
+                    onEvent(.partial(utterance: currentUtterance, text: (accumulatedFinals + [text]).joined(separator: " ")))
+                case .final(let text):
+                    serverFinishedDuringSpeech = false
+                    ensureUtteranceStartedLocked()
+                    accumulatedFinals = CloudSTTBench.mergeFinal(accumulatedFinals, text)
+                    latestInterim = ""
+                    lastAudioActivityAt = DispatchTime.now().uptimeNanoseconds
+                    scheduleGeminiBoundaryLocked()
+                case .turnComplete:
+                    // After a grace-published turn, a standalone completion on this socket has no turn ID.
+                    // A paired final is unambiguous. Other finals can still publish via the grace timer.
+                    if !requiresPairedCompletion || finalInMessage { finishGeminiTurnLocked() }
+                case .goAway:
+                    rotation.goAway = true
+                case .error(let code):
+                    failLocked(status: Int(code.prefix(while: { $0.isNumber })))
+                    return
+                case .other:
+                    break
+                }
+            }
+            advanceGeminiInputLocked()
         case .deepgram:
             switch DeepgramProtocol.parse(data) {
             case .speechStarted:
@@ -354,10 +490,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
         case .speechmatics:
             switch SpeechmaticsProtocol.parse(data) {
             case .recognitionStarted:
-                readyToSendAudio = true
-                let pending = preHandshakeQueue
-                preHandshakeQueue.removeAll()
-                for chunk in pending { transmitAudioLocked(chunk) }
+                setupCompleteLocked()
             case .partial(let text):
                 guard !text.isEmpty else { return }
                 ensureUtteranceStartedLocked()
@@ -431,12 +564,65 @@ public final class CloudStreamingSession: @unchecked Sendable {
             return
         }
         let lang = language ?? languageOverride ?? ParakeetEngine.language(of: cleaned)
-        Log.metrics.notice("cloud_stt provider=\(self.provider.rawValue, privacy: .public) slot=\(self.slot) words=\(cleaned.split(whereSeparator: \.isWhitespace).count)")
+        let metricID = provider == .geminiLive ? "gemini-live" : provider.rawValue
+        Log.metrics.notice("cloud_stt provider=\(metricID, privacy: .public) slot=\(self.slot) words=\(cleaned.split(whereSeparator: \.isWhitespace).count)")
         onEvent(.final(utterance: u, text: cleaned, language: lang, phraseEnd: endedAt, emittedAt: now))
+    }
+
+    // Some final frames have no turnComplete. Allow adjacent final segments to arrive before publishing.
+    private func scheduleGeminiBoundaryLocked() {
+        geminiFinalDeadline?.cancel()
+        let deadline = DispatchWorkItem { [weak self] in
+            guard let self, !self.closed else { return }
+            if self.geminiVAD.isSpeech { return }
+            if self.awaitingGeminiFinal && self.accumulatedFinals.isEmpty {
+                // A provisional hypothesis is not an authoritative final.
+                self.failLocked(status: nil)
+                return
+            }
+            if !self.accumulatedFinals.isEmpty { self.requiresPairedCompletion = true }
+            self.finishGeminiTurnLocked()
+            self.advanceGeminiInputLocked()
+        }
+        geminiFinalDeadline = deadline
+        queue.asyncAfter(deadline: .now() + (accumulatedFinals.isEmpty ? 3 : 0.35), execute: deadline)
+    }
+
+    private func finishGeminiTurnLocked() {
+        geminiFinalDeadline?.cancel()
+        geminiFinalDeadline = nil
+        awaitingGeminiFinal = false
+        serverFinishedDuringSpeech = geminiVAD.isSpeech
+        if accumulatedFinals.isEmpty { latestInterim = "" }
+        emitFinalUtteranceLocked(languageOverride: nil)
+    }
+
+    private func advanceGeminiInputLocked() {
+        guard !closed, !awaitingGeminiFinal else { return }
+        rotateGeminiIfIdleLocked()
+        let pending = afterEndAudio
+        afterEndAudio.removeAll()
+        for samples in pending { processGeminiAudioLocked(samples) }
+    }
+
+    private func rotateGeminiIfIdleLocked() {
+        let busy = !readyToSendAudio || geminiVAD.isSpeech || utteranceActive || awaitingGeminiFinal
+        guard !closed, rotation.isDue(now: uptime(), busy: busy) else { return }
+        wsTask?.cancel(with: .goingAway, reason: nil)
+        urlSession?.invalidateAndCancel()
+        connectLocked()
     }
 
     private func startKeepAliveLocked() {
         keepAliveTimer?.cancel()
+        if provider == .geminiLive {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + 1, repeating: 1)
+            timer.setEventHandler { [weak self] in self?.rotateGeminiIfIdleLocked() }
+            timer.resume()
+            keepAliveTimer = timer
+            return
+        }
         guard provider == .deepgram else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + .seconds(8), repeating: .seconds(8))
@@ -450,14 +636,31 @@ public final class CloudStreamingSession: @unchecked Sendable {
 
     private func failLocked(status: Int?) {
         guard !closed else { return }
-        health.reportFailure(slotHealthID, status: status)
+        let http = (wsTask?.response as? HTTPURLResponse)?.statusCode
+        let code = wsTask?.closeCode.rawValue ?? 0
+        let reason = Self.closeCategory(wsTask?.closeReason)
+        let failure = status ?? http
+        Log.stt.notice("cloud_ws_close provider=\(self.provider.rawValue, privacy: .public) code=\(code) http=\(failure ?? 0) reason=\(reason, privacy: .public)")
+        health.reportFailure(slotHealthID, status: failure)
         Log.stt.notice("cloud_ws_failed provider=\(self.provider.rawValue, privacy: .public) slot=\(self.slot)")
         teardownLocked(notifyFallback: true)
+    }
+
+    // A close reason is untrusted text and can echo request data. Only fixed diagnostic labels reach logs.
+    public static func closeCategory(_ data: Data?) -> String {
+        guard let data, let reason = String(data: data, encoding: .utf8)?.lowercased(), !reason.isEmpty else { return "none" }
+        if reason.contains("api key") || reason.contains("permission") { return "credentials" }
+        if reason.contains("quota") || reason.contains("rate limit") { return "quota" }
+        if reason.contains("duration") || reason.contains("time limit") { return "session_limit" }
+        return "other"
     }
 
     private func teardownLocked(notifyFallback: Bool) {
         guard !closed else { return }
         closed = true
+        setupDeadline?.cancel()
+        geminiFinalDeadline?.cancel()
+        if provider == .geminiLive && accumulatedFinals.isEmpty { latestInterim = "" }
         keepAliveTimer?.cancel()
         keepAliveTimer = nil
         flushTimer?.cancel()
@@ -470,6 +673,7 @@ public final class CloudStreamingSession: @unchecked Sendable {
         urlSession?.invalidateAndCancel()
         urlSession = nil
         preHandshakeQueue.removeAll()
+        afterEndAudio.removeAll()
         if notifyFallback { onDisconnected() }
     }
 }
